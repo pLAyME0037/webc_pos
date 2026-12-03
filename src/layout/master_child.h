@@ -31,22 +31,26 @@ typedef enum {
     COL_TYPE_COMPOSITE,
 } Col_Type;
 
+/* One bitmask per column: the kind lives in the low 3 bits, the rest are
+ * independent booleans. */
+#define MD_COL_TYPE_BITS  3
+#define MD_COL_TYPE_MASK  ((1u << MD_COL_TYPE_BITS) - 1)
+#define MD_COL_NULLABLE   (1u << 3)
+#define MD_COL_FK_CASCADE (1u << 4) /* leaf of a parent-scoped cascade */
+#define MD_COL_HIDDEN     (1u << 5) /* never a query box */
+#define MD_COL_COMPUTED   (1u << 6) /* display-only; no form input */
+#define MD_COL_FORM_ONLY  (1u << 7) /* form input only; no table cell/box */
+
 typedef struct MD_Column {
-    MD_Option        *opt;        /* runtime: FK dropdown options */
-    const char       *name;
-    const char       *label;
-    const char       *fk_table;
-    const char       *fk_label;
-    const char       *fk_where;   /* raw WHERE fragment scoping the option query */
-    const char       *fk_value;
-    Col_Type          type;
-    size_t            opt_count;
-    int               nullable;
-    int               fk_cascade; /* leaf of a parent-scoped cascade */
-    int               hidden;     /* never displayed; preserved via hidden input
-                                     on edit */
-    int               computed;   /* display-only value (server-derived);
-                                     no form input */
+    MD_Option  *opt;        /* runtime: FK dropdown options */
+    const char *name;
+    const char *label;
+    const char *fk_table;
+    const char *fk_label;
+    const char *fk_where;   /* raw WHERE fragment scoping the option query */
+    const char *fk_value;
+    unsigned    flags;      /* Md_Col_Flags: kind + booleans */
+    size_t      opt_count;
 
     /* Sub-columns for composite cells */
     struct MD_Column *subcols;      /* Array of child sub-columns */
@@ -56,31 +60,52 @@ typedef struct MD_Column {
     size_t            subcol_count; /* Number of sub-columns */
 } MD_Column;
 
-#define MD_FIELD(name_, label_, type_, ...) \
-    ((MD_Column) {                          \
-        .name  = (name_),                   \
-        .label = (label_),                  \
-        .type  = (type_), __VA_ARGS__ })
+static inline Col_Type md_col_type(const MD_Column *c) {
+    return (Col_Type) (c->flags & MD_COL_TYPE_MASK);
+}
+static inline int md_col_nullable(const MD_Column *c) {
+    return (c->flags & MD_COL_NULLABLE) != 0;
+}
+static inline int md_col_fk_cascade(const MD_Column *c) {
+    return (c->flags & MD_COL_FK_CASCADE) != 0;
+}
+static inline int md_col_hidden(const MD_Column *c) {
+    return (c->flags & MD_COL_HIDDEN) != 0;
+}
+static inline int md_col_computed(const MD_Column *c) {
+    return (c->flags & MD_COL_COMPUTED) != 0;
+}
+static inline int md_col_form_only(const MD_Column *c) {
+    return (c->flags & MD_COL_FORM_ONLY) != 0;
+}
+
+/* MD_FIELD's 3rd arg is the whole flag word: kind | boolean bits. */
+#define MD_FIELD(name_, label_, flags_, ...) \
+    ((MD_Column) {                           \
+        .name  = (name_),                    \
+        .label = (label_),                   \
+        .flags = (unsigned) (flags_), __VA_ARGS__ })
 
 /* 4th arg is the display column (fk_label) used by the option query
  * `SELECT id, <4th> FROM <table>` and the row fallback lookup. Scope the
  * options with a raw WHERE fragment via `.fk_where = ...` in __VA_ARGS__
  * (later designated initializer wins), e.g. dict-backed selects:
  *   MD_FK("status_id", "Status", "dictionaries", "label",
- *         .fk_where = "category = 'ORDER_STATUS'", .nullable = false) */
-#define MD_FK(name_, label_, table_, label_col_, ...)\
+ *         COL_TYPE_FK_SELECT,
+ *         .fk_where = "category = 'ORDER_STATUS'", .flags = ... ) */
+#define MD_FK(name_, label_, table_, label_col_, flags_, ...)\
     ((MD_Column) {                                   \
        .name     = (name_),                          \
        .label    = (label_),                         \
-       .type     = COL_TYPE_FK_SELECT,               \
        .fk_table = (table_),                         \
-       .fk_label = (label_col_), __VA_ARGS__ })
+       .fk_label = (label_col_),                     \
+       .flags    = (unsigned) (flags_), __VA_ARGS__ })
 
-#define MD_CHOICE(name_, label_, choices_, ...)\
+#define MD_CHOICE(name_, label_, choices_, flags_, ...)\
     ((MD_Column) {                             \
         .name    = (name_),                    \
         .label   = (label_),                   \
-        .type    = COL_TYPE_TEXT,              \
+        .flags   = (unsigned) (flags_),        \
         .choices = (choices_), __VA_ARGS__ })
 
 /* A search box with suggestions: the query row renders an <input> whose
@@ -90,33 +115,32 @@ typedef struct MD_Column {
  * keeps the FK <select> storing the id; a plain column renders
  * <input list> storing the text. No JS - the browser filters the
  * server-rendered <datalist> as you type. */
-#define MD_INPUT_SELECT(name_, label_, ...)\
+#define MD_INPUT_SELECT(name_, label_, flags_, ...) \
     ((MD_Column) {                          \
         .name  = (name_),                   \
         .label = (label_),                  \
-        .type  = COL_TYPE_INPUT_SELECT, __VA_ARGS__ })
+        .flags = (unsigned) (flags_), __VA_ARGS__ })
 
 #define MD_STACK(label_, ...) {                   \
     .label        = (label_),                     \
-    .type         = COL_TYPE_COMPOSITE,           \
+    .flags        = COL_TYPE_COMPOSITE,           \
     .style        = "stack",                      \
     .subcols      = (MD_Column[]) { __VA_ARGS__ },\
-    .subcol_count = sizeof((MD_Column[]) { __VA_ARGS__ }) / sizeof(MD_Column) }
+    .subcol_count = sizeof((MD_Column[]) { __VA_ARGS__ })/sizeof(MD_Column) }
 
 #define MD_AVATAR(label_, ...) {                  \
     .label        = (label_),                     \
-    .type         = COL_TYPE_COMPOSITE,           \
+    .flags        = COL_TYPE_COMPOSITE,           \
     .style        = "avatar",                     \
     .subcols      = (MD_Column[]) { __VA_ARGS__ },\
-    .subcol_count = sizeof((MD_Column[]) { __VA_ARGS__ }) / sizeof(MD_Column) }
+    .subcol_count = sizeof((MD_Column[]) { __VA_ARGS__ })/sizeof(MD_Column) }
 
 #define MD_ACTIVITY(label_, ...) {                \
     .label        = (label_),                     \
-    .type         = COL_TYPE_COMPOSITE,           \
+    .flags        = COL_TYPE_COMPOSITE | MD_COL_COMPUTED, \
     .style        = "activity",                   \
-    .computed     = 1,                            \
     .subcols      = (MD_Column[]) { __VA_ARGS__ },\
-    .subcol_count = sizeof((MD_Column[]){ __VA_ARGS__ }) / sizeof(MD_Column) }
+    .subcol_count = sizeof((MD_Column[]){ __VA_ARGS__ })/sizeof(MD_Column) }
 
 /* values[0] is the row id; column ci starts at its first slot below. Flat
  * columns keep the historic values[ci + 1] identity; a composite column
@@ -191,6 +215,16 @@ typedef struct {
     int           no_create;
     int           create_only;
 } MD_MasterConfig;
+
+/* Columns rendered as table cells / query boxes: everything except the
+ * form-only inputs (e.g. a geo code + parent FK that the table hides). */
+static inline size_t md_display_count(const MD_MasterConfig *config) {
+    size_t count = 0;
+    for (size_t i = 0; i < config->column_count; ++i) {
+        if (!md_col_form_only(&config->columns[i])) ++count;
+    }
+    return count;
+}
 
 typedef struct {
     MD_Column *col;

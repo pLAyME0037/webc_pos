@@ -9,7 +9,7 @@
 
 #define BUILD_FOLDER "./build/"
 #define FEATURES_H_PATH BUILD_FOLDER"webc_features.h"
-#define SQLITE3_AMALGAMATION_FOLDER "./third_party/sqlite-amalgamation-3460100/"
+#define SQLITE3_AMALGAMATION_FOLDER "./third_party/sqlite-amalgamation-3540100/"
 
 #define SQLITE3_OBJ_PATH   BUILD_FOLDER"sqlite3.o"
 #define COROUTINE_OBJ_PATH BUILD_FOLDER"coroutine.o"
@@ -636,9 +636,9 @@ bool json_append_escaped(String_Builder *sb, const char *s, size_t len) {
 //
 // The JSON is escaped exactly once: escaping the already-escaped string a
 // second time turned every \" into \\\".
-bool generate_compile_commands(const char *proj_dir,
-                               const       Nob_File_Paths *cflags,
-                               const       C_Sources *sources)
+bool generate_compile_commands(const char           *proj_dir,
+                               const Nob_File_Paths *cflags,
+                               const C_Sources      *sources)
 {
     String_Builder json = {0};
     sb_append_cstr(&json, "[\n");

@@ -21,19 +21,15 @@ MD_Column md_notes_columns[] = {
     {
         .name     = "title",
         .label    = "Title",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }, {
         .name     = "body",
         .label    = "Body",
-        .type     = COL_TYPE_TEXTAREA,
-        .nullable = true
+        .flags = COL_TYPE_TEXTAREA | MD_COL_NULLABLE
     }, {
         .name     = "created_at",
         .label    = "Created",
-        .type     = COL_TYPE_DATE,
-        .nullable = false,
-        .computed = 1
+        .flags = COL_TYPE_DATE | MD_COL_COMPUTED
     },
 };
 const size_t md_notes_columns_count = ARRAY_LEN(md_notes_columns);

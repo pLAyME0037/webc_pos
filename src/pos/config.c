@@ -18,29 +18,23 @@ MD_Column md_configs_columns[] = {
     {
         .name     = "config_key",
         .label    = "Key",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }, {
         .name     = "config_value",
         .label    = "Value",
-        .type     = COL_TYPE_TEXT,
-        .nullable = true
+        .flags = COL_TYPE_TEXT | MD_COL_NULLABLE
     }, {
         .name     = "json_payload",
         .label    = "JSON",
-        .type     = COL_TYPE_TEXT,
-        .nullable = true
+        .flags = COL_TYPE_TEXT | MD_COL_NULLABLE
     }, {
         .name     = "is_encrypted",
         .label    = "Encrypted",
-        .type     = COL_TYPE_NUM,
-        .nullable = false
+        .flags = COL_TYPE_NUM
     }, {
         .name     = "created_at",
         .label    = "Since",
-        .type     = COL_TYPE_DATE,
-        .nullable = false,
-        .computed = 1
+        .flags = COL_TYPE_DATE | MD_COL_COMPUTED
     },
 };
 const size_t md_configs_columns_count = ARRAY_LEN(md_configs_columns);

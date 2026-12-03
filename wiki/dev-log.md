@@ -752,7 +752,7 @@ project — one `src/` tree, a `third_party/` for vendored deps, and the build
 driver `nob.c` at the project root.
 
 - **`module/` → `third_party/`** — `coroutine/`, `nob/nob.h`,
-  `sqlite-amalgamation-3460100/`. `module/webc_template.h` → `src/core/`.
+  `sqlite-amalgamation-3540100/`. `module/webc_template.h` → `src/core/`.
 - **`core/*` → `src/*`** — `core/http`→`src/http`, `core/i18n`→`src/i18n`,
   `core/auth`→`src/auth`, `core/report`→`src/report`,
   `core/layout`→`src/layout`. `core/display/{master_child,paging}` →

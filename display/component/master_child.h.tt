@@ -84,7 +84,7 @@
         </h3>
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
             <c> for (size_t fi = 0; fi < form_cols.count; ++fi) { </c>
-                <c> if (!form_cols.items[fi].col->computed) { </c>
+                <c> if (!md_col_computed(form_cols.items[fi].col)) { </c>
                 <c> if (form_cols.items[fi].col->subcols != NULL && form_cols.items[fi].col->subcol_count > 0) { </c>
                 <div class="flex flex-col gap-2">
                     <c> for (size_t pi = 0; pi < form_cols.items[fi].col->subcol_count; ++pi) {
@@ -93,7 +93,7 @@
                             <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">
                                 <c> ESCAPED(tr(scol->label, scol->label)); </c>
                             </label>
-                            <c> if (scol->type == COL_TYPE_IMG) { </c>
+                            <c> if (md_col_type(scol) == COL_TYPE_IMG) { </c>
                             <div class="relative flex items-center gap-2" data-img-upload>
                                 <div class="relative w-10 h-10 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 flex items-center justify-center shrink-0">
                                     <svg data-img-placeholder class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
@@ -114,11 +114,11 @@
                                     </div>
                                 </div>
                             </div>
-                            <c> } else if (scol->type == COL_TYPE_FK_SELECT || (scol->type == COL_TYPE_INPUT_SELECT && scol->fk_table != NULL)) { </c>
+                            <c> } else if (md_col_type(scol) == COL_TYPE_FK_SELECT || (md_col_type(scol) == COL_TYPE_INPUT_SELECT && scol->fk_table != NULL)) { </c>
                             <select name="<c> ESCAPED(scol->name); </c>"
-                                    <c> if (!scol->nullable) { </c>required<c> } </c>
+                                    <c> if (!md_col_nullable(scol)) { </c>required<c> } </c>
                                     class="w-full px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
-                                <c> if (scol->nullable) { </c>
+                                <c> if (md_col_nullable(scol)) { </c>
                                 <option value="">None</option>
                                 <c> } </c>
                                 <c> for (size_t o = 0; o < scol->opt_count; ++o) { </c>
@@ -138,9 +138,9 @@
                             </select>
                             <c> } else { </c>
                             <input name="<c> ESCAPED(scol->name); </c>"
-                                   type="<c> if (scol->type == COL_TYPE_NUM) { </c>number<c> } else if (scol->type == COL_TYPE_DATE) { </c>date<c> } else { </c>text<c> } </c>"
-                                   <c> if (scol->type == COL_TYPE_NUM) { </c>step="any"<c> } </c>
-                                   <c> if (!scol->nullable && scol->type != COL_TYPE_DATE) { </c>required<c> } </c>
+                                   type="<c> if (md_col_type(scol) == COL_TYPE_NUM) { </c>number<c> } else if (md_col_type(scol) == COL_TYPE_DATE) { </c>date<c> } else { </c>text<c> } </c>"
+                                   <c> if (md_col_type(scol) == COL_TYPE_NUM) { </c>step="any"<c> } </c>
+                                   <c> if (!md_col_nullable(scol) && md_col_type(scol) != COL_TYPE_DATE) { </c>required<c> } </c>
                                    class="w-full px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
                             <c> } </c>
                         </div>
@@ -152,7 +152,7 @@
                         <c> ESCAPED(tr(form_cols.items[fi].col->label,
                                         form_cols.items[fi].col->label)); </c>
                     </label>
-                    <c> if (form_cols.items[fi].col->type == COL_TYPE_IMG) { </c>
+                    <c> if (md_col_type(form_cols.items[fi].col) == COL_TYPE_IMG) { </c>
                     <div class="relative flex items-center gap-2" data-img-upload>
                         <div class="relative w-10 h-10 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 flex items-center justify-center shrink-0">
                             <svg data-img-placeholder class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
@@ -173,8 +173,8 @@
                             </div>
                         </div>
                     </div>
-                    <c> } else if (form_cols.items[fi].col->type == COL_TYPE_FK_SELECT || (form_cols.items[fi].col->type == COL_TYPE_INPUT_SELECT && form_cols.items[fi].col->fk_table != NULL)) { </c>
-                    <c> if (form_cols.items[fi].col->fk_cascade && geo_data) { </c>
+                    <c> } else if (md_col_type(form_cols.items[fi].col) == COL_TYPE_FK_SELECT || (md_col_type(form_cols.items[fi].col) == COL_TYPE_INPUT_SELECT && form_cols.items[fi].col->fk_table != NULL)) { </c>
+                    <c> if (md_col_fk_cascade(form_cols.items[fi].col) && geo_data) { </c>
                     <div data-geo-cascade>
                         <select data-geo="province" disabled
                                 class="w-full mb-1 px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
@@ -189,14 +189,14 @@
                             <option value="">Select Commune</option>
                         </select>
                         <select name="<c> ESCAPED(form_cols.items[fi].col->name); </c>" data-geo="village"
-                                <c> if (!form_cols.items[fi].col->nullable) { </c>required<c> } </c>
+                                <c> if (!md_col_nullable(form_cols.items[fi].col)) { </c>required<c> } </c>
                                 class="w-full px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
                             <option value="">None</option>
                         </select>
                     </div>
                     <c> } else { </c>
                     <select name="<c> ESCAPED(form_cols.items[fi].col->name); </c>"
-                            <c> if (!form_cols.items[fi].col->nullable) { </c>required<c> } </c>
+                            <c> if (!md_col_nullable(form_cols.items[fi].col)) { </c>required<c> } </c>
                             class="w-full px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
                         <option value="">None</option>
                         <c> for (size_t o = 0; o < form_cols.items[fi].count; ++o) { </c>
@@ -206,17 +206,17 @@
                         <c> } </c>
                     </select>
                     <c> } </c>
-                    <c> } else if (form_cols.items[fi].col->type == COL_TYPE_TEXTAREA) { </c>
+                    <c> } else if (md_col_type(form_cols.items[fi].col) == COL_TYPE_TEXTAREA) { </c>
                     <textarea name="<c> ESCAPED(form_cols.items[fi].col->name); </c>"
                               rows="1"
                               class="w-full px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white"></textarea>
                     <c> } else { </c>
                     <input name="<c> ESCAPED(form_cols.items[fi].col->name); </c>"
-                           type="<c> if (form_cols.items[fi].col->type == COL_TYPE_DATE) { </c>date<c> } else if (form_cols.items[fi].col->type == COL_TYPE_NUM) { </c>number<c> } else { </c>text<c> } </c>"
-                           <c> if (form_cols.items[fi].col->type == COL_TYPE_NUM) { </c>step="any" <c> } </c>
-                           <c> if (!form_cols.items[fi].col->nullable
-                                  && form_cols.items[fi].col->type != COL_TYPE_DATE) { </c>required<c> } </c>
-                           <c> if (form_cols.items[fi].col->type == COL_TYPE_INPUT_SELECT
+                           type="<c> if (md_col_type(form_cols.items[fi].col) == COL_TYPE_DATE) { </c>date<c> } else if (md_col_type(form_cols.items[fi].col) == COL_TYPE_NUM) { </c>number<c> } else { </c>text<c> } </c>"
+                           <c> if (md_col_type(form_cols.items[fi].col) == COL_TYPE_NUM) { </c>step="any" <c> } </c>
+                           <c> if (!md_col_nullable(form_cols.items[fi].col)
+                                  && md_col_type(form_cols.items[fi].col) != COL_TYPE_DATE) { </c>required<c> } </c>
+                           <c> if (md_col_type(form_cols.items[fi].col) == COL_TYPE_INPUT_SELECT
                                   && form_cols.items[fi].col->name != NULL) { </c>
                            list="qdl_<c> STR(form_cols.items[fi].col->name); </c>"
                            <c> } </c>
@@ -254,20 +254,15 @@
                     &numero; 
                 </th>
                 <c> for (size_t i = 0; i < config->column_count; ++i) { </c>
+                <c> if (md_col_form_only(&config->columns[i])) continue; </c>
                 <th class="py-1 pl-3 font-semibold">
                     <c> ESCAPED(tr(config->columns[i].label,
                                     config->columns[i].label)); </c>
                 </th>
                 <c> } </c>
-                <c>if (!config->read_only          &&
-                       !config->create_only        &&
-                        config->children != NULL   &&
-                        config->children_count > 0 &&
-                        strcmp(config->crud_path, "") != 0) {</c>
                 <th class="py-1 pl-3 font-semibold">
                     Actions
                 </th>
-                <c> } </c>
             </tr>
             <c> md_query_row(sb, config, &form_cols, md_path, sc->query_string,
                              q_text, qcol_name, search.term_count > 0); </c>
@@ -277,7 +272,7 @@
 
          <c> if (rows->count == 0) { </c>
             <tr>
-                <td colspan="<c> INT(config->column_count + 2); </c>"
+                <td colspan="<c> INT(md_display_count(config) + 2); </c>"
                     class="pl-3 py-1.5 text-sm text-gray-500 dark:text-gray-400 text-center">
                     <c> ESCAPED(tr("No", "No")); </c> <c> ESCAPED(tr(config->title, config->title)); </c> <c> ESCAPED(tr("yet.", "yet.")); </c>
                 </td>
@@ -290,6 +285,7 @@
                         <c> INT(page_info.offset + ri + 1); </c>
                     </td>
                     <c> for (size_t ci = 0; ci < config->column_count; ++ci) { </c>
+                    <c> if (md_col_form_only(&config->columns[ci])) continue; </c>
                     <td class="pl-3 py-1 text-gray-700 dark:text-gray-200">
                         <c> 
                         if (config->columns[ci].subcols != NULL &&
@@ -368,7 +364,7 @@
                 </tr>
             <c> if (!config->read_only && !config->create_only) { </c>
             <tr class="md-master-edit-row hidden">
-                <td colspan="<c> INT(config->column_count + 2); </c>" class="pl-3 py-1 bg-amber-50 dark:bg-gray-900">
+                <td colspan="<c> INT(md_display_count(config) + 2); </c>" class="pl-3 py-1 bg-amber-50 dark:bg-gray-900">
                     <form id="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
                           method="POST"
                           action="<c> STR(config->crud_path); </c>/<c> STR(rows->items[ri].id); </c>/update?redirect=<c> STR(md_path); </c>"
@@ -379,7 +375,7 @@
                           data-md-target="<c> STR(rows->items[ri].id); </c>"
                           class="flex flex-wrap gap-3 items-end">
                     <c> for (size_t ci = 0; ci < config->column_count; ++ci) { </c>
-                        <c> if (config->columns[ci].computed) { </c>
+                        <c> if (md_col_computed(&config->columns[ci])) { </c>
                         <c> } else if (config->columns[ci].subcols != NULL && config->columns[ci].subcol_count > 0) { </c>
                         <div class="flex flex-col gap-1 min-w-35">
                             <c> for (size_t pi = 0; pi < config->columns[ci].subcol_count; ++pi) {
@@ -390,7 +386,7 @@
                             <label class="text-sm text-gray-500 dark:text-gray-400">
                                 <c> ESCAPED(tr(scol->label, scol->label)); </c>
                             </label>
-                            <c> if (scol->type == COL_TYPE_IMG) {
+                            <c> if (md_col_type(scol) == COL_TYPE_IMG) {
                                     bool has_img = false;
                                     if (cur_val != NULL && cur_val[0] != '\0') has_img = true;
                             </c>
@@ -419,12 +415,12 @@
                                     </div>
                                 </div>
                             </div>
-                            <c> } else if (scol->type == COL_TYPE_FK_SELECT || (scol->type == COL_TYPE_INPUT_SELECT && scol->fk_table != NULL)) { </c>
+                            <c> } else if (md_col_type(scol) == COL_TYPE_FK_SELECT || (md_col_type(scol) == COL_TYPE_INPUT_SELECT && scol->fk_table != NULL)) { </c>
                             <select form="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
                                     name="<c> ESCAPED(scol->name); </c>"
-                                    <c> if (!scol->nullable) { </c>required<c> } </c>
+                                    <c> if (!md_col_nullable(scol)) { </c>required<c> } </c>
                                     class="px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
-                                <c> if (scol->nullable) { </c>
+                                <c> if (md_col_nullable(scol)) { </c>
                                 <option value=""
                                     <c> if (cur_val == NULL || cur_val[0] == '\0') { </c>selected<c> } </c>>
                                     None
@@ -451,10 +447,10 @@
                             <c> } else { </c>
                             <input form="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
                                    name="<c> ESCAPED(scol->name); </c>"
-                                   type="<c> if (scol->type == COL_TYPE_NUM) { </c>number<c> } else if (scol->type == COL_TYPE_DATE) { </c>date<c> } else { </c>text<c> } </c>"
-                                   <c> if (scol->type == COL_TYPE_NUM) { </c>step="any"<c> } </c>
-                                   <c> if (!scol->nullable && scol->type != COL_TYPE_DATE) { </c>required<c> } </c>
-                                   value="<c> if (cur_val != NULL) { if (scol->type == COL_TYPE_DATE) { ESCAPED(md_date_input(cur_val)); } else { ESCAPED(cur_val); } } </c>"
+                                   type="<c> if (md_col_type(scol) == COL_TYPE_NUM) { </c>number<c> } else if (md_col_type(scol) == COL_TYPE_DATE) { </c>date<c> } else { </c>text<c> } </c>"
+                                   <c> if (md_col_type(scol) == COL_TYPE_NUM) { </c>step="any"<c> } </c>
+                                   <c> if (!md_col_nullable(scol) && md_col_type(scol) != COL_TYPE_DATE) { </c>required<c> } </c>
+                                   value="<c> if (cur_val != NULL) { if (md_col_type(scol) == COL_TYPE_DATE) { ESCAPED(md_date_input(cur_val)); } else { ESCAPED(cur_val); } } </c>"
                                    class="px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
                             <c> } </c>
                         <c> } </c>
@@ -464,7 +460,7 @@
                         <label class="text-sm text-gray-500 dark:text-gray-400">
                             <c> ESCAPED(config->columns[ci].label); </c>
                         </label>
-                        <c> if (config->columns[ci].type == COL_TYPE_IMG) {
+                        <c> if (md_col_type(&config->columns[ci]) == COL_TYPE_IMG) {
                                 const char *cur_img = rows->items[ri].values[md_col_slot(config->columns, ci)];
                                 bool has_img = cur_img && cur_img[0]; </c>
                         <div class="flex items-center gap-2" data-img-upload>
@@ -489,8 +485,8 @@
                                 </div>
                             </div>
                         </div>
-                        <c> } else if (config->columns[ci].type == COL_TYPE_FK_SELECT || (config->columns[ci].type == COL_TYPE_INPUT_SELECT && config->columns[ci].fk_table != NULL)) { </c>
-                        <c> if (config->columns[ci].fk_cascade && geo_data) { </c>
+                        <c> } else if (md_col_type(&config->columns[ci]) == COL_TYPE_FK_SELECT || (md_col_type(&config->columns[ci]) == COL_TYPE_INPUT_SELECT && config->columns[ci].fk_table != NULL)) { </c>
+                        <c> if (md_col_fk_cascade(&config->columns[ci]) && geo_data) { </c>
                         <div data-geo-cascade>
                             <!-- UI-only navigation: never posted. The form= attribute ties the leaf to its row form. -->
                             <select form="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
@@ -511,9 +507,9 @@
                             <select form="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
                                     name="<c> ESCAPED(config->columns[ci].name); </c>"
                                     data-geo="village"
-                                    <c> if (!config->columns[ci].nullable) { </c>required<c> } </c>
+                                    <c> if (!md_col_nullable(&config->columns[ci])) { </c>required<c> } </c>
                                     class="w-full px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
-                            <c> if (config->columns[ci].nullable) { </c>
+                            <c> if (md_col_nullable(&config->columns[ci])) { </c>
                             <option value=""
                                     <c> if (rows->items[ri].values[md_col_slot(config->columns, ci)][0] == '\0') { </c>
                                     selected<c> } </c>>
@@ -535,9 +531,9 @@
                         <c> } else { </c>
                         <select form="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
                                 name="<c> ESCAPED(config->columns[ci].name); </c>"
-                                <c> if (!config->columns[ci].nullable) { </c>required<c> } </c>
+                                <c> if (!md_col_nullable(&config->columns[ci])) { </c>required<c> } </c>
                                 class="px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
-                            <c> if (config->columns[ci].nullable) { </c>
+                            <c> if (md_col_nullable(&config->columns[ci])) { </c>
                             <option value=""
                                     <c> if (rows->items[ri].values[md_col_slot(config->columns, ci)][0] == '\0') { </c>
                                     selected<c> } </c>>
@@ -563,25 +559,25 @@
                         <c> } else { </c>
                         <input form="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
                                name="<c> ESCAPED(config->columns[ci].name); </c>"
-                               type="<c> if (config->columns[ci].type == COL_TYPE_DATE) { </c>
+                               type="<c> if (md_col_type(&config->columns[ci]) == COL_TYPE_DATE) { </c>
                                             date
-                                     <c> } else if (config->columns[ci].type == COL_TYPE_NUM) { </c>
+                                     <c> } else if (md_col_type(&config->columns[ci]) == COL_TYPE_NUM) { </c>
                                             number
                                      <c> } else { </c>
                                             text
                                      <c> } </c>"
-                               <c> if (config->columns[ci].type == COL_TYPE_NUM) { </c>
+                               <c> if (md_col_type(&config->columns[ci]) == COL_TYPE_NUM) { </c>
                                       step="any"
                                <c> } </c>
-                               <c> if (!config->columns[ci].nullable &&
-                                       config->columns[ci].type != COL_TYPE_DATE) { </c>
+                               <c> if (!md_col_nullable(&config->columns[ci]) &&
+                                       md_col_type(&config->columns[ci]) != COL_TYPE_DATE) { </c>
                                       required
                                <c> } </c>
-                               <c> if (config->columns[ci].type == COL_TYPE_INPUT_SELECT
+                               <c> if (md_col_type(&config->columns[ci]) == COL_TYPE_INPUT_SELECT
                                       && config->columns[ci].name != NULL) { </c>
                                       list="qdl_<c> STR(config->columns[ci].name); </c>"
                                <c> } </c>
-                               value="<c> ESCAPED(config->columns[ci].type == COL_TYPE_DATE
+                               value="<c> ESCAPED(md_col_type(&config->columns[ci]) == COL_TYPE_DATE
                                                 ? md_date_input(rows->items[ri].values[md_col_slot(config->columns, ci)])
                                                 : rows->items[ri].values[md_col_slot(config->columns, ci)]); </c>"
                                class="px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
@@ -604,7 +600,7 @@
             <tr class="detail-panel-row" 
                 data-master-id="<c> STR(rows->items[ri].id); </c>" 
                 style="display: none;">
-                <td colspan="<c> INT(config->column_count + 2); </c>" 
+                <td colspan="<c> INT(md_display_count(config) + 2); </c>" 
                     class="px-0 py-0">
                     <div class="detail-panel bg-gray-50 dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700">
                         <div class="flex border-b border-gray-200 dark:border-gray-700 flex-wrap">

@@ -24,36 +24,31 @@
 // this expression through md_col_sql). One sub-column so the stack
 // renderer draws a single line and the slot layout stays value_count = 2.
 MD_Column md_staff_columns[] = {
-    { .name = "staff_code", .label = "Code", .type = COL_TYPE_TEXT,
-      .nullable = false },
+    { .name = "staff_code", .label = "Code", .flags = COL_TYPE_TEXT },
     {
         .label        = "Name",
-        .type         = COL_TYPE_COMPOSITE,
+        .flags        = COL_TYPE_COMPOSITE | MD_COL_COMPUTED | MD_COL_NULLABLE,
         .style        = "stack",
-        .computed     = 1,
-        .nullable     = true,
         .subcols      = (MD_Column[]) {
             {
                 .name      = "name",
                 .label     = "Name",
-                .type      = COL_TYPE_TEXT,
+                .flags = COL_TYPE_TEXT,
                 .read_sql  = "(SELECT u.name FROM users u "
                              "WHERE u.id = staff.user_id)",
             },
         },
         .subcol_count = 1,
     },
-    { .name = "user_id", .label = "User", .type = COL_TYPE_FK_SELECT,
-      .nullable = false, .fk_table = "users", .fk_label = "name" },
-    { .name = "org_unit_id", .label = "Org", .type = COL_TYPE_INPUT_SELECT,
-      .nullable = false, .fk_table = "org_units", .fk_label = "ou_name" },
-    { .name = "staff_type_dict_id", .label = "Role", .type = COL_TYPE_FK_SELECT,
-      .nullable = true, .fk_table = "dictionaries", .fk_label = "label",
+    { .name = "user_id", .label = "User", .flags = COL_TYPE_FK_SELECT,
+ .fk_table = "users", .fk_label = "name" },
+    { .name = "org_unit_id", .label = "Org", .flags = COL_TYPE_INPUT_SELECT,
+ .fk_table = "org_units", .fk_label = "ou_name" },
+    { .name = "staff_type_dict_id", .label = "Role", .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
+ .fk_table = "dictionaries", .fk_label = "label",
       .fk_where = "category = 'STAFF_TYPE'" },
-    { .name = "hire_date", .label = "Hired", .type = COL_TYPE_DATE,
-      .nullable = true },
-    { .name = "salary", .label = "Salary", .type = COL_TYPE_NUM,
-      .nullable = true },
+    { .name = "hire_date", .label = "Hired", .flags = COL_TYPE_DATE | MD_COL_NULLABLE },
+    { .name = "salary", .label = "Salary", .flags = COL_TYPE_NUM | MD_COL_NULLABLE },
 };
 const size_t md_staff_columns_count = ARRAY_LEN(md_staff_columns);
 

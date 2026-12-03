@@ -10,15 +10,21 @@
 
 MD_Column md_provinces_columns[] = {
     {
+        .name     = "prov_id",
+        .label    = "Code",
+        .flags = COL_TYPE_TEXT
+    }, {
         .name     = "name_kh",
         .label    = "Khmer Name",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false,
+        .flags = COL_TYPE_TEXT,
     }, {
         .name     = "name_en",
         .label    = "English Name",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
+    }, {
+        .name     = "created_at",
+        .label    = "Created",
+        .flags = COL_TYPE_DATE | MD_COL_COMPUTED
     },
 };
 
@@ -177,21 +183,44 @@ MD_Column md_districts_columns[] = {
     {
         .name     = "type",
         .label    = "Type",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }, {
         .name     = "name_kh",
         .label    = "Khmer Name",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }, {
         .name     = "name_en",
         .label    = "English Name",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }
 };
 const size_t md_districts_columns_count = ARRAY_LEN(md_districts_columns);
+
+/* Master /pos/districts: same display cells as the province child tab,
+ * plus the form-only code and parent FK the table hides. */
+MD_Column md_districts_master_columns[] = {
+    {
+        .name     = "type",
+        .label    = "Type",
+        .flags = COL_TYPE_TEXT
+    }, {
+        .name     = "name_kh",
+        .label    = "Khmer Name",
+        .flags = COL_TYPE_TEXT
+    }, {
+        .name     = "name_en",
+        .label    = "English Name",
+        .flags = COL_TYPE_TEXT
+    }, {
+        .name     = "dist_id",
+        .label    = "Code",
+        .flags = COL_TYPE_TEXT | MD_COL_FORM_ONLY
+    },
+    MD_FK("province_id", "Province", "provinces", "name_kh",
+          COL_TYPE_FK_SELECT | MD_COL_FORM_ONLY),
+};
+const size_t md_districts_master_columns_count =
+    ARRAY_LEN(md_districts_master_columns);
 
 static bool create_district(db_t *db, String_View *fields, size_t count) {
     if (count < 5) return false;
@@ -298,8 +327,8 @@ void serve_pos_districts(Serve_Context *sc) {
         .title          = "Districts",
         .id_column      = "id",
         .crud_path      = "/pos/districts",
-        .columns        = md_districts_columns,
-        .column_count   = md_districts_columns_count,
+        .columns        = md_districts_master_columns,
+        .column_count   = md_districts_master_columns_count,
         .soft_delete    = 1,
     };
     serve_master_child(sc, &config);
@@ -319,16 +348,35 @@ MD_Column md_communes_columns[] = {
     {
         .name     = "name_kh",
         .label    = "Khmer Name",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }, {
         .name     = "name_en",
         .label    = "English Name",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }
 };
 const size_t md_communes_columns_count = ARRAY_LEN(md_communes_columns);
+
+/* Master /pos/communes: display cells plus form-only code + parent FK. */
+MD_Column md_communes_master_columns[] = {
+    {
+        .name     = "name_kh",
+        .label    = "Khmer Name",
+        .flags = COL_TYPE_TEXT
+    }, {
+        .name     = "name_en",
+        .label    = "English Name",
+        .flags = COL_TYPE_TEXT
+    }, {
+        .name     = "comm_id",
+        .label    = "Code",
+        .flags = COL_TYPE_TEXT | MD_COL_FORM_ONLY
+    },
+    MD_FK("district_id", "District", "districts", "name_kh",
+          COL_TYPE_FK_SELECT | MD_COL_FORM_ONLY),
+};
+const size_t md_communes_master_columns_count =
+    ARRAY_LEN(md_communes_master_columns);
 
 static bool create_commune(db_t *db, String_View *fields, size_t count) {
     if (count < 4) return false;
@@ -429,8 +477,8 @@ void serve_pos_communes(Serve_Context *sc) {
         .title          = "Communes",
         .id_column      = "id",
         .crud_path      = "/pos/communes",
-        .columns        = md_communes_columns,
-        .column_count   = md_communes_columns_count,
+        .columns        = md_communes_master_columns,
+        .column_count   = md_communes_master_columns_count,
         .soft_delete    = 1,
     };
     serve_master_child(sc, &config);
@@ -450,13 +498,11 @@ MD_Column md_villages_columns[] = {
     {
         .name     = "name_kh",
         .label    = "Khmer Name",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }, {
         .name     = "name_en",
         .label    = "English Name",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }
 };
 const size_t md_villages_columns_count = ARRAY_LEN(md_villages_columns);
@@ -481,28 +527,23 @@ MD_Column md_geo_hierarchy_columns[] = {
     {
         .name     = "province_name",
         .label    = "Province",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false,
+        .flags = COL_TYPE_TEXT,
     }, {
         .name     = "district_name",
         .label    = "District",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false,
+        .flags = COL_TYPE_TEXT,
     }, {
         .name     = "commune_name",
         .label    = "Commune",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false,
+        .flags = COL_TYPE_TEXT,
     }, {
         .name     = "village_name",
         .label    = "Village",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false,
+        .flags = COL_TYPE_TEXT,
     }, {
         .name     = "village_code",
         .label    = "Code",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false,
+        .flags = COL_TYPE_TEXT,
     }
 };
 
@@ -600,7 +641,7 @@ static bool geo_cascade_chosen(db_t *db, String_Builder *sb,
                                const MD_MasterConfig *config) {
     size_t leaf_ci = config->column_count;
     for (size_t ci = 0; ci < config->column_count; ++ci) {
-        if (config->columns[ci].fk_cascade) { leaf_ci = ci; break; }
+        if (md_col_fk_cascade(&config->columns[ci])) { leaf_ci = ci; break; }
     }
     if (leaf_ci == config->column_count) { sb_append_cstr(sb, "{}"); return true; }
     size_t slot = md_col_slot(config->columns, leaf_ci);

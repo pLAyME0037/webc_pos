@@ -377,7 +377,7 @@ so "works on my machine" cannot be assumed for standard-dependent behaviour.
 `report`, `notes`, `user`, `people`, `version`, `pos`, `shop`, `helper`,
 `dashboard`, `crud`, `db`, `core/webc_template.h`, `webc.c`, `tt.c`); vendored
 dependencies under `third_party/` (`coroutine/`, `nob/`,
-`sqlite-amalgamation-3460100/`); and the build driver `nob.c` at the project
+`sqlite-amalgamation-3540100/`); and the build driver `nob.c` at the project
 root instead of `nob.c`.
 
 **Why.** The old tree split the same concerns across `core/*` (http, auth,

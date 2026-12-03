@@ -20,25 +20,21 @@ MD_Column md_roles_columns[] = {
     {
         .name     = "role_code",
         .label    = "Code",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }, {
         .name     = "role_name",
         .label    = "Name",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }, {
         .name     = "org_unit_id",
         .label    = "Org",
-        .type     = COL_TYPE_FK_SELECT,
-        .nullable = true,
+        .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
         .fk_table = "org_units",
         .fk_label = "ou_name"
     }, {
         .name     = "description",
         .label    = "Description",
-        .type     = COL_TYPE_TEXT,
-        .nullable = true
+        .flags = COL_TYPE_TEXT | MD_COL_NULLABLE
     },
 };
 const size_t md_roles_columns_count = ARRAY_LEN(md_roles_columns);
@@ -48,16 +44,13 @@ static MD_Column md_role_permission_columns[] = {
     {
         .name     = "permission_id",
         .label    = "Permission",
-        .type     = COL_TYPE_FK_SELECT,
-        .nullable = false,
+        .flags = COL_TYPE_FK_SELECT,
         .fk_table = "permissions",
         .fk_label = "perm_name"
     }, {
         .name     = "created_at",
         .label    = "Granted",
-        .type     = COL_TYPE_DATE,
-        .nullable = false,
-        .computed = 1
+        .flags = COL_TYPE_DATE | MD_COL_COMPUTED
     },
 };
 static const size_t md_role_permission_columns_count = ARRAY_LEN(md_role_permission_columns);
@@ -66,16 +59,13 @@ static MD_Column md_role_user_columns[] = {
     {
         .name     = "user_id",
         .label    = "User",
-        .type     = COL_TYPE_FK_SELECT,
-        .nullable = false,
+        .flags = COL_TYPE_FK_SELECT,
         .fk_table = "users",
         .fk_label = "name"
     }, {
         .name     = "created_at",
         .label    = "Linked",
-        .type     = COL_TYPE_DATE,
-        .nullable = false,
-        .computed = 1
+        .flags = COL_TYPE_DATE | MD_COL_COMPUTED
     },
 };
 static const size_t md_role_user_columns_count = ARRAY_LEN(md_role_user_columns);

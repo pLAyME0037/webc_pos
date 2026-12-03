@@ -192,9 +192,11 @@ static bool load_child_rows(db_t              *db,
 // filter (e.g. "user_type_dict_id = 'CUSTOMER'") is ANDed in, never replaced.
 // Note md_fk_display deliberately does NOT use this gate - see there.
 static const char *md_fk_options_where(const MD_Column *col) {
-    return col->fk_where
-        ? temp_sprintf(" WHERE (%s) AND deleted_at IS NULL", col->fk_where)
-        : " WHERE deleted_at IS NULL";
+    if (col->fk_where) {
+        return temp_sprintf(" WHERE (%s) AND deleted_at IS NULL", col->fk_where);
+    } else {
+        return " WHERE deleted_at IS NULL";
+    }
 }
 
 // Does this column store the parent id (the cell shows the label via
@@ -203,8 +205,8 @@ static const char *md_fk_options_where(const MD_Column *col) {
 // a plain INPUT_SELECT stores its own text.
 static bool md_id_backed(const MD_Column *col) {
     return col != NULL && col->fk_table != NULL &&
-           (col->type == COL_TYPE_FK_SELECT ||
-            col->type == COL_TYPE_INPUT_SELECT);
+           (md_col_type(col) == COL_TYPE_FK_SELECT ||
+            md_col_type(col) == COL_TYPE_INPUT_SELECT);
 }
 
 // Fill col->opt (runtime only: ids/labels live in the temp arena, the
@@ -222,10 +224,10 @@ static void md_col_load_options(db_t *db, MD_Column *col,
         }
         return;
     }
-    if (col->fk_cascade) return;
+    if (md_col_fk_cascade(col)) return;
     bool two_col = true;
     char *sql = NULL;
-    if (col->type == COL_TYPE_INPUT_SELECT && col->choices != NULL) {
+    if (md_col_type(col) == COL_TYPE_INPUT_SELECT && col->choices != NULL) {
         size_t count = 0;
         while (col->choices[count] != NULL) ++count;
         MD_Option *items = NULL;
@@ -242,14 +244,16 @@ static void md_col_load_options(db_t *db, MD_Column *col,
         return;
     }
     if (md_id_backed(col) && col->fk_label != NULL) {
-        sql = col->type == COL_TYPE_INPUT_SELECT
-            ? temp_sprintf("SELECT id, %s FROM %s%s ORDER BY %s ASC LIMIT 200;",
-                    col->fk_label, col->fk_table, md_fk_options_where(col),
-                    col->fk_label)
-            : temp_sprintf("SELECT id, %s FROM %s%s ORDER BY %s ASC;",
+        if (md_col_type(col) == COL_TYPE_INPUT_SELECT) {
+            sql = temp_sprintf("SELECT id, %s FROM %s%s ORDER BY %s ASC LIMIT 200;",
                     col->fk_label, col->fk_table, md_fk_options_where(col),
                     col->fk_label);
-    } else if (col->type == COL_TYPE_INPUT_SELECT &&
+        } else {
+            sql = temp_sprintf("SELECT id, %s FROM %s%s ORDER BY %s ASC;",
+                    col->fk_label, col->fk_table, md_fk_options_where(col),
+                    col->fk_label);
+        }
+    } else if (md_col_type(col) == COL_TYPE_INPUT_SELECT &&
                self_table != NULL && col->name != NULL) {
         // The suggestion set IS the column's own data (product names,
         // ...): DISTINCT keeps the <datalist> at one entry per value.
@@ -273,11 +277,7 @@ static void md_col_load_options(db_t *db, MD_Column *col,
     Sql_Step ret;
     for (ret = sql_step(&stmt); ret == SQL_ROW; ret = sql_step(&stmt)) {
         if (count == cap) {
-            if (cap == 0) {
-                cap = 8;
-            } else {
-                cap = cap * 2;
-            }
+            cap = (cap == 0) ? 8 : cap * 2;
             items = realloc(items, cap * sizeof(MD_Option));
         }
         const char *lid = sql_column_text(&stmt, 0);
@@ -353,7 +353,7 @@ static bool md_form_cols_load(db_t *db, const MD_MasterConfig *config,
             }
         } else if (md_id_backed(fc.col) && fc.col->fk_label != NULL) {
             bool skip_cascade = false;
-            if (fc.col->fk_cascade && lazy_cascade) {
+            if (md_col_fk_cascade(fc.col) && lazy_cascade) {
                 skip_cascade = true;
             }
             if (!skip_cascade) {
@@ -395,7 +395,7 @@ static bool md_form_cols_load(db_t *db, const MD_MasterConfig *config,
 // (deleted_at ...) never appear in the scope dropdown. A composite cell
 // counts as ONE scope matching any of its parts.
 static bool md_col_queryable(const MD_Column *col) {
-    return col && !col->hidden;
+    return col && !md_col_hidden(col) && !md_col_form_only(col);
 }
 
 #define MD_MAX_SEARCH_TERMS 8
@@ -846,7 +846,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                     for (size_t p = 0; p < col->subcol_count; ++p) {
                         const MD_Column *scol = &col->subcols[p];
                         size_t slot = md_col_slot(config->columns, ci) + p;
-                        if (scol->type == COL_TYPE_DATE) {
+                        if (md_col_type(scol) == COL_TYPE_DATE) {
                             r->disp[slot] = (char *)md_date_human(r->values[slot]);
                         } else if (md_id_backed(scol)) {
                             r->disp[slot] = (char *)md_fk_display(db, scol, r->values[slot]);
@@ -855,7 +855,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                     continue;
                 }
                 size_t slot = md_col_slot(config->columns, ci);
-                if (col->type == COL_TYPE_DATE) {
+                if (md_col_type(col) == COL_TYPE_DATE) {
                     r->disp[slot] = (char *)md_date_human(r->values[slot]);
                 } else {
                     r->disp[slot] = (char *)md_fk_display(db, col, r->values[slot]);
@@ -871,7 +871,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                             for (size_t p = 0; p < col->subcol_count; ++p) {
                                 const MD_Column *scol = &col->subcols[p];
                                 size_t slot = md_col_slot(ct->columns, cci) + p;
-                                if (scol->type == COL_TYPE_DATE) {
+                                if (md_col_type(scol) == COL_TYPE_DATE) {
                                     cr->items[cj].disp[slot] = (char *)md_date_human(cr->items[cj].values[slot]);
                                 } else if (md_id_backed(scol)) {
                                     cr->items[cj].disp[slot] = (char *)md_fk_display(db, scol, cr->items[cj].values[slot]);
@@ -880,7 +880,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                             continue;
                         }
                         size_t slot = md_col_slot(ct->columns, cci);
-                        if (col->type == COL_TYPE_DATE) {
+                        if (md_col_type(col) == COL_TYPE_DATE) {
                             cr->items[cj].disp[slot] = (char *)md_date_human(cr->items[cj].values[slot]);
                         } else {
                             cr->items[cj].disp[slot] = (char *)md_fk_display(db, col, cr->items[cj].values[slot]);
@@ -894,7 +894,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
     const char *geo_data = NULL;
     if (!nojs) {
         for (size_t i = 0; i < config->column_count && !geo_data; ++i) {
-            if (config->columns[i].fk_cascade) {
+            if (md_col_fk_cascade(&config->columns[i])) {
                 geo_data = md_cascade_json(db, rows, config);
             }
         }

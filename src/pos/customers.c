@@ -18,11 +18,11 @@
 // Event cell: plain fields only (user_id stays a flat FK column so its
 // label -- not the raw id -- renders in the row).
 static MD_Column md_interaction_columns[] = {
-    { .name = "user_id", .label = "User", .type = COL_TYPE_FK_SELECT,
-      .nullable = true, .fk_table = "users", .fk_label = "name" },
+    MD_FIELD("user_id", "User", COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
+             .fk_table = "users", .fk_label = "name"),
     MD_STACK("Event",
-        MD_FIELD("interaction_type", "Kind", COL_TYPE_TEXT, .nullable = false),
-        MD_FIELD("raw_payload", "Payload", COL_TYPE_TEXT, .nullable = false)
+        MD_FIELD("interaction_type", "Kind", COL_TYPE_TEXT),
+        MD_FIELD("raw_payload", "Payload", COL_TYPE_TEXT)
     ),
 };
 static const size_t md_interaction_columns_count =
@@ -30,13 +30,11 @@ static const size_t md_interaction_columns_count =
 
 MD_Column md_customers_columns[] = {
     { .name = "customer_type_dict_id", .label = "Tier",
-      .type = COL_TYPE_FK_SELECT, .nullable = false,
+      .flags = COL_TYPE_FK_SELECT, 
       .fk_table = "dictionaries", .fk_label = "label",
       .fk_where = "category = 'CUSTOMER_TYPE'" },
-    { .name = "loyalty_points", .label = "Points", .type = COL_TYPE_NUM,
-      .nullable = false },
-    { .name = "created_at", .label = "Since", .type = COL_TYPE_DATE,
-      .nullable = false, .computed = 1 },
+    { .name = "loyalty_points", .label = "Points", .flags = COL_TYPE_NUM },
+    { .name = "created_at", .label = "Since", .flags = COL_TYPE_DATE | MD_COL_COMPUTED },
 };
 const size_t md_customers_columns_count = ARRAY_LEN(md_customers_columns);
 

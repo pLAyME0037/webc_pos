@@ -61,6 +61,7 @@
 
     <c> #include "./pagination.h" </c>
 
+    <c> if (!config->read_only && !show_deleted) { </c>
     <form id="mdf-a-<c> STR(config->children[ti].table); </c>-<c> STR(rows->items[ri].id); </c>"
           method="POST"
           action="<c> STR(config->children[ti].crud_path); </c>/create?<c> STR(config->children[ti].fk_column); </c>=<c> STR(rows->items[ri].id); </c>&amp;redirect=<c> STR(md_path); </c>"
@@ -71,6 +72,7 @@
           data-md-master="<c> STR(rows->items[ri].id); </c>"
           class="hidden">
     </form>
+    <c> } </c>
 
     <c> if (page_info.total > 0) { </c>
     <div class="px-3 py-1 text-xs text-gray-500 dark:text-gray-400">

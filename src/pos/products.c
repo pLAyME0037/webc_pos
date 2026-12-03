@@ -15,72 +15,63 @@
 // =========================================================================
 
 MD_Column md_products_columns[] = {
-    MD_INPUT_SELECT("name", "Product Name", .nullable = false),
+    MD_INPUT_SELECT("name", "Product Name", COL_TYPE_INPUT_SELECT),
     MD_STACK("Codes",
-        MD_FIELD("sku", "SKU", COL_TYPE_TEXT, .nullable = false),
-        MD_FIELD("barcode", "Barcode", COL_TYPE_TEXT, .nullable = true)
+        MD_FIELD("sku", "SKU", COL_TYPE_TEXT),
+        MD_FIELD("barcode", "Barcode", COL_TYPE_TEXT | MD_COL_NULLABLE)
     ),
     MD_STACK("Prices",
-        MD_FIELD("base_price", "Base Price", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("cost_price", "Cost Price", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("tax_rate", "Tax Rate", COL_TYPE_NUM, .nullable = false)
+        MD_FIELD("base_price", "Base Price", COL_TYPE_NUM),
+        MD_FIELD("cost_price", "Cost Price", COL_TYPE_NUM),
+        MD_FIELD("tax_rate", "Tax Rate", COL_TYPE_NUM)
     ),
-    MD_FK("category_id", "Category", "categories", "name", .nullable = false),
-    MD_FK("product_type_dict_id", "Type", "dictionaries", "label",
-          .fk_where = "category = 'PRODUCT_TYPE'", .nullable = true),
+    MD_FK("category_id", "Category", "categories", "name", COL_TYPE_FK_SELECT),
+    MD_FK("product_type_dict_id", "Type", "dictionaries", "label", COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
+          .fk_where = "category = 'PRODUCT_TYPE'"),
 };
 const size_t md_products_columns_count = ARRAY_LEN(md_products_columns);
 
 // Products as a child tab under /pos/categories: category_id is the
 // fk_column (query string), so it is not a column here.
 MD_Column md_products_child_columns[] = {
-    { .name = "name", .label = "Product", .type = COL_TYPE_TEXT,
-      .nullable = false },
+    { .name = "name", .label = "Product", .flags = COL_TYPE_TEXT },
     MD_STACK("Codes",
-        MD_FIELD("sku", "SKU", COL_TYPE_TEXT, .nullable = false),
-        MD_FIELD("barcode", "Barcode", COL_TYPE_TEXT, .nullable = true)
+        MD_FIELD("sku", "SKU", COL_TYPE_TEXT),
+        MD_FIELD("barcode", "Barcode", COL_TYPE_TEXT | MD_COL_NULLABLE)
     ),
     MD_STACK("Prices",
-        MD_FIELD("base_price", "Base Price", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("cost_price", "Cost Price", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("tax_rate", "Tax Rate", COL_TYPE_NUM, .nullable = false)
+        MD_FIELD("base_price", "Base Price", COL_TYPE_NUM),
+        MD_FIELD("cost_price", "Cost Price", COL_TYPE_NUM),
+        MD_FIELD("tax_rate", "Tax Rate", COL_TYPE_NUM)
     ),
 };
 const size_t md_products_child_columns_count = ARRAY_LEN(md_products_child_columns);
 
 // Child tab shapes (view-local): variants and stock rows under a product.
 static MD_Column md_pos_variant_columns[] = {
-    { .name = "variant_name", .label = "Variant", .type = COL_TYPE_TEXT,
-      .nullable = false },
-    { .name = "sku", .label = "SKU", .type = COL_TYPE_TEXT,
-      .nullable = false },
-    { .name = "price_delta", .label = "\xCE\x94 Price", .type = COL_TYPE_NUM,
-      .nullable = false },
-    { .name = "attributes", .label = "Attributes", .type = COL_TYPE_TEXT,
-      .nullable = true },
+    { .name = "variant_name", .label = "Variant", .flags = COL_TYPE_TEXT },
+    { .name = "sku", .label = "SKU", .flags = COL_TYPE_TEXT },
+    { .name = "price_delta", .label = "\xCE\x94 Price", .flags = COL_TYPE_NUM },
+    { .name = "attributes", .label = "Attributes", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
 };
 
 static MD_Column md_pos_stock_child_columns[] = {
-    { .name = "org_unit_id", .label = "Org", .type = COL_TYPE_FK_SELECT,
-      .nullable = false, .fk_table = "org_units", .fk_label = "ou_name" },
-    { .name = "variant_id", .label = "Variant", .type = COL_TYPE_FK_SELECT,
-      .nullable = true, .fk_table = "product_variants",
+    { .name = "org_unit_id", .label = "Org", .flags = COL_TYPE_FK_SELECT,
+ .fk_table = "org_units", .fk_label = "ou_name" },
+    { .name = "variant_id", .label = "Variant", .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
+ .fk_table = "product_variants",
       .fk_label = "variant_name" },
-    { .name = "quantity", .label = "Qty", .type = COL_TYPE_NUM,
-      .nullable = false },
+    { .name = "quantity", .label = "Qty", .flags = COL_TYPE_NUM },
 };
 
 // Pictures child tab: fixed kind enum (shared with the server-side
 // validator in product_images.c) + caption + upload + display order.
 static MD_Column md_pos_picture_columns[] = {
-    { .name = "kind", .label = "Type", .type = COL_TYPE_TEXT,
-      .nullable = false, .choices = pim_kind_choices },
-    { .name = "name", .label = "Name", .type = COL_TYPE_TEXT,
-      .nullable = true },
-    { .name = "image", .label = "Picture", .type = COL_TYPE_IMG,
-      .nullable = false },
-    { .name = "sort_order", .label = "Order", .type = COL_TYPE_NUM,
-      .nullable = false },
+    { .name = "kind", .label = "Type", .flags = COL_TYPE_TEXT,
+ .choices = pim_kind_choices },
+    { .name = "name", .label = "Name", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
+    { .name = "image", .label = "Picture", .flags = COL_TYPE_IMG },
+    { .name = "sort_order", .label = "Order", .flags = COL_TYPE_NUM },
 };
 
 void serve_pos_products(Serve_Context *sc) {

@@ -12,20 +12,18 @@
 // =========================================================================
 
 static MD_Column md_finance_columns[] = {
-    { .name = "org_unit_id", .label = "Org", .type = COL_TYPE_FK_SELECT,
-      .nullable = false, .fk_table = "org_units", .fk_label = "ou_name" },
-    { .name = "reference_type", .label = "Type", .type = COL_TYPE_TEXT,
-      .nullable = false },   // ORDER_PAYMENT | EXPENSE | CASH_IN | CASH_OUT
+    { .name = "org_unit_id", .label = "Org", .flags = COL_TYPE_FK_SELECT,
+ .fk_table = "org_units", .fk_label = "ou_name" },
+    { .name = "reference_type", .label = "Type", .flags = COL_TYPE_TEXT },   // ORDER_PAYMENT | EXPENSE | CASH_IN | CASH_OUT
     MD_STACK("Account",
-        MD_FIELD("account_code", "Account", COL_TYPE_TEXT, .nullable = false),
-        MD_FIELD("entry_type", "Entry", COL_TYPE_TEXT, .nullable = false)
+        MD_FIELD("account_code", "Account", COL_TYPE_TEXT),
+        MD_FIELD("entry_type", "Entry", COL_TYPE_TEXT)
     ),
     MD_STACK("Amounts",
-        MD_FIELD("amount", "Amount", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("balance", "Balance", COL_TYPE_NUM, .nullable = false)
+        MD_FIELD("amount", "Amount", COL_TYPE_NUM),
+        MD_FIELD("balance", "Balance", COL_TYPE_NUM)
     ),
-    { .name = "description", .label = "Description", .type = COL_TYPE_TEXT,
-      .nullable = true },
+    { .name = "description", .label = "Description", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
 };
 static const size_t md_finance_columns_count = ARRAY_LEN(md_finance_columns);
 

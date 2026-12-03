@@ -199,8 +199,8 @@ not trigger a rebuild.** Changes to the build rules require restarting `dev`
 by hand.
 
 Related staleness: `dev_visit_file` excludes
-`module/sqlite-amalgamation-3460100/`, but the vendored directory is now
-`third_party/sqlite-amalgamation-3460100/`. The exclusion no longer matches
+`module/sqlite-amalgamation-3540100/`, but the vendored directory is now
+`third_party/sqlite-amalgamation-3540100/`. The exclusion no longer matches
 anything, so touching vendored SQLite **would** retrigger a rebuild. The
 `css/output.css` exclusion still works.
 

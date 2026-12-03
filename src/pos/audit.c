@@ -13,15 +13,15 @@
 
 static MD_Column md_audit_columns[] = {
     // users.name (0003 GENERATED) so the row shows the person, not login
-    MD_FK("user_id", "User", "users", "name", .nullable = true),
-    MD_FIELD("table_name", "Table", COL_TYPE_TEXT, .nullable = false),
-    MD_FIELD("record_id", "Record ID", COL_TYPE_TEXT, .nullable = false),
-    MD_FIELD("action", "Action", COL_TYPE_TEXT, .nullable = false),
+    MD_FK("user_id", "User", "users", "name", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
+    MD_FIELD("table_name", "Table", COL_TYPE_TEXT),
+    MD_FIELD("record_id", "Record ID", COL_TYPE_TEXT),
+    MD_FIELD("action", "Action", COL_TYPE_TEXT),
     MD_STACK("Changes",
-        MD_FIELD("old_values", "Before", COL_TYPE_TEXTAREA, .nullable = true),
-        MD_FIELD("new_values", "After", COL_TYPE_TEXTAREA, .nullable = true)
+        MD_FIELD("old_values", "Before", COL_TYPE_TEXTAREA | MD_COL_NULLABLE),
+        MD_FIELD("new_values", "After", COL_TYPE_TEXTAREA | MD_COL_NULLABLE)
     ),
-    MD_FIELD("created_at", "Timestamp", COL_TYPE_DATE, .computed = 1),
+    MD_FIELD("created_at", "Timestamp", COL_TYPE_DATE | MD_COL_COMPUTED),
 };
 static const size_t md_audit_columns_count = ARRAY_LEN(md_audit_columns);
 

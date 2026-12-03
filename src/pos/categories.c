@@ -15,27 +15,27 @@ MD_Column md_categories_columns[] = {
     {
         .name     = "cat_code",
         .label    = "Code",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags    = COL_TYPE_TEXT
     }, {
         .name     = "name",
         .label    = "Name",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }, {
         .name     = "parent_id",
         .label    = "Parent",
-        .type     = COL_TYPE_FK_SELECT,
-        .nullable = true,
+        .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
         .fk_table = "categories",
         .fk_label = "name"
     }, {
         .name     = "created_at",
         .label    = "Created",
-        .type     = COL_TYPE_DATE,
-        .nullable = false,
-        .computed = 1
+        .flags = COL_TYPE_DATE | MD_COL_COMPUTED
     },
+
+    // MD_FIELD("cat_code", "Code", COL_TYPE_TEXT),
+    // MD_FIELD("name", "Name", COL_TYPE_TEXT),
+    // MD_FK("parent_id", "Parent", "categories", "name", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
+    // MD_FIELD("created_at", "Created", COL_TYPE_DATE | MD_COL_COMPUTED),
 };
 const size_t md_categories_columns_count = ARRAY_LEN(md_categories_columns);
 
@@ -186,3 +186,4 @@ SERVE_CREATE(pos_categories, category, cat_fields, cat_opt_fields)
 SERVE_UPDATE(pos_categories, category, cat_fields, cat_opt_fields)
 SERVE_SOFT_DELETE(pos_categories, category)
 SERVE_DELETE(pos_categories, category)
+

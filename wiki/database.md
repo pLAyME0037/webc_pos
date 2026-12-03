@@ -105,7 +105,7 @@ branches on dialect for reads. Dialect differences are confined to:
 
 | Driver | Lines | Notes |
 |---|---|---|
-| `driver_sqlite.c` | 172 | bundled, `third_party/sqlite-amalgamation-3460100` |
+| `driver_sqlite.c` | 172 | bundled, `third_party/sqlite-amalgamation-3540100` |
 | `driver_mysql.c` | 481 | libmariadb, found via `pkg-config` at build time; **optional** - built as a stub when the host lacks libmariadb (see the feature gateway in [architecture.md](architecture.md)) |
 | `driver_postgres.c` | 101 | stub |
 

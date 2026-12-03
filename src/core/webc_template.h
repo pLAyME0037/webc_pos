@@ -13,6 +13,10 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+#define gvar static
+#define internal static
+#define local static
+
 // =========================================================================
 // Helper macros for tt template
 // =========================================================================
@@ -99,12 +103,12 @@
     } while (0)
 
 // Required fields: a key missing from the body is a 400.
-#define SERVE_EXTRACT_FIELDS(sc, body_sv, values, fields, field_count)          \
-    do {                                                                        \
-        for (size_t i_ = 0; i_ < (field_count); ++i_) {                         \
-            SERVE_EXTRACT_ONE(sc, body_sv, values, i_, (fields)[i_],            \
-                { serve_error((sc), 400); return; });                           \
-        }                                                                       \
+#define SERVE_EXTRACT_FIELDS(sc, body_sv, values, fields, field_count) \
+    do {                                                               \
+        for (size_t i_ = 0; i_ < (field_count); ++i_) {                \
+            SERVE_EXTRACT_ONE(sc, body_sv, values, i_, (fields)[i_],   \
+                { serve_error((sc), 400); return; });                  \
+        }                                                              \
     } while (0)
 
 // Optional fields (appended after the required ones): body first, then the

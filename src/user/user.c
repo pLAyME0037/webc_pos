@@ -19,28 +19,24 @@
 // form inputs; the list stacks them in one cell like /pos/staff.
 MD_Column md_users_columns[] = {
     MD_STACK("Name",
-        MD_FIELD("first_name", "First", COL_TYPE_TEXT, .nullable = false),
-        MD_FIELD("last_name", "Last", COL_TYPE_TEXT, .nullable = false)
+        MD_FIELD("first_name", "First", COL_TYPE_TEXT),
+        MD_FIELD("last_name", "Last", COL_TYPE_TEXT)
     ), {
         .name     = "username",
         .label    = "Username",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }, {
         .name     = "email",
         .label    = "Email",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }, {
         .name     = "phone",
         .label    = "Phone",
-        .type     = COL_TYPE_TEXT,
-        .nullable = false
+        .flags = COL_TYPE_TEXT
     }, {
         .name     = "profile_pic",
         .label    = "Picture",
-        .type     = COL_TYPE_IMG,
-        .nullable = true
+        .flags = COL_TYPE_IMG | MD_COL_NULLABLE
     },
 };
 const size_t md_users_columns_count = ARRAY_LEN(md_users_columns);

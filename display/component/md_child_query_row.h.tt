@@ -28,7 +28,7 @@
                 shown_s = temp_sprintf("%.*s", (int)shown.count, shown.data);
             }
         </c>
-        <c> if (fcol->type == COL_TYPE_FK_SELECT && !fcol->fk_cascade) { </c>
+        <c> if (md_col_type(fcol) == COL_TYPE_FK_SELECT && !md_col_fk_cascade(fcol)) { </c>
         <select name="q_<c> STR(box_key); </c>" form="md-query-form"
                 data-md-qbox aria-label="Filter <c> ESCAPED(fcol->label); </c>"
                 class="w-full px-1 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
@@ -49,7 +49,7 @@
                 } 
             } </c>
         </select>
-        <c> } else if (fcol->type == COL_TYPE_INPUT_SELECT && !fcol->fk_cascade
+        <c> } else if (md_col_type(fcol) == COL_TYPE_INPUT_SELECT && !md_col_fk_cascade(fcol)
                        && fcol->name != NULL) { </c>
         <input type="search" name="q_<c> STR(box_key); </c>"
                form="md-query-form" data-md-qbox

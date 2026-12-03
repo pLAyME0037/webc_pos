@@ -16,32 +16,30 @@
 // =========================================================================
 
 MD_Column md_shifts_columns[] = {
-    MD_FK("org_unit_id", "Branch", "org_units", "ou_name", .nullable = false),
-    MD_FK("staff_id", "Staff", "staff", "staff_code", .nullable = false),
-    MD_FIELD("status", "Status", COL_TYPE_TEXT, .nullable = false),
+    MD_FK("org_unit_id", "Branch", "org_units", "ou_name", COL_TYPE_FK_SELECT),
+    MD_FK("staff_id", "Staff", "staff", "staff_code", COL_TYPE_FK_SELECT),
+    MD_FIELD("status", "Status", COL_TYPE_TEXT),
     MD_STACK("Cash",
-        MD_FIELD("opening_cash", "Opening Cash", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("closing_cash", "Closing Cash", COL_TYPE_NUM, .nullable = true),
-        MD_FIELD("expected_cash", "Expected Cash", COL_TYPE_NUM, .nullable = true)
+        MD_FIELD("opening_cash", "Opening Cash", COL_TYPE_NUM),
+        MD_FIELD("closing_cash", "Closing Cash", COL_TYPE_NUM | MD_COL_NULLABLE),
+        MD_FIELD("expected_cash", "Expected Cash", COL_TYPE_NUM | MD_COL_NULLABLE)
     ),
-    MD_FIELD("notes", "Notes", COL_TYPE_TEXTAREA, .nullable = true),
+    MD_FIELD("notes", "Notes", COL_TYPE_TEXTAREA | MD_COL_NULLABLE),
 };
 const size_t md_shifts_columns_count = ARRAY_LEN(md_shifts_columns);
 
 // Shift as a child tab under /pos/staff: staff_id is the fk_column
 // (query string), so it is not a column here.
 MD_Column md_shifts_child_columns[] = {
-    { .name = "org_unit_id", .label = "Org", .type = COL_TYPE_FK_SELECT,
-      .nullable = false, .fk_table = "org_units", .fk_label = "ou_name" },
-    { .name = "status", .label = "Status", .type = COL_TYPE_TEXT,
-      .nullable = false },
+    { .name = "org_unit_id", .label = "Org", .flags = COL_TYPE_FK_SELECT,
+ .fk_table = "org_units", .fk_label = "ou_name" },
+    { .name = "status", .label = "Status", .flags = COL_TYPE_TEXT },
     MD_STACK("Cash",
-        MD_FIELD("opening_cash", "Opening", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("closing_cash", "Closing", COL_TYPE_NUM, .nullable = true),
-        MD_FIELD("expected_cash", "Expected", COL_TYPE_NUM, .nullable = true)
+        MD_FIELD("opening_cash", "Opening", COL_TYPE_NUM),
+        MD_FIELD("closing_cash", "Closing", COL_TYPE_NUM | MD_COL_NULLABLE),
+        MD_FIELD("expected_cash", "Expected", COL_TYPE_NUM | MD_COL_NULLABLE)
     ),
-    { .name = "notes", .label = "Notes", .type = COL_TYPE_TEXT,
-      .nullable = true },
+    { .name = "notes", .label = "Notes", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
 };
 const size_t md_shifts_child_columns_count = ARRAY_LEN(md_shifts_child_columns);
 

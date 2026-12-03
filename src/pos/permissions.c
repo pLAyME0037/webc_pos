@@ -15,14 +15,10 @@
 // =========================================================================
 
 MD_Column md_permissions_columns[] = {
-    { .name = "perm_code", .label = "Code", .type = COL_TYPE_TEXT,
-      .nullable = false },
-    { .name = "perm_name", .label = "Name", .type = COL_TYPE_TEXT,
-      .nullable = false },
-    { .name = "module_name", .label = "Module", .type = COL_TYPE_TEXT,
-      .nullable = false },
-    { .name = "created_at", .label = "Since", .type = COL_TYPE_DATE,
-      .nullable = false, .computed = 1 },
+    { .name = "perm_code", .label = "Code", .flags = COL_TYPE_TEXT },
+    { .name = "perm_name", .label = "Name", .flags = COL_TYPE_TEXT },
+    { .name = "module_name", .label = "Module", .flags = COL_TYPE_TEXT },
+    { .name = "created_at", .label = "Since", .flags = COL_TYPE_DATE | MD_COL_COMPUTED },
 };
 const size_t md_permissions_columns_count = ARRAY_LEN(md_permissions_columns);
 

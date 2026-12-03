@@ -18,18 +18,12 @@
 // =========================================================================
 
 MD_Column md_org_columns[] = {
-    { .name = "ou_code", .label = "Code", .type = COL_TYPE_TEXT,
-      .nullable = false },
-    { .name = "ou_name", .label = "Name", .type = COL_TYPE_TEXT,
-      .nullable = false },
-    { .name = "ou_type_dict_id", .label = "Type",
-      .type = COL_TYPE_FK_SELECT, .nullable = true,
-      .fk_table = "dictionaries", .fk_label = "label",
-      .fk_where = "category = 'ORG_TYPE'" },
-    { .name = "parent_id", .label = "Parent", .type = COL_TYPE_FK_SELECT,
-      .nullable = true, .fk_table = "org_units", .fk_label = "ou_name" },
+    { .name = "ou_code", .label = "Code", .flags = COL_TYPE_TEXT },
+    { .name = "ou_name", .label = "Name", .flags = COL_TYPE_TEXT },
+    MD_FK("ou_type_dict_id", "Type", "dictionaries", "label", COL_TYPE_FK_SELECT | MD_COL_NULLABLE, 
+          .fk_where = "category = 'ORG_TYPE'"),
+    MD_FK("parent_id", "Parent", "org_units", "ou_name", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
 };
-const size_t md_org_columns_count = ARRAY_LEN(md_org_columns);
 
 // DB mutations only -- list loading lives in the master_child engine.
 static bool create_org_unit(db_t *db, String_View *fields, size_t count) {
@@ -47,13 +41,13 @@ static bool create_org_unit(db_t *db, String_View *fields, size_t count) {
     };
     sql_stmt stmt = {0};
     bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, sql_fgsv(fields[2])))  return_defer(false);  // parent
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[0])))  return_defer(false);  // code
-    if (!sql_bind(&stmt, 3, SQL_SV(fields[1])))  return_defer(false);  // name
-    if (!sql_bind(&stmt, 4, sql_fgsv(fields[3])))  return_defer(false);  // type
-    if (!sql_bind(&stmt, 5, sql_fgsv(fields[4])))  return_defer(false);  // meta
-    if (!sql_final_step(&stmt))                  return_defer(false);
+    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
+    if (!sql_bind(&stmt, 1, sql_fgsv(fields[2]))) return_defer(false); // parent
+    if (!sql_bind(&stmt, 2, SQL_SV(fields[0])))   return_defer(false); // code
+    if (!sql_bind(&stmt, 3, SQL_SV(fields[1])))   return_defer(false); // name
+    if (!sql_bind(&stmt, 4, sql_fgsv(fields[3]))) return_defer(false); // type
+    if (!sql_bind(&stmt, 5, sql_fgsv(fields[4]))) return_defer(false); // meta
+    if (!sql_final_step(&stmt))                   return_defer(false);
 defer:
     sql_finalize(&stmt);
     return result;
@@ -86,13 +80,13 @@ static bool update_org_unit(db_t *db, String_View *fields, size_t count,
     };
     sql_stmt stmt = {0};
     bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(fields[0])))  return_defer(false);
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[1])))  return_defer(false);
-    if (!sql_bind(&stmt, 3, sql_fgsv(fields[2])))  return_defer(false);
-    if (!sql_bind(&stmt, 4, sql_fgsv(fields[3])))  return_defer(false);
-    if (!sql_bind(&stmt, 5, SQL_SV(id)))         return_defer(false);
-    if (!sql_final_step(&stmt))                  return_defer(false);
+    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
+    if (!sql_bind(&stmt, 1, SQL_SV(fields[0])))   return_defer(false);
+    if (!sql_bind(&stmt, 2, SQL_SV(fields[1])))   return_defer(false);
+    if (!sql_bind(&stmt, 3, sql_fgsv(fields[2]))) return_defer(false);
+    if (!sql_bind(&stmt, 4, sql_fgsv(fields[3]))) return_defer(false);
+    if (!sql_bind(&stmt, 5, SQL_SV(id)))          return_defer(false);
+    if (!sql_final_step(&stmt))                   return_defer(false);
 defer:
     sql_finalize(&stmt);
     return result;
@@ -151,7 +145,7 @@ void serve_pos_org(Serve_Context *sc) {
         .id_column      = "id",
         .crud_path      = "/pos/org",
         .columns        = md_org_columns,
-        .column_count   = md_org_columns_count,
+        .column_count   = ARRAY_LEN(md_org_columns),
         .children       = children,
         .children_count = ARRAY_LEN(children),
         .soft_delete    = 1,
@@ -163,6 +157,7 @@ static const char *org_fields[] = { "ou_code", "ou_name" };
 static const char *org_opt_fields[] = {
     "parent_id", "ou_type_dict_id", "metadata",
 };
+
 SERVE_CREATE(pos_org, org_unit, org_fields, org_opt_fields)
 SERVE_UPDATE(pos_org, org_unit, org_fields, org_opt_fields)
 SERVE_SOFT_DELETE(pos_org, org_unit)

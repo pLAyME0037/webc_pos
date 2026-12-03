@@ -71,7 +71,7 @@ static bool dev_visit_file(Walk_Entry entry) {
     String_View path = sv_from_cstr(entry.path);
     // Generate / vendored files that must nerver trigger a rebuild
     if (sv_ends_with(path, sv_from_cstr("css/output.css"))) return true;
-    if (sv_starts_with(path, sv_from_cstr("third_party/sqlite-amalgamation-3460100/"))) return true;
+    if (sv_starts_with(path, sv_from_cstr("third_party/sqlite-amalgamation-3540100/"))) return true;
     struct stat st;
     if (stat(entry.path, &st) != 0) return true;
     uint64_t h = (uint64_t)st.st_mtime;

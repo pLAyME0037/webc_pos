@@ -16,28 +16,21 @@
 
 // Child tab shape for stock_ledger (view-local): a movement log entry.
 static MD_Column md_pos_ledger_columns[] = {
-    { .name = "reference_type", .label = "Type", .type = COL_TYPE_TEXT,
-      .nullable = false },   // ORDER | PURCHASE | ADJUST | RETURN
-    { .name = "reference_id", .label = "Ref", .type = COL_TYPE_TEXT,
-      .nullable = true },
-    { .name = "quantity_change", .label = "Change", .type = COL_TYPE_NUM,
-      .nullable = false },
-    { .name = "balance_after", .label = "Balance", .type = COL_TYPE_NUM,
-      .nullable = false },
+    { .name = "reference_type", .label = "Type", .flags = COL_TYPE_TEXT },   // ORDER | PURCHASE | ADJUST | RETURN
+    { .name = "reference_id", .label = "Ref", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
+    { .name = "quantity_change", .label = "Change", .flags = COL_TYPE_NUM },
+    { .name = "balance_after", .label = "Balance", .flags = COL_TYPE_NUM },
 };
 static const size_t md_pos_ledger_columns_count = ARRAY_LEN(md_pos_ledger_columns);
 
 static MD_Column md_stocks_columns[] = {
-    MD_FK("product_id", "Product", "products", "name",
-          .nullable = false),
-    MD_FK("org_unit_id", "Location", "org_units", "ou_name",
-          .nullable = false),
-    MD_FK("variant_id", "Variant", "product_variants", "variant_name",
-          .nullable = true),
-    MD_FIELD("quantity", "In Stock", COL_TYPE_NUM, .nullable = false),
+    MD_FK("product_id", "Product", "products", "name", COL_TYPE_FK_SELECT),
+    MD_FK("org_unit_id", "Location", "org_units", "ou_name", COL_TYPE_FK_SELECT),
+    MD_FK("variant_id", "Variant", "product_variants", "variant_name", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
+    MD_FIELD("quantity", "In Stock", COL_TYPE_NUM),
     MD_STACK("Thresholds",
-        MD_FIELD("min_threshold", "Min Alert", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("max_threshold", "Max Stock", COL_TYPE_NUM, .nullable = false)
+        MD_FIELD("min_threshold", "Min Alert", COL_TYPE_NUM),
+        MD_FIELD("max_threshold", "Max Stock", COL_TYPE_NUM)
     ),
 };
 static const size_t md_stocks_columns_count = ARRAY_LEN(md_stocks_columns);

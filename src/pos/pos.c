@@ -23,29 +23,29 @@
 // sub-column's read_sql maps them back to the label the form posts.
 MD_Column md_pos_users_columns[] = {
     MD_AVATAR("User",
-        MD_FIELD("profile_pic", "Photo", COL_TYPE_IMG, .nullable = true),
-        MD_FIELD("first_name", "First Name", COL_TYPE_TEXT, .nullable = false),
-        MD_FIELD("last_name", "Last Name", COL_TYPE_TEXT, .nullable = false),
-        MD_FIELD("username", "Username", COL_TYPE_TEXT, .nullable = false),
+        MD_FIELD("profile_pic", "Photo", COL_TYPE_IMG | MD_COL_NULLABLE),
+        MD_FIELD("first_name", "First Name", COL_TYPE_TEXT),
+        MD_FIELD("last_name", "Last Name", COL_TYPE_TEXT),
+        MD_FIELD("username", "Username", COL_TYPE_TEXT),
         MD_CHOICE("status", "Status", ((const char*[]) {
             "ACTIVE", "INACTIVE", "SUSPENDED", NULL
-        }),
-                  .read_sql = "CASE status WHEN 1 THEN 'ACTIVE' WHEN 0 THEN 'INACTIVE' ELSE 'SUSPENDED' END")
+        }), COL_TYPE_TEXT,
+            .read_sql = "CASE status WHEN 1 THEN 'ACTIVE' WHEN 0 THEN 'INACTIVE' ELSE 'SUSPENDED' END")
     ),
     MD_STACK("Type & Gender",
         MD_CHOICE("gender", "Gender", ((const char*[]) {
             "MALE", "FEMALE", "NON", NULL
-        }),
-                  .read_sql = "CASE gender WHEN 1 THEN 'MALE' WHEN 0 THEN 'FEMALE' ELSE 'NON' END"),
-        MD_FK("user_type_dict_id", "Type", "dictionaries", "label",
-              .fk_where = "category = 'USER_TYPE'", .nullable = false)
+        }), COL_TYPE_TEXT,
+            .read_sql = "CASE gender WHEN 1 THEN 'MALE' WHEN 0 THEN 'FEMALE' ELSE 'NON' END"),
+        MD_FK("user_type_dict_id", "Type", "dictionaries", "label", COL_TYPE_FK_SELECT,
+              .fk_where = "category = 'USER_TYPE'")
     ),
     MD_STACK("Contact",
-        MD_FIELD("phone", "Phone", COL_TYPE_TEXT, .nullable = false),
-        MD_FIELD("email", "Email", COL_TYPE_TEXT, .nullable = true),
+        MD_FIELD("phone", "Phone", COL_TYPE_TEXT),
+        MD_FIELD("email", "Email", COL_TYPE_TEXT | MD_COL_NULLABLE),
     ),
-    MD_FK("org_unit_id", "Branch", "org_units", "ou_name", .nullable = true),
-    MD_FK("village_id", "Village", "villages", "name_kh", .nullable = true, .fk_cascade = 1),
+    MD_FK("org_unit_id", "Branch", "org_units", "ou_name", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
+    MD_FK("village_id", "Village", "villages", "name_kh", COL_TYPE_FK_SELECT | MD_COL_NULLABLE | MD_COL_FK_CASCADE),
     MD_ACTIVITY("Activity",
         MD_FIELD("created_at", "Joined", COL_TYPE_DATE),
         MD_FIELD("updated_at", "Edited", COL_TYPE_DATE),
@@ -179,12 +179,12 @@ static bool update_pos_user(db_t *db, String_View *fields, size_t count,
     };
     sql_stmt stmt = {0};
     bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))    return_defer(false);
+    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
     for (int i = 1; i <= 12; ++i) {
         if (!sql_bind(&stmt, i, SQL_SV(fields[i - 1]))) return_defer(false);
     }
-    if (!sql_bind(&stmt, 13, SQL_SV(id)))        return_defer(false);
-    if (!sql_final_step(&stmt))                  return_defer(false);
+    if (!sql_bind(&stmt, 13, SQL_SV(id))) return_defer(false);
+    if (!sql_final_step(&stmt)) return_defer(false);
 defer:
     sql_finalize(&stmt);
     return result;
@@ -229,19 +229,18 @@ defer:
 
 // role links under a user: role_id FK + link timestamp.
 static MD_Column pos_user_role_columns[] = {
-    MD_FK("role_id", "Roles", "roles", "role_name", .nullable = false),
-    { .name = "created_at", .label = "Linked", .type = COL_TYPE_DATE,
-        .nullable = false, .computed = 1 },
+    MD_FK("role_id", "Roles", "roles", "role_name", COL_TYPE_FK_SELECT),
+    MD_FIELD("created_at", "Linked", COL_TYPE_DATE | MD_COL_COMPUTED),
 };
 
 // User-scoped activity: the parent user is the tab scope (no user
 // column); the customer the event hit rides as the FK - customers has no
 // name column, so it displays id (orders.c precedent).
 static MD_Column pos_user_interaction_columns[] = {
-    MD_FK("customer_id", "Customer", "customers", "id", .nullable = true),
+    MD_FK("customer_id", "Customer", "customers", "id", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
     MD_STACK("Event",
-        MD_FIELD("interaction_type", "Kind", COL_TYPE_TEXT, .nullable = false),
-        MD_FIELD("raw_payload", "Payload", COL_TYPE_TEXT, .nullable = false)
+        MD_FIELD("interaction_type", "Kind", COL_TYPE_TEXT),
+        MD_FIELD("raw_payload", "Payload", COL_TYPE_TEXT)
     ),
 };
 
@@ -260,8 +259,7 @@ void serve_pos_users(Serve_Context *sc) {
             .columns      = pos_user_role_columns,
             .column_count = ARRAY_LEN(pos_user_role_columns),
             .soft_delete  = 1,
-        }, 
-        {
+        }, {
             .table        = "customer_interactions",
             .title        = "Activity",
             .fk_column    = "user_id",
@@ -313,10 +311,10 @@ SERVE_SOFT_DELETE(pos_users, pos_user)
 // ---- /pos/dictionaries -----------------------------
 
 MD_Column md_dictionaries_columns[] = {
-    { .name = "category",   .label = "Category", .type = COL_TYPE_TEXT, .nullable = false },
-    { .name = "code",       .label = "Code",     .type = COL_TYPE_TEXT, .nullable = false },
-    { .name = "label",      .label = "Label",    .type = COL_TYPE_TEXT, .nullable = false },
-    { .name = "sort_order", .label = "Sort",     .type = COL_TYPE_NUM,  .nullable = false },
+    { .name = "category",   .label = "Category", .flags = COL_TYPE_TEXT },
+    { .name = "code",       .label = "Code",     .flags = COL_TYPE_TEXT },
+    { .name = "label",      .label = "Label",    .flags = COL_TYPE_TEXT },
+    { .name = "sort_order", .label = "Sort",     .flags = COL_TYPE_NUM },
 };
 
 // Required keys first: category drives the SERVE_CREATE 400 guard; the

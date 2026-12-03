@@ -42,7 +42,7 @@ vanilla JS only.
   for both flat columns and sub-columns.
 
 ## Directory map
-- third_party/ — vendored deps: coroutine/, nob/nob.h, sqlite-amalgamation-3460100/.
+- third_party/ — vendored deps: coroutine/, nob/nob.h, sqlite-amalgamation-3540100/.
 - nob.c (project root) — the build driver (was nob.c). Globs only src/**.c.
 - src/http/ — serve.c (hang fix), route.c (route_initialize(): one route_new
   line per page), utils.h (form_find), serve.h (sb_append_html_escaped), id.h.

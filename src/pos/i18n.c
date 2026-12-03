@@ -15,23 +15,17 @@
 // =========================================================================
 
 MD_Column md_languages_columns[] = {
-    { .name = "code", .label = "Code", .type = COL_TYPE_TEXT,
-      .nullable = false },
-    { .name = "name", .label = "Name", .type = COL_TYPE_TEXT,
-      .nullable = false },
-    { .name = "is_default", .label = "Default", .type = COL_TYPE_NUM,
-      .nullable = false },
-    { .name = "is_active", .label = "Active", .type = COL_TYPE_NUM,
-      .nullable = false },
+    { .name = "code", .label = "Code", .flags = COL_TYPE_TEXT },
+    { .name = "name", .label = "Name", .flags = COL_TYPE_TEXT },
+    { .name = "is_default", .label = "Default", .flags = COL_TYPE_NUM },
+    { .name = "is_active", .label = "Active", .flags = COL_TYPE_NUM },
 };
 const size_t md_languages_columns_count = ARRAY_LEN(md_languages_columns);
 
 // Child shape: key/value pairs under a language.
 static MD_Column md_translation_columns[] = {
-    { .name = "trans_key", .label = "Key", .type = COL_TYPE_TEXT,
-      .nullable = false },
-    { .name = "trans_value", .label = "Value", .type = COL_TYPE_TEXT,
-      .nullable = false },
+    { .name = "trans_key", .label = "Key", .flags = COL_TYPE_TEXT },
+    { .name = "trans_value", .label = "Value", .flags = COL_TYPE_TEXT },
 };
 static const size_t md_translation_columns_count =
     ARRAY_LEN(md_translation_columns);

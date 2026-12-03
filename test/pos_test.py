@@ -76,6 +76,12 @@ def th_count(html):
     return m.group(1).count("<th") if m else -1
 
 
+def master_row_count(html):
+    """Display rows only: child rows also carry data-row-id, but only the
+    master rows use the `hover:` class."""
+    return len(re.findall(r'<tr class="hover:', html))
+
+
 def child_thead(html, table):
     """<th> count of `table`'s child-tab header.
 
@@ -291,7 +297,7 @@ def main():
     ei = edit_inputs(edit)
     t.chk("edit row prefills every part",
           [ei.get(k) for k in loc1], list(loc1.values()))
-    t.chk("edit + detail rows keep colspan 5", html.count('colspan="5"') >= 2,
+    t.chk("edit + detail rows keep colspan 6", html.count('colspan="6"') >= 2,
           "True")
 
     loc2 = {
@@ -449,7 +455,7 @@ def main():
     st, body, _ = c.get("/pos/provinces?q_name_en=Takeo")
     fhtml = body.decode()
     t.chk("filter row: column box queries its column, keeps its value",
-          (fhtml.count("data-row-id=") == 1
+          (master_row_count(fhtml) == 1
            and 'name="q_name_en"' in fhtml
            and 'value="Takeo"' in fhtml
            and "Clear the search" in fhtml), True)
@@ -457,14 +463,14 @@ def main():
         db_row("SELECT name_kh FROM provinces WHERE name_en = 'Takeo'")[0])
     st, body, _ = c.get("/pos/provinces?q_name_en=Takeo&q_name_kh=" + kh)
     t.chk("filter row: two boxes AND (matching pair keeps the row)",
-          body.decode().count("data-row-id=") == 1, True)
+          master_row_count(body.decode()) == 1, True)
     st, body, _ = c.get("/pos/provinces?q_name_en=Takeo&q_name_kh="
                         + urllib.parse.quote("NO-SUCH-KHMER-ZZZ"))
     t.chk("filter row: two boxes AND (conflict empties the list)",
           'No Provinces yet.' in body.decode(), True)
     st, body, _ = c.get("/pos/provinces?q=Takeo&qcol=name_en")
     t.chk("legacy ?q+?qcol fills that column's filter box",
-          (body.decode().count("data-row-id=") == 1
+          (master_row_count(body.decode()) == 1
            and 'value="Takeo"' in body.decode()), True)
     st, body, _ = c.get("/pos/provinces?deleted=1")
     html = body.decode()

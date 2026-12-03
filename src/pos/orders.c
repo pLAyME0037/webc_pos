@@ -16,33 +16,33 @@
 // =========================================================================
 
 MD_Column md_orders_columns[] = {
-    MD_FIELD("order_number", "Order #", COL_TYPE_TEXT, .nullable = false),
-    MD_FK("org_unit_id", "Branch", "org_units", "ou_name", .nullable = false),
-    MD_FK("staff_id", "Cashier", "staff", "staff_code", .nullable = false),
-    MD_FK("customer_id", "Customer", "customers", "id", .nullable = true),
-    MD_FK("order_status_dict_id", "Status", "dictionaries", "label",
-          .fk_where = "category = 'ORDER_STATUS'", .nullable = true),
+    MD_FIELD("order_number", "Order #", COL_TYPE_TEXT),
+    MD_FK("org_unit_id", "Branch", "org_units", "ou_name", COL_TYPE_FK_SELECT),
+    MD_FK("staff_id", "Cashier", "staff", "staff_code", COL_TYPE_FK_SELECT),
+    MD_FK("customer_id", "Customer", "customers", "id", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
+    MD_FK("order_status_dict_id", "Status", "dictionaries", "label", COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
+          .fk_where = "category = 'ORDER_STATUS'"),
     MD_STACK("Amounts",
-        MD_FIELD("subtotal", "Subtotal", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("discount_amount", "Discount", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("tax_amount", "Tax", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("delivery_fee", "Delivery Fee", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("total_amount", "Total", COL_TYPE_NUM, .nullable = false)
+        MD_FIELD("subtotal", "Subtotal", COL_TYPE_NUM),
+        MD_FIELD("discount_amount", "Discount", COL_TYPE_NUM),
+        MD_FIELD("tax_amount", "Tax", COL_TYPE_NUM),
+        MD_FIELD("delivery_fee", "Delivery Fee", COL_TYPE_NUM),
+        MD_FIELD("total_amount", "Total", COL_TYPE_NUM)
     ),
 };
 const size_t md_orders_columns_count = ARRAY_LEN(md_orders_columns);
 
 // Child tab shapes (view-local).
 static MD_Column md_pos_order_item_columns[] = {
-    { .name = "product_id", .label = "Product", .type = COL_TYPE_FK_SELECT,
-      .nullable = false, .fk_table = "products", .fk_label = "name" },
-    { .name = "variant_id", .label = "Variant", .type = COL_TYPE_FK_SELECT,
-      .nullable = true, .fk_table = "product_variants",
+    { .name = "product_id", .label = "Product", .flags = COL_TYPE_FK_SELECT,
+ .fk_table = "products", .fk_label = "name" },
+    { .name = "variant_id", .label = "Variant", .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
+ .fk_table = "product_variants",
       .fk_label = "variant_name" },
     MD_STACK("Line",
-        MD_FIELD("unit_price", "Unit", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("quantity", "Qty", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("total_line", "Total", COL_TYPE_NUM, .nullable = false)
+        MD_FIELD("unit_price", "Unit", COL_TYPE_NUM),
+        MD_FIELD("quantity", "Qty", COL_TYPE_NUM),
+        MD_FIELD("total_line", "Total", COL_TYPE_NUM)
     ),
 };
 static const size_t md_pos_order_item_columns_count =
@@ -50,33 +50,32 @@ static const size_t md_pos_order_item_columns_count =
 
 static MD_Column md_pos_payment_columns[] = {
     { .name = "payment_method_dict_id", .label = "Method",
-      .type = COL_TYPE_FK_SELECT, .nullable = true,
+      .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE, 
       .fk_table = "dictionaries", .fk_label = "label",
       .fk_where = "category = 'PAYMENT_METHOD'" },
     MD_STACK("Payment",
-        MD_FIELD("amount", "Amount", COL_TYPE_NUM, .nullable = false),
-        MD_FIELD("payment_status", "Status", COL_TYPE_TEXT, .nullable = false)
+        MD_FIELD("amount", "Amount", COL_TYPE_NUM),
+        MD_FIELD("payment_status", "Status", COL_TYPE_TEXT)
     ),
-    { .name = "transaction_ref", .label = "Ref", .type = COL_TYPE_TEXT,
-      .nullable = true },
+    { .name = "transaction_ref", .label = "Ref", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
 };
 static const size_t md_pos_payment_columns_count =
     ARRAY_LEN(md_pos_payment_columns);
 
 static MD_Column md_pos_delivery_columns[] = {
     { .name = "driver_staff_id", .label = "Driver",
-      .type = COL_TYPE_FK_SELECT, .nullable = true,
+      .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE, 
       .fk_table = "staff",
       .fk_label = "COALESCE((SELECT u.name FROM users u "
                        "WHERE u.id = staff.user_id), staff.id)" },
     MD_STACK("Recipient",
-        MD_FIELD("recipient_name", "Name", COL_TYPE_TEXT, .nullable = false),
-        MD_FIELD("recipient_phone", "Phone", COL_TYPE_TEXT, .nullable = false),
-        MD_FIELD("delivery_address", "Address", COL_TYPE_TEXT, .nullable = false)
+        MD_FIELD("recipient_name", "Name", COL_TYPE_TEXT),
+        MD_FIELD("recipient_phone", "Phone", COL_TYPE_TEXT),
+        MD_FIELD("delivery_address", "Address", COL_TYPE_TEXT)
     ),
     MD_STACK("Delivery",
-        MD_FIELD("delivery_status", "Status", COL_TYPE_TEXT, .nullable = false),
-        MD_FIELD("delivery_cost", "Cost", COL_TYPE_NUM, .nullable = false)
+        MD_FIELD("delivery_status", "Status", COL_TYPE_TEXT),
+        MD_FIELD("delivery_cost", "Cost", COL_TYPE_NUM)
     ),
 };
 static const size_t md_pos_delivery_columns_count =
