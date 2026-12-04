@@ -1811,3 +1811,14 @@ to the working tree.
 | verification | ./build/bin/nob green, zero warnings; full suite -> /home/playme/suite24.log, FAIL set **byte-identical** to baseline_eb418d7 (21) with suite counts unchanged (http 125/1, pos 412/17, shop 187/0, role 48/0, mysql 157/3, misc 32/0, img 25/0, version 41/0, final 6/0) - HTML output byte-identical by construction (same append calls/values), the suite proves it |
 | risk notes | push_macro/pop_macro are GCC/Clang/MSVC extensions (fine - the build is GCC-only, nob.c uses `cc`); tpl_emit.h is deliberately guardless (per-include-action) - adding an include guard would break the second template in a TU; a future template that needs a non-sb target just gets its own one-line alias before the include; if a template ever needs a NEW emit macro, add it to BOTH tpl_emit.h and tpl_ungate.h (push+define / pop) |
 | roadmap (unchanged) | Actions <th>/button gating; 0012_perf_indexes -> 0013; audit F1/F2 + nob_temp_reset; review pagination beyond 6 roots; user commit of all uncommitted rounds on top of eb418d7 |
+
+## 2026-12-04 - sidebar nav i18n seed
+
+### Results
+
+| | |
+|---|---|
+| shipped | `migrations/0013_nav_i18n/{sqlite3,mysql,postgres}.sql` + registration in `src/db/db.c`; all 39 sidebar group/label strings seeded for km + en under namespaced keys (`nav.<English label>`); `display/component/sidebar.h.tt` resolves `tr(temp_sprintf("nav.%s", item->group/label), "None")`; lina `app/ui/sidebar.tsx` uses the same key shape, and its migration copy `app/lib/db/migrations/0013_nav_i18n.sql` matches the sqlite file byte-for-byte |
+| why | plain-word keys (`Products`, `Provinces`, ...) collided with page-title and empty-state tr() literals, so seeding them turned "No Provinces yet." into Khmer mid-sentence; the `nav.` namespace isolates sidebar rows. `"None"` fallback stays as the diagnostic for an unseeded nav row |
+| verification | webc `./build.sh` green; full suite green - HTTP 126/0, POS 429/0, shop 187/0, role 48/0, contract 187/0, MySQL 41/0 (fresh install now 13 history rows), HTTPS 6/0. km page shows Khmer groups/labels, `webc_lang=en` shows English, zero `None`. lina `npm run build` green, lint 0 errors/9 img warnings, sidebar labels match webc in both languages |
+| risk notes | `0013` was briefly applied to the shared DB with plain keys, then removed from `Migrations` + `translations` before the namespaced version was applied; never edit an applied migration file without clearing its history row first (webc rebuilds on mismatch, lina hard-errors) |
