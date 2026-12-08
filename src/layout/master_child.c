@@ -32,6 +32,7 @@ static void md_master_rows_free(MD_MasterRows *rows) {
         MD_MasterRow *row = &rows->items[i];
         free(row->values);
         free(row->disp);
+        free(row->implode);
         if (row->children) {
             for (size_t ci = 0; ci < row->children_count; ++ci) {
                 MD_ChildRows *crows = &row->children[ci];
@@ -326,6 +327,165 @@ static const char *md_fk_display(db_t *db, const MD_Column *col, const char *id)
     }
     sql_finalize(&stmt);
     return result;
+}
+
+// Imploded cell text comes straight from the DB. Legacy seed rows can hold
+// non-UTF-8 bytes (the geo fixture does), so coerce every value to valid
+// UTF-8 first: valid multibyte sequences pass, each invalid byte becomes
+// '?'. Keeps the whole document decodable.
+static const char *md_utf8_clean(const char *s)
+{
+    if (s == NULL) return "";
+    const unsigned char *p = (const unsigned char *) s;
+    bool clean = true;
+    for (const unsigned char *q = p; *q; ) {
+        if (*q < 0x80) { ++q; continue; }
+        size_t need = 0;
+        if ((*q & 0xE0) == 0xC0) need = 1;
+        else if ((*q & 0xF0) == 0xE0) need = 2;
+        else if ((*q & 0xF8) == 0xF0) need = 3;
+        else { clean = false; break; }
+        for (size_t i = 1; i <= need; ++i) {
+            if (q[i] == '\0' || (q[i] & 0xC0) != 0x80) { clean = false; break; }
+        }
+        if (!clean) break;
+        q += 1 + need;
+    }
+    if (clean) return temp_strdup(s);
+
+    String_Builder sb = {0};
+    for (const unsigned char *q = p; *q; ) {
+        if (*q < 0x80) { sb_append_buf(&sb, q, 1); ++q; continue; }
+        size_t need = 0;
+        if ((*q & 0xE0) == 0xC0) need = 1;
+        else if ((*q & 0xF0) == 0xE0) need = 2;
+        else if ((*q & 0xF8) == 0xF0) need = 3;
+        bool ok = need > 0;
+        for (size_t i = 1; ok && i <= need; ++i) {
+            if (q[i] == '\0' || (q[i] & 0xC0) != 0x80) ok = false;
+        }
+        if (ok) {
+            sb_append_buf(&sb, q, 1 + need);
+            q += 1 + need;
+        } else {
+            sb_append_buf(&sb, "?", 1);
+            ++q;
+        }
+    }
+    sb_append_null(&sb);
+    const char *out = temp_strdup(sb.items);
+    sb_free(sb);
+    return out;
+}
+
+static void md_implode_add(MD_MasterRow *row, const char *label,
+                           const char *value, const char *field)
+{
+    if (label == NULL || label[0] == '\0') return;
+    if (row->implode_count == row->implode_capacity) {
+        size_t cap = row->implode_capacity ? row->implode_capacity * 2 : 16;
+        MD_ImplodeLine *grown = realloc(row->implode,
+                                        cap * sizeof(MD_ImplodeLine));
+        if (grown == NULL) return;
+        row->implode = grown;
+        row->implode_capacity = cap;
+    }
+    MD_ImplodeLine *line = &row->implode[row->implode_count++];
+    line->label = label;
+    line->value = md_utf8_clean(value);
+    line->field = field;
+}
+
+// FK_CASCADE leaf: resolve the leaf label plus every configured ancestor in
+// one query. Joins come from MD_ChainStep metadata, so the engine carries no
+// entity names; the leaf's own table/label already live on the column. The
+// parts land in the row's implode list and the compact cell renders them as
+// a label/value stack (Village > Commune > District > Province).
+static void md_implode_chain(db_t *db, MD_MasterRow *row,
+                             const MD_Column *col, const char *id)
+{
+    if (col->fk_table == NULL || col->fk_label == NULL ||
+        col->chain == NULL || col->chain_count == 0 ||
+        id == NULL || id[0] == '\0') return;
+
+    String_Builder sql = {0};
+    sb_appendf(&sql, "SELECT t0.%s", col->fk_label);
+    for (size_t i = 0; i < col->chain_count; ++i) {
+        sb_appendf(&sql, ", t%zu.%s", i + 1, col->chain[i].label_column);
+    }
+    sb_appendf(&sql, " FROM %s t0", col->fk_table);
+    for (size_t i = 0; i < col->chain_count; ++i) {
+        sb_appendf(&sql,
+                   " LEFT JOIN %s t%zu ON t%zu.id = t%zu.%s",
+                   col->chain[i].table, i + 1, i + 1, i,
+                   col->chain[i].fk_column);
+    }
+    sb_appendf(&sql, " WHERE t0.id = '%s';", md_sql_quote(id, db->lang));
+    sb_append_null(&sql);
+
+    sql_stmt stmt = {0};
+    if (sql_prepare(db, sql.items, &stmt)) {
+        if (sql_step(&stmt) == SQL_ROW) {
+            md_implode_add(row, col->label, sql_column_text(&stmt, 0),
+                           col->name);
+            for (size_t i = 0; i < col->chain_count; ++i) {
+                md_implode_add(row, col->chain[i].label,
+                               sql_column_text(&stmt, (int) i + 1),
+                               col->name);
+            }
+        } else {
+            md_implode_add(row, col->label, id, col->name);
+        }
+    }
+    sql_finalize(&stmt);
+    sb_free(sql);
+}
+
+// Collect the child relations shown on the master row. Two tabs pointing at
+// the same FK (users: Roles + Activity both join on user_id) collapse into
+// one chip whose title list names both; no duplicate id/label on screen.
+static MD_ChildRelations md_child_relations_build(const MD_MasterConfig *config)
+{
+    MD_ChildRelations rels = {0};
+    for (size_t ti = 0; ti < config->children_count; ++ti) {
+        const MD_ChildTab *child = &config->children[ti];
+        if (child->fk_column == NULL || child->fk_column[0] == '\0') continue;
+
+        MD_ChildRelation *rel = NULL;
+        for (size_t ri = 0; ri < rels.count; ++ri) {
+            if (rels.items[ri].fk_column != NULL &&
+                strcmp(rels.items[ri].fk_column, child->fk_column) == 0) {
+                rel = &rels.items[ri];
+                break;
+            }
+        }
+        if (rel == NULL) {
+            if (rels.count == rels.capacity) {
+                size_t cap = rels.capacity ? rels.capacity * 2 : 4;
+                MD_ChildRelation *grown = realloc(rels.items,
+                                                  cap * sizeof(MD_ChildRelation));
+                if (grown == NULL) break;
+                rels.items = grown;
+                rels.capacity = cap;
+            }
+            rel = &rels.items[rels.count++];
+            rel->fk_column = child->fk_column;
+            rel->titles = child->title ? child->title : "";
+            continue;
+        }
+        if (child->title != NULL && child->title[0] != '\0') {
+            rel->titles = temp_sprintf("%s, %s", rel->titles, child->title);
+        }
+    }
+    return rels;
+}
+
+static void md_child_relations_free(MD_ChildRelations *rels)
+{
+    free(rels->items);
+    rels->items = NULL;
+    rels->count = 0;
+    rels->capacity = 0;
 }
 
 static void md_form_cols_free(MD_FormCols *form_col) {
@@ -888,6 +1048,11 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                     }
                 }
             }
+            for (size_t ci = 0; ci < config->column_count; ++ci) {
+                const MD_Column *col = &config->columns[ci];
+                if (!md_col_fk_cascade(col)) continue;
+                md_implode_chain(db, r, col, r->values[md_col_slot(config->columns, ci)]);
+            }
         }
     }
 
@@ -922,6 +1087,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
         nojs_url = temp_sprintf("%s?nojs=1", md_path);
     }
 
+    MD_ChildRelations child_rels = md_child_relations_build(config);
     if (!fragment) {
         render_page_header(sb, tr(config->title, config->title), md_path);
     }
@@ -929,6 +1095,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
     if (!fragment) {
         render_page_footer(sb);
     }
+    md_child_relations_free(&child_rels);
     md_form_cols_free(&form_cols);
     md_master_rows_free(rows);
     http_render_response(sc, 200, "text/html", sb_to_sv(*sb));

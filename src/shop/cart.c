@@ -6,6 +6,7 @@
 #include "src/http/utils.h"
 #include "src/i18n/i18n.h"
 #include "src/db/db.h"
+#include "src/shop/activity.h"
 
 // Cookie cart: "id:qty,id:qty,..." - HttpOnly, no server state. Every load
 // re-validates against the DB (unknown/deleted products become invalid
@@ -134,6 +135,23 @@ static bool form_pid(Serve_Context *sc, String_View *pid) {
     return id_valid(*pid);
 }
 
+// Storefront activity: cart touches are tracked for every visitor (guest
+// included) so the admin tracker can see intent, not just completed sales.
+static void log_cart_activity(Serve_Context *sc, String_View pid,
+                              int qty, const char *action) {
+    db_t *db = open_webc_db();
+    if (!db) return;
+    const char *keys[] = { "product_id", "qty", "action" };
+    const char *vals[] = {
+        temp_sprintf("%.*s", (int) pid.count, pid.data),
+        temp_sprintf("%d", qty),
+        action,
+    };
+    (void) shop_activity_log(db, sc, SHOP_ACT_CART_TOUCH,
+                             shop_activity_payload(keys, vals, 3));
+    db_close(db);
+}
+
 // ---------------------------------------------------------------------------
 // GET /cart
 // ---------------------------------------------------------------------------
@@ -241,6 +259,7 @@ static void cart_add_common(Serve_Context *sc, bool replace_whole_cart,
     }
 
     shop_cart_save(sc, &cart);
+    log_cart_activity(sc, pid, qty, replace_whole_cart ? "BUYNOW" : "ADD");
     http_render_redirect(sc, 303, body_redirect(sc, after));
 }
 
@@ -278,6 +297,7 @@ void serve_shop_cart_update(Serve_Context *sc) {
         }
     }
     shop_cart_save(sc, &cart);
+    log_cart_activity(sc, pid, qty, qty < 1 ? "REMOVE" : "UPDATE");
     http_render_redirect(sc, 303, body_redirect(sc, "/cart"));
 }
 
@@ -298,5 +318,6 @@ void serve_shop_cart_remove(Serve_Context *sc) {
         }
     }
     shop_cart_save(sc, &cart);
+    log_cart_activity(sc, pid, 0, "REMOVE");
     http_render_redirect(sc, 303, body_redirect(sc, "/cart"));
 }

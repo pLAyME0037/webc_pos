@@ -41,6 +41,7 @@ typedef struct {
 
     // result columns
     int            ncols;
+    char         **rname;    // result column labels (strdup, audit snapshots)
     MYSQL_BIND    *rbind;
     char         **rtext;   // owned text buffers (grown on truncation)
     unsigned long *rlen;
@@ -65,7 +66,9 @@ static void mysql_stmt_free(Mysql_Stmt *s) {
     free(s->pnull);
     free(s->pbind);
     for (int i = 0; s->rtext && i < s->ncols; ++i) free(s->rtext[i]);
+    for (int i = 0; s->rname && i < s->ncols; ++i) free(s->rname[i]);
     free(s->rtext);
+    free(s->rname);
     free(s->rlen);
     free(s->rnum);
     free(s->rnull);
@@ -277,6 +280,7 @@ static bool mysql_drv_prepare(db_t *db, const char *query, sql_stmt *out) {
         MYSQL_FIELD *fields = mysql_fetch_fields(meta);
         unsigned int n = mysql_num_fields(meta);
         s->ncols = (int) n;
+        s->rname = calloc(n, sizeof(char *));
         s->rbind = calloc(n, sizeof(MYSQL_BIND));
         s->rtext = calloc(n, sizeof(char *));
         s->rnum  = calloc(n, sizeof(long long));
@@ -284,7 +288,7 @@ static bool mysql_drv_prepare(db_t *db, const char *query, sql_stmt *out) {
         s->rnull = calloc(n, sizeof(my_bool));
         s->rint  = calloc(n, sizeof(bool));
         if (!s->rbind || !s->rtext || !s->rnum || !s->rlen || !s->rnull
-            || !s->rint) {
+            || !s->rint || !s->rname) {
             snprintf(db->err, sizeof(db->err), "out of memory");
             mysql_free_result(meta);
             mysql_stmt_free(s);
@@ -292,6 +296,7 @@ static bool mysql_drv_prepare(db_t *db, const char *query, sql_stmt *out) {
         }
         for (unsigned int i = 0; i < n; ++i) {
             MYSQL_BIND *b = &s->rbind[i];
+            s->rname[i] = strdup(fields[i].name ? fields[i].name : "");
             b->length = &s->rlen[i];
             b->is_null = &s->rnull[i];
             if (mysql_is_int_type(fields[i].type)) {
@@ -423,6 +428,12 @@ static int mysql_drv_column_count(sql_stmt *stmt) {
     return ((Mysql_Stmt *) stmt->stmt)->ncols;
 }
 
+static const char *mysql_drv_column_name(sql_stmt *stmt, int column) {
+    Mysql_Stmt *s = stmt->stmt;
+    if (!s || column < 0 || column >= s->ncols) return NULL;
+    return s->rname ? s->rname[column] : NULL;
+}
+
 static bool mysql_drv_bind(sql_stmt *stmt, int index, sql_val value) {
     Mysql_Stmt *s = stmt->stmt;
     db_t *db = stmt->db;
@@ -489,6 +500,7 @@ const Sql_Driver drv_mysql = {
     .column_text  = mysql_drv_column_text,
     .column_int64 = mysql_drv_column_int64,
     .column_count = mysql_drv_column_count,
+    .column_name  = mysql_drv_column_name,
     .bind         = mysql_drv_bind,
     .exec_script  = mysql_drv_exec_script,
     .txn_begin    = mysql_drv_txn_begin,

@@ -3,7 +3,7 @@
     <c> if (cat.count == 0) { </c> class="px-2.5 py-2 text-sm border border-text bg-text text-onbase">
     <c> } else {</c> class="px-2.5 py-2 text-sm border border-surface0 bg-mantle text-subtext0 hover:border-surface1">
     <c> } </c>
-    <c> ESCAPED(tr("shop.all", "ទាំងអស់")); </c>
+    <c> ESCAPED(tr("shop.all", "missing translation")); </c>
   </a>
   <c> for (size_t ci = 0; ci < chips.count; ++ci) {</c>
     <a href="<c> ESCAPED(shop_list_query(sv_from_cstr(chips.items[ci].id), q, 1)); </c>"
@@ -15,7 +15,7 @@
   <c> } </c>
 <c> if (q.count > 0) {</c>
 <span class="text-sm text-overlay0 px-1">
-  <c> ESCAPED(tr("shop.results_for", "លទ្ធផលសម្រាប់")); </c> "
+  <c> ESCAPED(tr("shop.results_for", "missing translation")); </c> "
   <c> ESCAPED(temp_sprintf("%.*s", (int) q.count, q.data)); </c>"
 </span>
 <c> } </c>
@@ -23,10 +23,10 @@
 <c> if (row_count == 0) {</c>
 <div class="bg-mantle border border-surface0 text-center px-3 py-8">
   <div class="text-overlay0 text-base">
-    <c> ESCAPED(tr("shop.no_products", "មិនមានផលិតផលទេ")); </c>
+    <c> ESCAPED(tr("shop.no_products", "missing translation")); </c>
   </div>
   <a href="/" class="text-sm text-blue hover:underline">
-    <c> ESCAPED(tr("shop.clear_filters", "លុបតម្រង")); </c>
+    <c> ESCAPED(tr("shop.clear_filters", "missing translation")); </c>
   </a>
 </div>
 <c> } else {</c>
@@ -50,9 +50,9 @@
     <c> STR(shop_money(r->price)); </c>
   </div>
   <div class="text-sm <c> if (out) {</c>text-red">
-    <c> ESCAPED(tr("shop.out_of_stock", "អស់ពីរាក់")); </c>
+    <c> ESCAPED(tr("shop.out_of_stock", "missing translation")); </c>
     <c> } else {</c>text-green">
-    <c> ESCAPED(tr("shop.in_stock", "នៅសល់: ")); </c>
+    <c> ESCAPED(tr("shop.in_stock", "missing translation")); </c>
     <c> sb_appendf(&content, "%.0f", r->stock); </c>
     <c> } </c>
   </div>
@@ -62,7 +62,7 @@
   <input type="hidden" name="redirect" value="/">
   <button class="w-full bg-blue text-onbase hover:brightness-90 px-2.5 py-2 text-base disabled:bg-surface0 disabled:text-overlay0"
           <c> if (out) {</c> disabled <c> } </c>>
-    <c> ESCAPED(tr("shop.add_to_cart", "ដាក់ក្នុងរទេះ")); </c>
+    <c> ESCAPED(tr("shop.add_to_cart", "missing translation")); </c>
   </button>
 </form>
 </div>
@@ -77,7 +77,7 @@
   </a>
   <c> } </c>
   <span class="text-overlay0">
-    <c> STR(temp_sprintf(tr("shop.pager", "ទំព័រ %d/%d"), page, pages)); </c>
+    <c> STR(temp_sprintf(tr("shop.pager", "missing translation %d/%d"), page, pages)); </c>
   </span>
   <c> if (page < pages) {</c>
     <a href="<c> ESCAPED(shop_list_query(cat, q, page + 1)); </c>"

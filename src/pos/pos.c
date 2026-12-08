@@ -32,6 +32,9 @@ MD_Column md_pos_users_columns[] = {
         }), COL_TYPE_TEXT,
             .read_sql = "CASE status WHEN 1 THEN 'ACTIVE' WHEN 0 THEN 'INACTIVE' ELSE 'SUSPENDED' END")
     ),
+    // 0003 GENERATED first_name || ' ' || last_name. The avatar cell already
+    // shows the composed name, so a separate `name` column would duplicate
+    // the same text and label on every row.
     MD_STACK("Type & Gender",
         MD_CHOICE("gender", "Gender", ((const char*[]) {
             "MALE", "FEMALE", "NON", NULL
@@ -45,7 +48,11 @@ MD_Column md_pos_users_columns[] = {
         MD_FIELD("email", "Email", COL_TYPE_TEXT | MD_COL_NULLABLE),
     ),
     MD_FK("org_unit_id", "Branch", "org_units", "ou_name", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
-    MD_FK("village_id", "Village", "villages", "name_kh", COL_TYPE_FK_SELECT | MD_COL_NULLABLE | MD_COL_FK_CASCADE),
+    MD_FK_CHAIN("village_id", "Village", "villages", "name_kh",
+                COL_TYPE_FK_SELECT | MD_COL_NULLABLE | MD_COL_FK_CASCADE,
+        MD_CHAIN("Commune",  "commune_id",  "communes",  "name_kh"),
+        MD_CHAIN("District", "district_id", "districts", "name_kh"),
+        MD_CHAIN("Province", "province_id", "provinces", "name_kh")),
     MD_ACTIVITY("Activity",
         MD_FIELD("created_at", "Joined", COL_TYPE_DATE),
         MD_FIELD("updated_at", "Edited", COL_TYPE_DATE),
@@ -239,9 +246,13 @@ static MD_Column pos_user_role_columns[] = {
 static MD_Column pos_user_interaction_columns[] = {
     MD_FK("customer_id", "Customer", "customers", "id", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
     MD_STACK("Event",
-        MD_FIELD("interaction_type", "Kind", COL_TYPE_TEXT),
+        MD_FK("kind", "Kind", "interaction_kind_dicts", "label", COL_TYPE_FK_SELECT),
         MD_FIELD("raw_payload", "Payload", COL_TYPE_TEXT)
     ),
+    // Same 0015 blame columns as the customer-scoped Activity tab.
+    MD_FIELD("visitor_id", "Visitor", COL_TYPE_TEXT | MD_COL_NULLABLE),
+    MD_FIELD("source", "Source", COL_TYPE_TEXT),
+    MD_FIELD("flags", "Flags", COL_TYPE_NUM),
 };
 
 void serve_pos_users(Serve_Context *sc) {

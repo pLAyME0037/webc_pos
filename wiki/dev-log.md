@@ -1822,3 +1822,39 @@ to the working tree.
 | why | plain-word keys (`Products`, `Provinces`, ...) collided with page-title and empty-state tr() literals, so seeding them turned "No Provinces yet." into Khmer mid-sentence; the `nav.` namespace isolates sidebar rows. `"None"` fallback stays as the diagnostic for an unseeded nav row |
 | verification | webc `./build.sh` green; full suite green - HTTP 126/0, POS 429/0, shop 187/0, role 48/0, contract 187/0, MySQL 41/0 (fresh install now 13 history rows), HTTPS 6/0. km page shows Khmer groups/labels, `webc_lang=en` shows English, zero `None`. lina `npm run build` green, lint 0 errors/9 img warnings, sidebar labels match webc in both languages |
 | risk notes | `0013` was briefly applied to the shared DB with plain keys, then removed from `Migrations` + `translations` before the namespaced version was applied; never edit an applied migration file without clearing its history row first (webc rebuilds on mismatch, lina hard-errors) |
+
+## 2026-12-05 - review/interaction scale (0014_review_scale)
+
+### Results
+
+| | |
+|---|---|
+| shipped | `migrations/0014_review_scale/{sqlite3,mysql,postgres}.sql` + `src/db/db.c` registration. `product_reviews`: root_id/depth/flags, counter-cached like_count/reply_count, feed+rating+user indexes, one live root per product+user; `products` review_count/rating_count/rating_sum/comment_count + `product_review_stars`; SQLite triggers maintain the same deltas C/TS apply on MySQL/Postgres through product/user/customer soft-delete cascades. `customer_interactions`: interaction_type TEXT -> kind INTEGER (interaction_kind_dicts), flags, edge table customer_interaction_kinds (SQLite triggers; MySQL/Postgres writer inserts/deletes edges explicitly); POS Kind is now a FK select. Shop page reads the counters/histogram instead of COUNT/AVG per request. |
+| why | old schema did a full COUNT/AVG + per-row like subqueries on every product page, had no keyset indexes, unrestricted root-duplicate reviews, and kept interaction kind as untyped free text. The bitmask is used only for booleans; kind stays a typed enum + edge rows (a bitmask cannot index individual kinds). |
+| verification | `./build.sh` green; full suite green - HTTP 126/0, POS 430/0, shop 183/0, role 48/0, contract 187/0, MySQL 41/0 (fresh install now 14 history rows), HTTPS 6/0 (geo/img skipped: no browser). Lina mirror byte-identical; `npm run build` green, lint 0 errors/9 img warnings. |
+| risk notes | SQLite trigger validation rejects DROP/RENAME of a table referenced by a live trigger, so 0014 drops and recreates the 0012 product/user/customer cascade triggers verbatim. Lina's db.ts now takes `BEGIN IMMEDIATE` and re-reads history under the lock because `next build` workers raced the DDL rebuild. The unique root index can fail on a DB that already has duplicate live roots for one product+user; fresh/test DBs and the seeded data do not. |
+
+## 2026-12-07 - activity tracker + blame protocol (0015_activity_blame)
+
+### Results
+
+| | |
+|---|---|
+| shipped | `migrations/0015_activity_blame/{sqlite3,mysql,postgres}.sql` + `src/db/db.c` registration. `audit_logs` gains `actor_role`, `ip`, `user_agent`, `request_path`, `reason`, `severity`, `source` + tracker indexes; `customer_interactions` gains `visitor_id` (long-lived `webc_vid` device cookie for anonymous visitors) + `source`; `interaction_kind_dicts` gains `deleted_at` so the FK select engine can scope it. `src/core/audit.c` writes one row per admin mutation (generic SERVE_* macros, sale/payment, notes API, auth login/signup/logout/switch encode sessions rows inside the `action` CHECK), fail-closed inside the mutation transaction. `src/shop/activity.c` logs VIEW/CART_TOUCH/PURCHASE/REVIEW/LIKE for every visitor, anonymous included. `/pos/audit` upgraded: actor/role/action/table/record/severity/source/IP/path/reason/before-after diff/timestamp, severity badge + red/green diff cells, per-column `?q_<col>` filters. The Activity child tabs on `/pos/customers` and `/pos/users` now also show `Visitor`, `Source` and `Flags`, so anonymous storefront rows are readable from the POS UI. |
+| why | audit rows existed but carried no blame context (who/where/why/severity); storefront activity only had signed-in user ids, so anonymous VIEW/CART traffic was invisible; the audit page only showed the old five columns. |
+| mysql note | MySQL cannot index TEXT, so 0015 narrows `audit_logs.table_name` to VARCHAR(64) and uses VARCHAR(16) for severity/source before creating the tracker indexes. Migration comments must not contain `;` (the driver splits scripts naively). |
+| verification | `./build.sh` green; full suite green - HTTP 126/0, POS 434/0, shop 187/0, role 48/0, contract 187/0, MySQL 41/0 (fresh install now 15 history rows), HTTPS 6/0 (geo/img skipped: no browser). New tests: audit blame fields on create, 14-column audit page + severity/diff rendering, anonymous product VIEW and cart CART_TOUCH rows with visitor id. Lina mirror build green; smoke test shows the 14-column audit page and anonymous VIEW rows with `visitor_id` + edge rows. |
+| risk notes | `audit_logs` grows one row per admin write, so older seeded audit rows sit on later pages (the 0004 seed check now filters by `record_id`). Lina's dev DB had 0015 applied before the `interaction_kind_dicts.deleted_at` column was added; the history row was cleared and the column added manually before re-registering the new file. Never edit an applied migration without clearing its history row first. |
+
+## 2026-12-08 - master row implode + child relation chip
+
+### Results
+
+| | |
+|---|---|
+| shipped | Master-child rows now carry all readable detail themselves; the separate expanded detail grid is gone. FK cells stack label + raw id (`org_unit_id`: name above id). `MD_FK_CHAIN` + `MD_CHAIN` describe an ancestor chain on a `MD_COL_FK_CASCADE` column, and `md_implode_chain()` builds the generic `LEFT JOIN` query from that metadata - `/pos/users` village renders Village > Commune > District > Province in the compact cell with no entity names in the engine. Each row's number cell shows one relation chip per distinct child FK (`user_id: sd-user-1`, titled `Roles, Activity`); tabs sharing a FK collapse into one chip. Opening a row closes every other open panel (accordion). Opening a panel or switching tabs paints the chip matching the active tab's `fk_column`; closing clears it. Add stays in the tab row and toggles that tab's inline add row. Removed the unused `users.name` detail-only column. |
+| why | The expanded grid duplicated data already visible in the row (first/last vs name, FK label vs id) and pushed the child tabs below the fold. One source of truth per value keeps label/data pairs non-redundant, and the config-owned chain metadata means a new cascade column only needs entity config, not engine edits. |
+| also fixed | `display/component/master_child.h.tt` inline-edit FK select had its `</select>` inside the "current id not in options" branch, so every valid FK produced an unclosed select (swallowed following markup, broke status scoping assertions and the contract update POST). Moved it back outside the branch. `md_child_rows.h.tt` row class now emits `md-row hover:...` with a single space. |
+| verification | `./build.sh` green, zero warnings. Full suite green - HTTP 127/0, POS 439/0, shop 187/0, role 48/0, contract 187/0, MySQL 41/0, HTTPS 6/0. New asserts: relation chip + grouped titles on a master row, chip unpainted until a tab opens, geo chain labels in the compact cell, no `md-detail-field` markup, FK cells keep label + raw id. |
+| risk notes | Chain metadata assumes parent tables use the conventional `id` primary key. Chip value is the master row id because child rows are loaded with `WHERE <fk_column> = master.id`; a future child tab joining on a non-id master column needs the relation value from that column. |
+

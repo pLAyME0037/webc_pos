@@ -14,10 +14,11 @@ typedef struct {
     String_View    method;
     String_View    uri;
     String_View    query_string;
-    // Raw value for a single Set-Cookie response header, queued by a handler
-    // with http_set_cookie() and emitted by the next http_render_*() call
-    // (cleared per request in sc_reset).
-    const char    *set_cookie;
+    // Full "Set-Cookie: ...\r\n" header lines queued by handlers through
+    // http_set_cookie() and emitted by the next http_render_*() call
+    // (cleared per request in sc_reset). A builder, not one slot: a single
+    // storefront response may set both the cart and visitor cookies.
+    String_Builder cookie_headers;
 } Serve_Context;
 
 void sc_reset(Serve_Context *sc);

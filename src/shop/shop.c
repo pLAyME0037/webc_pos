@@ -7,6 +7,7 @@
 #include "src/http/utils.h"
 #include "src/i18n/i18n.h"
 #include "src/db/db.h"
+#include "src/shop/activity.h"
 
 #define SHOP_PER_PAGE 12
 #define SHOP_MAX_ROWS 64
@@ -64,7 +65,7 @@ static const char *shop_name(void) {
         }
         db_close(db);
     }
-    return name && name[0] ? name : "ហាង POS";
+    return name && name[0] ? name : "Temp Name";
 }
 
 // The storefront chrome markup lives in display/shop/chrome_start.h.tt
@@ -144,8 +145,10 @@ void serve_shop_index(Serve_Context *sc) {
     form_find(sc->query_string, "page", &page_sv);
     if (q.count > 100) q.count = 100;
 
-    int page = page_sv.count ? atoi(temp_sprintf("%.*s", (int) page_sv.count,
-                                                 page_sv.data)) : 1;
+    int page = 1;
+    if (page_sv.count) {
+        page = atoi(temp_sprintf("%.*s", (int) page_sv.count, page_sv.data));
+    }
     if (page < 1) page = 1;
     int offset = (page - 1) * SHOP_PER_PAGE;
 
@@ -329,6 +332,94 @@ typedef struct {
     int    sold;         // recommendation cards only
 } Shop_Card;
 
+// Non-SQLite dialects have no counter triggers (repo convention), so the
+// writer applies the same deltas 0014's SQLite triggers do.
+static bool shop_review_apply_insert(db_t *db, String_View pid,
+                                     const char *parent_id,
+                                     bool has_rating, int rating) {
+    if (db->lang == SQL_SQLITE) return true;  // trg_product_reviews_insert
+    bool is_root = parent_id[0] == '\0';
+    long review_delta = is_root ? 1 : 0;
+    long rating_delta = (is_root && has_rating) ? 1 : 0;
+    long sum_delta = (is_root && has_rating) ? rating : 0;
+
+    static const char *const products_sql[SQL_LANG_COUNT] = {
+        [SQL_MYSQL]    = "UPDATE products SET "
+                         "review_count = review_count + ?, "
+                         "rating_count = rating_count + ?, "
+                         "rating_sum = rating_sum + ?, "
+                         "comment_count = comment_count + 1 "
+                         "WHERE id = ?;",
+        [SQL_POSTGRES] = "UPDATE products SET "
+                         "review_count = review_count + $1, "
+                         "rating_count = rating_count + $2, "
+                         "rating_sum = rating_sum + $3, "
+                         "comment_count = comment_count + 1 "
+                         "WHERE id = $4;",
+    };
+    sql_stmt stmt = {0};
+    bool ok = sql_prepare(db, products_sql[db->lang], &stmt)
+        && sql_bind(&stmt, 1, SQL_I(review_delta))
+        && sql_bind(&stmt, 2, SQL_I(rating_delta))
+        && sql_bind(&stmt, 3, SQL_I(sum_delta))
+        && sql_bind(&stmt, 4, SQL_SV(pid))
+        && sql_final_step(&stmt);
+    sql_finalize(&stmt);
+    if (!ok) return false;
+
+    if (!is_root) {
+        static const char *const parent_sql[SQL_LANG_COUNT] = {
+            [SQL_MYSQL]    = "UPDATE product_reviews SET "
+                             "reply_count = reply_count + 1 WHERE id = ?;",
+            [SQL_POSTGRES] = "UPDATE product_reviews SET "
+                             "reply_count = reply_count + 1 WHERE id = $1;",
+        };
+        stmt = (sql_stmt) {0};
+        ok = sql_prepare(db, parent_sql[db->lang], &stmt)
+            && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(parent_id)))
+            && sql_final_step(&stmt);
+        sql_finalize(&stmt);
+        if (!ok) return false;
+    }
+
+    if (is_root && has_rating) {
+        static const char *const star_sql[SQL_LANG_COUNT] = {
+            [SQL_MYSQL]    = "INSERT INTO product_review_stars "
+                             "(product_id, rating, count) VALUES (?, ?, 1) "
+                             "ON DUPLICATE KEY UPDATE count = count + 1;",
+            [SQL_POSTGRES] = "INSERT INTO product_review_stars "
+                             "(product_id, rating, count) VALUES ($1, $2, 1) "
+                             "ON CONFLICT (product_id, rating) DO UPDATE "
+                             "SET count = product_review_stars.count + 1;",
+        };
+        stmt = (sql_stmt) {0};
+        ok = sql_prepare(db, star_sql[db->lang], &stmt)
+            && sql_bind(&stmt, 1, SQL_SV(pid))
+            && sql_bind(&stmt, 2, SQL_I(rating))
+            && sql_final_step(&stmt);
+        sql_finalize(&stmt);
+    }
+    return ok;
+}
+
+// Non-SQLite like toggle: keep product_reviews.like_count in step.
+static bool shop_review_apply_like_delta(db_t *db, String_View rid, int delta) {
+    if (db->lang == SQL_SQLITE) return true;  // trg_review_likes_*
+    static const char *const q[SQL_LANG_COUNT] = {
+        [SQL_MYSQL]    = "UPDATE product_reviews SET "
+                         "like_count = like_count + ? WHERE id = ?;",
+        [SQL_POSTGRES] = "UPDATE product_reviews SET "
+                         "like_count = like_count + $1 WHERE id = $2;",
+    };
+    sql_stmt stmt = {0};
+    bool ok = sql_prepare(db, q[db->lang], &stmt)
+        && sql_bind(&stmt, 1, SQL_I(delta))
+        && sql_bind(&stmt, 2, SQL_SV(rid))
+        && sql_final_step(&stmt);
+    sql_finalize(&stmt);
+    return ok;
+}
+
 void serve_shop_product(Serve_Context *sc) {
     Route_Id id = sc->route_id;
     if (id.kind == ID_NONE) { serve_error(sc, 404); return; }
@@ -336,28 +427,23 @@ void serve_shop_product(Serve_Context *sc) {
     db_t *db = open_webc_db();
     if (!db) { serve_error(sc, 500); return; }
 
-    // Product row + rating summary + comment count (scalar subqueries keep
-    // it one round trip over the product's own index).
+    // Product row + denormalized rating/comment counters. 0014 keeps
+    // review_count/rating_count/rating_sum/comment_count on products, so
+    // this page never COUNTs or AVGs the whole review table.
     static const char sql[] =
         "SELECT p.name, p.sku, p.base_price, c.name, "
         "COALESCE((SELECT SUM(s.quantity) FROM inventory_stocks s "
         "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0), "
-        "p.category_id, "
-        "(SELECT ROUND(AVG(r.rating), 1) FROM product_reviews r "
-        "  WHERE r.product_id = p.id AND r.deleted_at IS NULL "
-        "    AND r.rating IS NOT NULL), "
-        "(SELECT COUNT(*) FROM product_reviews r "
-        "  WHERE r.product_id = p.id AND r.deleted_at IS NULL "
-        "    AND r.rating IS NOT NULL), "
-        "(SELECT COUNT(*) FROM product_reviews r "
-        "  WHERE r.product_id = p.id AND r.deleted_at IS NULL), "
+        "p.category_id, p.review_count, p.rating_count, p.rating_sum, "
+        "p.comment_count, "
         "COALESCE((SELECT SUM(oi.quantity) FROM order_items oi "
         "  WHERE oi.product_id = p.id AND oi.deleted_at IS NULL), 0) "
         "FROM products p JOIN categories c ON c.id = p.category_id "
         "WHERE p.id = ? AND p.deleted_at IS NULL;";
     char name[160] = {0}, sku[64] = {0}, cat[96] = {0}, cat_id[48] = {0};
     double price = 0, stock = 0, avg_rating = 0;
-    long rating_count = 0, comment_count = 0, sold = 0;
+    long review_count = 0, rating_count = 0, rating_sum = 0;
+    long comment_count = 0, sold = 0;
     bool found = false;
     {
         sql_stmt stmt = {0};
@@ -374,25 +460,38 @@ void serve_shop_product(Serve_Context *sc) {
             stock = sql_col_double(&stmt, 4);
             snprintf(cat_id, sizeof(cat_id), "%s",
                      sql_col_text(&stmt, 5) ? sql_col_text(&stmt, 5) : "");
-            avg_rating = sql_col_double(&stmt, 6);
+            avg_rating = 0;
+            review_count = (long) sql_column_int64(&stmt, 6);
             rating_count = (long) sql_column_int64(&stmt, 7);
-            comment_count = (long) sql_column_int64(&stmt, 8);
-            sold = (long) sql_column_int64(&stmt, 9);
+            rating_sum = (long) sql_column_int64(&stmt, 8);
+            comment_count = (long) sql_column_int64(&stmt, 9);
+            sold = (long) sql_column_int64(&stmt, 10);
+            if (rating_count > 0) {
+                avg_rating = (double) rating_sum / (double) rating_count;
+            }
             found = true;
         }
         sql_finalize(&stmt);
     }
     if (!found) { db_close(db); serve_error(sc, 404); return; }
 
-    // Star distribution for the reviews summary: at most 5 rows (GROUP BY
-    // rating), parked in a fixed 6-slot array (index 1..5, 0 unused).
+    // Storefront activity: one VIEW row per product page load, anonymous
+    // visitors included (visitor_id comes from the webc_vid device cookie).
+    {
+        const char *keys[] = { "product_id", "product_name" };
+        const char *vals[] = { id.raw.count ? temp_sprintf("%.*s",
+                                (int) id.raw.count, id.raw.data) : "", name };
+        (void) shop_activity_log(db, sc, SHOP_ACT_VIEW,
+                                 shop_activity_payload(keys, vals, 2));
+    }
+
+    // Star distribution for the reviews summary: at most 5 rows from the
+    // 0014 histogram table, parked in a fixed 6-slot array (1..5).
     int star_count[6] = {0};
     {
         static const char q[] =
-            "SELECT rating, COUNT(*) FROM product_reviews "
-            "WHERE product_id = ? AND deleted_at IS NULL "
-            "  AND rating IS NOT NULL "
-            "GROUP BY rating;";
+            "SELECT rating, count FROM product_review_stars "
+            "WHERE product_id = ? AND count > 0;";
         sql_stmt stmt = {0};
         if (sql_prepare(db, q, &stmt) && sql_bind(&stmt, 1, SQL_SV(id.raw))) {
             while (sql_step(&stmt) == SQL_ROW) {
@@ -444,14 +543,13 @@ void serve_shop_product(Serve_Context *sc) {
     {
         static const char q[] =
             "SELECT r.id, u.name, r.created_at, r.body, r.rating, "
-            "(SELECT COUNT(*) FROM review_likes l "
-            "  WHERE l.review_id = r.id), "
+            "r.like_count, "
             "(SELECT COUNT(*) FROM review_likes l "
             "  WHERE l.review_id = r.id AND l.user_id = ?) "
             "FROM product_reviews r JOIN users u ON u.id = r.user_id "
             "WHERE r.product_id = ? AND r.deleted_at IS NULL "
             "  AND r.parent_id IS NULL "
-            "ORDER BY r.created_at DESC LIMIT 6;";
+            "ORDER BY r.created_at DESC, r.id DESC LIMIT 6;";
         sql_stmt stmt = {0};
         if (sql_prepare(db, q, &stmt)
             && sql_bind(&stmt, 1, SQL_SV(viewer_id))
@@ -495,13 +593,12 @@ void serve_shop_product(Serve_Context *sc) {
         char q[640];
         snprintf(q, sizeof(q),
             "SELECT r.id, r.parent_id, u.name, r.created_at, r.body, "
-            "(SELECT COUNT(*) FROM review_likes l "
-            "  WHERE l.review_id = r.id), "
+            "r.like_count, "
             "(SELECT COUNT(*) FROM review_likes l "
             "  WHERE l.review_id = r.id AND l.user_id = ?) "
             "FROM product_reviews r JOIN users u ON u.id = r.user_id "
             "WHERE r.deleted_at IS NULL AND r.parent_id IN (%s) "
-            "ORDER BY r.created_at ASC LIMIT 100;", ph);
+            "ORDER BY r.created_at ASC, r.id ASC LIMIT 100;", ph);
         sql_stmt stmt = {0};
         bool bound = sql_prepare(db, q, &stmt)
             && sql_bind(&stmt, 1, SQL_SV(viewer_id));
@@ -747,30 +844,36 @@ void serve_shop_product_review(Serve_Context *sc) {
     // Resolve the parent: it must be a live review of THIS product, and a
     // reply to a reply is flattened to its root (two-level display).
     char parent_id[48] = {0};
+    char root_id[48] = {0};
+    int depth = 0;
     if (parent.count > 0) {
+        // root_id is NULL on a root row; the parent itself is then the root.
         static const char q[] =
-            "SELECT parent_id FROM product_reviews "
+            "SELECT root_id FROM product_reviews "
             "WHERE id = ? AND product_id = ? AND deleted_at IS NULL;";
         bool parent_ok = false;
-        char grand[48] = {0};   // copied inside the step: column pointers
-                                // die with sql_finalize
+        char resolved_root[48] = {0}; // copied inside the step: column
+                                      // pointers die with sql_finalize
         sql_stmt stmt = {0};
         if (sql_prepare(db, q, &stmt)
             && sql_bind(&stmt, 1, SQL_SV(parent))
             && sql_bind(&stmt, 2, SQL_SV(id.raw))
             && sql_step(&stmt) == SQL_ROW) {
             parent_ok = true;
-            const char *g = sql_col_text(&stmt, 0);
-            if (g != NULL) snprintf(grand, sizeof(grand), "%s", g);
+            const char *r = sql_col_text(&stmt, 0);
+            if (r != NULL) snprintf(resolved_root, sizeof(resolved_root), "%s", r);
         }
         sql_finalize(&stmt);
         if (!parent_ok) { db_close(db); serve_error(sc, 400); return; }
-        if (grand[0] != '\0') {
-            snprintf(parent_id, sizeof(parent_id), "%s", grand);
+        if (resolved_root[0] != '\0') {
+            snprintf(parent_id, sizeof(parent_id), "%s", resolved_root);
         } else {
             snprintf(parent_id, sizeof(parent_id), "%.*s",
                      (int) parent.count, parent.data);
         }
+        // The UI is a two-level thread; deeper replies attach to the root.
+        snprintf(root_id, sizeof(root_id), "%s", parent_id);
+        depth = 1;
     }
 
     // Rating: roots only, exactly one digit 1..5 when present.
@@ -787,27 +890,79 @@ void serve_shop_product_review(Serve_Context *sc) {
         rating = rating_sv.data[0] - '0';
     }
 
-    static const char q[] =
-        "INSERT INTO product_reviews "
-        "(product_id, user_id, parent_id, rating, body) "
-        "VALUES (?, ?, ?, ?, ?);";
-    sql_val parent_bind = SQL_NIL();
-    if (parent_id[0] != '\0') parent_bind = SQL_SV(sv_from_cstr(parent_id));
-    sql_val rating_bind = SQL_NIL();
-    if (has_rating) rating_bind = SQL_I(rating);
-    bool ok = false;
-    {
+    if (parent_id[0] == '\0') {
+        // One live root review per (product, user): the partial unique index
+        // also enforces this, but a friendly 409 beats a driver error.
+        static const char q[] =
+            "SELECT 1 FROM product_reviews "
+            "WHERE product_id = ? AND user_id = ? AND parent_id IS NULL "
+            "  AND deleted_at IS NULL LIMIT 1;";
+        bool duplicate = false;
         sql_stmt stmt = {0};
         if (sql_prepare(db, q, &stmt)
             && sql_bind(&stmt, 1, SQL_SV(id.raw))
             && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(viewer->id)))
-            && sql_bind(&stmt, 3, parent_bind)
-            && sql_bind(&stmt, 4, rating_bind)
-            && sql_bind(&stmt, 5, SQL_SV(body))
-            && sql_final_step(&stmt)) {
-            ok = true;
+            && sql_step(&stmt) == SQL_ROW) {
+            duplicate = true;
         }
         sql_finalize(&stmt);
+        if (duplicate) { db_close(db); serve_error(sc, 409); return; }
+    }
+
+    static const char ins[SQL_LANG_COUNT][512] = {
+        [SQL_SQLITE]   = "INSERT INTO product_reviews "
+                         "(product_id, user_id, parent_id, root_id, depth, "
+                         " rating, body) VALUES (?, ?, ?, ?, ?, ?, ?);",
+        [SQL_MYSQL]    = "INSERT INTO product_reviews "
+                         "(product_id, user_id, parent_id, root_id, depth, "
+                         " rating, body) VALUES (?, ?, ?, ?, ?, ?, ?);",
+        [SQL_POSTGRES] = "INSERT INTO product_reviews "
+                         "(product_id, user_id, parent_id, root_id, depth, "
+                         " rating, body) VALUES ($1, $2, $3, $4, $5, $6, $7);",
+    };
+    sql_val parent_bind = SQL_NIL();
+    if (parent_id[0] != '\0') parent_bind = SQL_SV(sv_from_cstr(parent_id));
+    sql_val root_bind = SQL_NIL();
+    if (root_id[0] != '\0') root_bind = SQL_SV(sv_from_cstr(root_id));
+    sql_val rating_bind = SQL_NIL();
+    if (has_rating) rating_bind = SQL_I(rating);
+
+    bool ok = sql_txn_begin(db);
+    if (ok) {
+        bool inserted = false;
+        {
+            sql_stmt stmt = {0};
+            if (sql_prepare(db, ins[db->lang], &stmt)
+                && sql_bind(&stmt, 1, SQL_SV(id.raw))
+                && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(viewer->id)))
+                && sql_bind(&stmt, 3, parent_bind)
+                && sql_bind(&stmt, 4, root_bind)
+                && sql_bind(&stmt, 5, SQL_I(depth))
+                && sql_bind(&stmt, 6, rating_bind)
+                && sql_bind(&stmt, 7, SQL_SV(body))
+                && sql_final_step(&stmt)) {
+                inserted = true;
+            }
+            sql_finalize(&stmt);
+        }
+        ok = inserted && shop_review_apply_insert(db, id.raw, parent_id,
+                                                  has_rating, rating);
+        if (ok) sql_txn_commit(db);
+        else    sql_txn_rollback(db);
+    }
+    if (ok) {
+        const char *keys[] = { "product_id", "review_kind", "rating",
+                               "parent_id" };
+        const char *vals[] = {
+            pid_s,
+            parent_id[0] ? "COMMENT" : "REVIEW",
+            has_rating ? temp_sprintf("%d", rating) : NULL,
+            parent_id[0] ? parent_id : NULL,
+        };
+        (void) shop_activity_log(db, sc,
+                                 parent_id[0] ? SHOP_ACT_COMMENT
+                                              : SHOP_ACT_REVIEW,
+                                 shop_activity_payload(keys, vals, 4));
     }
     db_close(db);
     if (!ok) { serve_error(sc, 500); return; }
@@ -857,18 +1012,19 @@ void serve_shop_review_like(Serve_Context *sc) {
         sql_finalize(&stmt);
     }
 
-    if (liked) {
+    bool ok = sql_txn_begin(db);
+    if (ok && liked) {
         static const char q[] =
             "DELETE FROM review_likes "
             "WHERE review_id = ? AND user_id = ?;";
         sql_stmt stmt = {0};
-        if (sql_prepare(db, q, &stmt)
+        ok = sql_prepare(db, q, &stmt)
             && sql_bind(&stmt, 1, SQL_SV(id.raw))
-            && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(viewer->id)))) {
-            sql_final_step(&stmt);
-        }
+            && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(viewer->id)))
+            && sql_final_step(&stmt);
         sql_finalize(&stmt);
-    } else {
+        if (ok) ok = shop_review_apply_like_delta(db, id.raw, -1);
+    } else if (ok) {
         static const char *const q[SQL_LANG_COUNT] = {
             [SQL_SQLITE]   = "INSERT OR IGNORE INTO review_likes "
                              "(review_id, user_id) VALUES (?, ?);",
@@ -879,13 +1035,40 @@ void serve_shop_review_like(Serve_Context *sc) {
                              "ON CONFLICT DO NOTHING;",
         };
         sql_stmt stmt = {0};
-        if (sql_prepare(db, q[db->lang], &stmt)
+        ok = sql_prepare(db, q[db->lang], &stmt)
             && sql_bind(&stmt, 1, SQL_SV(id.raw))
-            && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(viewer->id)))) {
-            sql_final_step(&stmt);
-        }
+            && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(viewer->id)))
+            && sql_final_step(&stmt);
         sql_finalize(&stmt);
+        if (ok && db->lang != SQL_SQLITE) {
+            // INSERT IGNORE may have been a no-op (double click); only bump
+            // the counter when the pair really exists now.
+            static const char q2[] =
+                "SELECT 1 FROM review_likes "
+                "WHERE review_id = ? AND user_id = ?;";
+            bool exists = false;
+            stmt = (sql_stmt) {0};
+            if (sql_prepare(db, q2, &stmt)
+                && sql_bind(&stmt, 1, SQL_SV(id.raw))
+                && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(viewer->id)))
+                && sql_step(&stmt) == SQL_ROW) {
+                exists = true;
+            }
+            sql_finalize(&stmt);
+            if (exists) ok = shop_review_apply_like_delta(db, id.raw, 1);
+        }
+    }
+    if (ok) sql_txn_commit(db);
+    else    sql_txn_rollback(db);
+    if (ok) {
+        const char *keys[] = { "review_id", "product_id", "liked" };
+        const char *vals[] = { temp_sprintf("%.*s", (int) id.raw.count,
+                                            id.raw.data),
+                               pid, liked ? "0" : "1" };
+        (void) shop_activity_log(db, sc, SHOP_ACT_LIKE,
+                                 shop_activity_payload(keys, vals, 3));
     }
     db_close(db);
+    if (!ok) { serve_error(sc, 500); return; }
     http_render_redirect(sc, 303, temp_sprintf("/product/%s", pid));
 }

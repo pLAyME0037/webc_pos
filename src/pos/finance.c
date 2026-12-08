@@ -13,7 +13,7 @@
 
 static MD_Column md_finance_columns[] = {
     { .name = "org_unit_id", .label = "Org", .flags = COL_TYPE_FK_SELECT,
- .fk_table = "org_units", .fk_label = "ou_name" },
+      .fk_table = "org_units", .fk_label = "ou_name" },
     { .name = "reference_type", .label = "Type", .flags = COL_TYPE_TEXT },   // ORDER_PAYMENT | EXPENSE | CASH_IN | CASH_OUT
     MD_STACK("Account",
         MD_FIELD("account_code", "Account", COL_TYPE_TEXT),

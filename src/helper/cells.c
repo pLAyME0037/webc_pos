@@ -184,6 +184,19 @@ static void cell_render_activity(String_Builder *sb, const MD_Column *col,
 #include "build/h_to_html/component/cell_activity.h"
 }
 
+static void cell_render_badge(String_Builder *sb, const MD_Column *col,
+                              char *const *values, size_t slot)
+{
+    (void) col;
+#include "build/h_to_html/component/cell_badge.h"
+}
+
+static void cell_render_diff(String_Builder *sb, const MD_Column *col,
+                             char *const *values, size_t slot)
+{
+#include "build/h_to_html/component/cell_diff.h"
+}
+
 const char *md_cell_render(const MD_Column *col, char *const *values, size_t slot) {
     if (col == NULL || col->subcol_count == 0) {
         return "";
@@ -193,6 +206,10 @@ const char *md_cell_render(const MD_Column *col, char *const *values, size_t slo
         cell_render_avatar(&sb, col, values, slot);
     } else if (col->style != NULL && strcmp(col->style, "activity") == 0) {
         cell_render_activity(&sb, col, values, slot);
+    } else if (col->style != NULL && strcmp(col->style, "badge") == 0) {
+        cell_render_badge(&sb, col, values, slot);
+    } else if (col->style != NULL && strcmp(col->style, "diff") == 0) {
+        cell_render_diff(&sb, col, values, slot);
     } else {
         cell_render_stack(&sb, col, values, slot);
     }

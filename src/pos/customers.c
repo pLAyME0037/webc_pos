@@ -18,12 +18,17 @@
 // Event cell: plain fields only (user_id stays a flat FK column so its
 // label -- not the raw id -- renders in the row).
 static MD_Column md_interaction_columns[] = {
-    MD_FIELD("user_id", "User", COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
-             .fk_table = "users", .fk_label = "name"),
+    MD_FK("user_id", "User", "users", "name", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
     MD_STACK("Event",
-        MD_FIELD("interaction_type", "Kind", COL_TYPE_TEXT),
+        MD_FK("kind", "Kind", "interaction_kind_dicts", "label", COL_TYPE_FK_SELECT),
         MD_FIELD("raw_payload", "Payload", COL_TYPE_TEXT)
     ),
+    // 0015 blame: anonymous storefront rows carry the webc_vid device id
+    // and the source that wrote them (STORE/POS/...); flags holds the
+    // EDITED/PINNED/SYSTEM/PRIVATE bits (0014).
+    MD_FIELD("visitor_id", "Visitor", COL_TYPE_TEXT | MD_COL_NULLABLE),
+    MD_FIELD("source", "Source", COL_TYPE_TEXT),
+    MD_FIELD("flags", "Flags", COL_TYPE_NUM),
 };
 static const size_t md_interaction_columns_count =
     ARRAY_LEN(md_interaction_columns);

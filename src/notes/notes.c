@@ -12,6 +12,7 @@
 #include "src/layout/header.h"
 #include "src/layout/footer.h"
 #include "src/core/webc_template.h"
+#include "src/core/audit.h"
 #include "src/http/id.h"
 #include "src/http/utils.h"
 #include "src/db/db.h"
@@ -137,6 +138,12 @@ void serve_notes_api(Serve_Context *sc) {
             return;
         }
         bool ok = create_note(db, values, field_count);
+        if (ok) {
+            char *nid = audit_last_insert_id(db, "notes");
+            char *nv = nid ? audit_snapshot(db, "notes", nid) : NULL;
+            ok = nid && audit_log(db, sc, "notes", nid, "INSERT",
+                                  NULL, nv, NULL);
+        }
         if (ok) sql_txn_commit(db);
         else sql_txn_rollback(db);
         db_close(db);
@@ -170,7 +177,17 @@ void serve_notes_api(Serve_Context *sc) {
             serve_error(sc, 500);
             return;
         }
+        char *oldv = audit_snapshot(db, "notes", temp_sprintf(
+            "%.*s", (int) api_id.raw.count, api_id.raw.data));
         bool ok = update_note(db, values, field_count, api_id.raw);
+        if (ok) {
+            char *nv = audit_snapshot(db, "notes", temp_sprintf(
+                "%.*s", (int) api_id.raw.count, api_id.raw.data));
+            ok = audit_log(db, sc, "notes", temp_sprintf(
+                               "%.*s", (int) api_id.raw.count,
+                               api_id.raw.data),
+                           "UPDATE", oldv, nv, NULL);
+        }
         if (ok) sql_txn_commit(db);
         else sql_txn_rollback(db);
         db_close(db);
@@ -191,7 +208,15 @@ void serve_notes_api(Serve_Context *sc) {
             serve_error(sc, 500);
             return;
         }
+        char *oldv = audit_snapshot(db, "notes", temp_sprintf(
+            "%.*s", (int) api_id.raw.count, api_id.raw.data));
         bool ok = delete_note(db, api_id.raw);
+        if (ok) {
+            ok = audit_log(db, sc, "notes", temp_sprintf(
+                               "%.*s", (int) api_id.raw.count,
+                               api_id.raw.data),
+                           "DELETE", oldv, NULL, NULL);
+        }
         if (ok) sql_txn_commit(db);
         else sql_txn_rollback(db);
         db_close(db);

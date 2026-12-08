@@ -7,6 +7,7 @@
 #include "src/http/utils.h"
 #include "src/i18n/i18n.h"
 #include "src/db/db.h"
+#include "src/shop/activity.h"
 
 // Guest checkout - the ONLY customer-facing order path (Phase 11):
 //   * every price/total is computed from the DB cart, posted amounts are
@@ -534,6 +535,13 @@ void serve_shop_checkout_post(Serve_Context *sc) {
         db_close(db);
         serve_error(sc, 500);
         return;
+    }
+    {
+        const char *keys[] = { "order_id", "order_number", "total" };
+        const char *vals[] = { order_id, order_number,
+                               temp_sprintf("%.2f", subtotal) };
+        (void) shop_activity_log(db, sc, SHOP_ACT_PURCHASE,
+                                 shop_activity_payload(keys, vals, 3));
     }
     db_close(db);
 

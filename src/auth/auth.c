@@ -16,6 +16,7 @@
 #include "src/http/utils.h"
 #include "src/i18n/i18n.h"
 #include "src/db/db.h"
+#include "src/core/audit.h"
 #include "src/core/webc_template.h"
 
 // Cookie + hashing constants. Passwords are stored as "<salt>$<hex>" where
@@ -749,6 +750,13 @@ void serve_auth_login_post(Serve_Context *sc) {
     char group[40] = {0};
     bool grouped = browser_group(db, sc, group);
     bool created = grouped && auth_mint_session(db, user_id, group, sid);
+    if (created) {
+        const char *role = user_type[0] ? user_type : "";
+        (void) audit_log_as(db, sc, user_id, role, "sessions", sid,
+                            "INSERT", NULL,
+                            temp_sprintf("{\"user_id\":\"%s\"}", user_id),
+                            "INFO");
+    }
     db_close(db);
 
     if (!created) { serve_error(sc, 500); return; }
@@ -980,6 +988,21 @@ void serve_auth_signup_post(Serve_Context *sc) {
         minted = browser_group(db, sc, group)
             && auth_mint_session(db, uid, group, sid);
     }
+    if (!err) {
+        (void) audit_log_as(db, sc, uid, "CUSTOMER", "users", uid,
+                            claim ? "UPDATE" : "INSERT", NULL,
+                            temp_sprintf("{\"username\":\"%.*s\","
+                                         "\"phone\":\"%.*s\"}",
+                                         (int) username.count, username.data,
+                                         (int) phone.count, phone.data),
+                            "INFO");
+    }
+    if (minted) {
+        (void) audit_log_as(db, sc, uid, "CUSTOMER", "sessions", sid,
+                            "INSERT", NULL,
+                            temp_sprintf("{\"user_id\":\"%s\"}", uid),
+                            "INFO");
+    }
     db_close(db);
 
     if (err) { render_signup(sc, err); return; }
@@ -997,6 +1020,11 @@ void serve_auth_logout(Serve_Context *sc) {
     db_t *db = open_webc_db();
     if (db) {
         if (active_session(db, sc, sid, sizeof(sid), group, sizeof(group))) {
+            const Auth_User *me = auth_current_user();
+            (void) audit_log_as(db, sc, me && me->id ? me->id : "",
+                                me && me->role ? me->role : "",
+                                "sessions", sid, "DELETE", NULL, NULL,
+                                "WARN");
             static const char *const del[SQL_LANG_COUNT] = {
                 [SQL_SQLITE]   = "DELETE FROM user_sessions "
                                  "WHERE id = ? OR switch_group = ?;",
@@ -1168,6 +1196,10 @@ void serve_auth_switch(Serve_Context *sc) {
             sql_final_step(&st);
         }
         sql_finalize(&st);
+        (void) audit_log_as(db, sc, me->id, me->role ? me->role : "",
+                            "sessions",
+                            temp_sprintf("%.*s", (int) targ.count, targ.data),
+                            "DELETE", NULL, NULL, "WARN");
         db_close(db);
         http_render_redirect(sc, 303, "/accounts");
         return;
@@ -1202,6 +1234,12 @@ void serve_auth_switch(Serve_Context *sc) {
             ok = true;
         }
         sql_finalize(&st);
+    }
+    if (ok) {
+        (void) audit_log_as(db, sc, me->id, me->role ? me->role : "",
+                            "sessions",
+                            temp_sprintf("%.*s", (int) targ.count, targ.data),
+                            "UPDATE", NULL, "{\"active\":true}", "INFO");
     }
     db_close(db);
 

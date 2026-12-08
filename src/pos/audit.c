@@ -6,18 +6,28 @@
 #include "src/http/utils.h"
 
 // =========================================================================
-// /pos/audit: audit_logs, read_only (mirrors /pos/finance). Old/new JSON
-// live in one stack cell; no create form, edit/delete/restore buttons
-// render and no write routes are registered.
+// /pos/audit: system blame tracker. read_only (mirrors /pos/finance); every
+// admin mutation writes one row from core/audit.c with actor, role, request
+// path, client IP, reason and before/after JSON. The per-column filter row
+// (master_child's ?q_<col>= boxes) filters by actor, action, table, severity,
+// source, path, reason and timestamp.
 // =========================================================================
 
 static MD_Column md_audit_columns[] = {
-    // users.name (0003 GENERATED) so the row shows the person, not login
+    // users.name (0003 GENERATED) so the row shows the person, not login.
     MD_FK("user_id", "User", "users", "name", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
-    MD_FIELD("table_name", "Table", COL_TYPE_TEXT),
-    MD_FIELD("record_id", "Record ID", COL_TYPE_TEXT),
+    MD_FIELD("actor_role", "Role", COL_TYPE_TEXT | MD_COL_NULLABLE),
     MD_FIELD("action", "Action", COL_TYPE_TEXT),
-    MD_STACK("Changes",
+    MD_FIELD("table_name", "Table", COL_TYPE_TEXT),
+    MD_FIELD("record_id", "Record", COL_TYPE_TEXT),
+    MD_BADGE("Severity",
+        MD_FIELD("severity", "Severity", COL_TYPE_TEXT)
+    ),
+    MD_FIELD("source", "Source", COL_TYPE_TEXT),
+    MD_FIELD("ip", "IP", COL_TYPE_TEXT | MD_COL_NULLABLE),
+    MD_FIELD("request_path", "Path", COL_TYPE_TEXT | MD_COL_NULLABLE),
+    MD_FIELD("reason", "Reason", COL_TYPE_TEXT | MD_COL_NULLABLE),
+    MD_DIFF("Before / After",
         MD_FIELD("old_values", "Before", COL_TYPE_TEXTAREA | MD_COL_NULLABLE),
         MD_FIELD("new_values", "After", COL_TYPE_TEXTAREA | MD_COL_NULLABLE)
     ),

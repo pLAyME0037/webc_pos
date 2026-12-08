@@ -527,7 +527,8 @@ void sc_reset(Serve_Context *sc) {
     sc->method         = sv_from_cstr("");
     sc->uri            = sv_from_cstr("");
     sc->query_string   = sv_from_cstr("");
-    sc->set_cookie     = NULL;
+    sc->cookie_headers.count = 0;
+    sb_free(sc->cookie_headers);
 }
 
 const char *http_reason_phrase_by_status_code(int status_code) {
@@ -569,7 +570,7 @@ void http_render_response(Serve_Context *sc,
     String_Builder *response = &sc->response;
     sb_append_cstr(response, temp_sprintf("HTTP/1.1 %d %s\r\n", status_code, http_reason_phrase_by_status_code(status_code)));
     sb_append_cstr(response, temp_sprintf("Content-Type: %s\r\n", content_type));
-    if (sc->set_cookie) sb_append_cstr(response, temp_sprintf("Set-Cookie: %s\r\n", sc->set_cookie));
+    sb_append_buf(response, sc->cookie_headers.items, sc->cookie_headers.count);
     // Every response here is dynamic (session, DB, per-user data): never
     // let the browser store it. The old `Last-Modified: WEBC_BUILD_TIME`
     // stamp made browsers heuristically cache pages (10% of the binary's
@@ -593,7 +594,7 @@ void http_render_response_attachment(Serve_Context *sc,
     sb_append_cstr(response, "HTTP/1.1 200 OK\r\n");
     sb_append_cstr(response, temp_sprintf("Content-Type: %s\r\n", content_type));
     sb_append_cstr(response, temp_sprintf("Content-Disposition: attachment; filename=\"%s\"\r\n", filename));
-    if (sc->set_cookie) sb_append_cstr(response, temp_sprintf("Set-Cookie: %s\r\n", sc->set_cookie));
+    sb_append_buf(response, sc->cookie_headers.items, sc->cookie_headers.count);
     // User data; same no-store contract as http_render_response.
     sb_append_cstr(response, "Cache-Control: no-store\r\n");
     sb_append_cstr(response, temp_sprintf("Content-Length: %zu\r\n", body.count));
@@ -609,7 +610,7 @@ void http_render_redirect(Serve_Context *sc,
     String_Builder *response = &sc->response;
     sb_append_cstr(response, temp_sprintf("HTTP/1.1 %d %s\r\n", status_code, http_reason_phrase_by_status_code(status_code)));
     sb_append_cstr(response, temp_sprintf("Location: %s\r\n", location));
-    if (sc->set_cookie) sb_append_cstr(response, temp_sprintf("Set-Cookie: %s\r\n", sc->set_cookie));
+    sb_append_buf(response, sc->cookie_headers.items, sc->cookie_headers.count);
     sb_append_cstr(response, "Content-Length: 0\r\n");
     sb_append_cstr(response, "Connection: close\r\n");
     sb_append_cstr(response, "\r\n");
@@ -683,7 +684,9 @@ bool http_cookie_find(Serve_Context *sc, const char *name, String_View *out) {
 }
 
 void http_set_cookie(Serve_Context *sc, const char *value) {
-    sc->set_cookie = value;
+    sb_append_cstr(&sc->cookie_headers, "Set-Cookie: ");
+    sb_append_cstr(&sc->cookie_headers, value);
+    sb_append_cstr(&sc->cookie_headers, "\r\n");
 }
 
 void render_page_shell(Serve_Context *sc,

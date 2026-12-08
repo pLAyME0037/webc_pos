@@ -245,54 +245,108 @@ window.masterDetailController = {
     init() {
         if (this.initialized) return;
         this.initialized = true;
-        const EYE_OPEN = `
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        const EYE_OPEN = `<svg xmlns="http://www.w3.org/2000/svg"
+                             width="20"
+                             height="20"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="2"
+                             stroke-linecap="round" 
+                             stroke-linejoin="round">
                           <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
                           <circle cx="12" cy="12" r="3" />
-                        </svg>`;
+                         </svg>`;
 
-        const EYE_CLOSE = `
-                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        const EYE_CLOSE = `<svg xmlns="http://www.w3.org/2000/svg" 
+                               width="20" 
+                               height="20"
+                               viewBox="0 0 24 24"
+                               fill="none" 
+                               stroke="currentColor" 
+                               stroke-width="2" 
+                               stroke-linecap="round" 
+                               stroke-linejoin="round">
                           <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
                           <path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
                           <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
                           <line x1="2" y1="2" x2="22" y2="22" />
                         </svg>`;
-        // Expand / collapse master detail panel
+        // Paint the relation chip that matches the active child tab's
+        // fk_column on this row. Pass fk='' to clear when the panel closes.
+        function mdSetChildRel(panel, fk) {
+            const panelRow = panel && panel.closest('.detail-panel-row');
+            const masterId = panelRow && panelRow.dataset.masterId;
+            if (!masterId) return;
+            const masterRow = document.querySelector(
+                '.master-table tr[data-row-id="' + mdSel(masterId) + '"]');
+            if (!masterRow) return;
+            masterRow.querySelectorAll('.md-child-rel').forEach(el => {
+                const on = fk !== '' && el.dataset.mdField === fk;
+                el.classList.toggle('bg-indigo-50', on);
+                el.classList.toggle('dark:bg-indigo-900/30', on);
+                el.classList.toggle('ring-1', on);
+                el.classList.toggle('ring-inset', on);
+                el.classList.toggle('ring-indigo-300', on);
+                el.classList.toggle('dark:ring-indigo-700', on);
+            });
+        }
+        function mdHighlightChildRel(panel) {
+            if (!panel) return;
+            const active = panel.querySelector('.tab-btn.text-indigo-600')
+                || panel.querySelector('.tab-btn');
+            mdSetChildRel(panel, active ? (active.dataset.fk || '') : '');
+        }
+        // Expand / collapse master detail panel. Accordion: opening one
+        // row closes every other open panel (child tables stay one at a
+        // time even when rows are adjacent).
+        function mdClosePanel(btn, panel) {
+            btn.setAttribute('aria-expanded', 'false');
+            btn.innerHTML = EYE_OPEN;
+            if (!panel) return;
+            panel.style.display = 'none';
+            mdSetChildRel(panel, '');
+            panel.querySelectorAll('.tab-content tbody[id]').forEach(function (tb) {
+                tb.setAttribute('data-cached-html', tb.innerHTML);
+                tb.innerHTML = '';
+            });
+        }
         document.addEventListener('click', (e) => {
             const btn = e.target.closest && e.target.closest('.expand-btn');
             if (!btn) return;
             const id = btn.dataset.masterId;
-            const panel = document.querySelector('.detail-panel-row[data-master-id="' + id + '"]');
+            const panel = document.querySelector('.detail-panel-row[data-master-id="' + mdSel(id) + '"]');
             const open = btn.getAttribute('aria-expanded') === 'true';
-            btn.setAttribute('aria-expanded', String(!open));
-            if (open) { 
-                btn.innerHTML = EYE_OPEN;
-                if (panel) {
-                    panel.style.display = 'none';
-                    const tbodies = panel.querySelectorAll('.tab-content tbody[id]');
-                    tbodies.forEach(function (tb) {
-                        tb.setAttribute('data-cached-html', tb.innerHTML);
-                        tb.innerHTML = '';
-                    });
-                }
-            } else {
-                btn.innerHTML = EYE_CLOSE;
-                if (panel) {
-                    panel.style.display = 'table-row';
-                    const tbodies = panel.querySelectorAll('.tab-content tbody[id]');
-                    tbodies.forEach(function (tb) {
-                        const cached = tb.getAttribute('data-cached-html');
-                        if (cached) {
-                            tb.innerHTML = cached;
-                            tb.removeAttribute('data-cached-html');
-                        }
-                    });
-                }
+            if (open) {
+                mdClosePanel(btn, panel);
+                return;
+            }
+            document.querySelectorAll('.expand-btn[aria-expanded="true"]').forEach(function (other) {
+                if (other === btn) return;
+                const otherPanel = document.querySelector(
+                    '.detail-panel-row[data-master-id="' + mdSel(other.dataset.masterId) + '"]');
+                mdClosePanel(other, otherPanel);
+            });
+            btn.setAttribute('aria-expanded', 'true');
+            btn.innerHTML = EYE_CLOSE;
+            if (panel) {
+                panel.style.display = 'table-row';
+                mdHighlightChildRel(panel);
+                const tbodies = panel.querySelectorAll('.tab-content tbody[id]');
+                tbodies.forEach(function (tb) {
+                    const cached = tb.getAttribute('data-cached-html');
+                    if (cached) {
+                        tb.innerHTML = cached;
+                        tb.removeAttribute('data-cached-html');
+                    }
+                });
             }
         });
 
-        // Tab switching within a panel
+        // Tab switching within a panel. The Add button lives in the tab
+        // row: show only the active tab's button, and highlight the master
+        // row's relation chip for the fk_column the active child tab joins
+        // on (e.g. user_id: sd-user-8).
         document.addEventListener('click', (e) => {
             const btn = e.target.closest && e.target.closest('.tab-btn');
             if (!btn) return;
@@ -307,13 +361,20 @@ window.masterDetailController = {
             });
             panel.querySelectorAll(':scope > .tab-content').forEach(c =>
                 c.classList.toggle('hidden', c.dataset.tab !== tab));
+            panel.querySelectorAll('.add-child-btn').forEach(b =>
+                b.classList.toggle('hidden', b.dataset.tab !== tab));
+            mdHighlightChildRel(panel);
         });
 
-        // + Add: reveal inline add-row (no navigation)
+        // + Add: reveal inline add-row (no navigation). The button sits in
+        // the tab row, outside the tab panel, so resolve the active
+        // child tab explicitly.
         document.addEventListener('click', (e) => {
             const btn = e.target.closest && e.target.closest('.add-child-btn');
             if (!btn) return;
-            const content = btn.closest('.tab-content');
+            const panel = btn.closest('.detail-panel');
+            const content = panel && panel.querySelector(
+                ':scope > .tab-content[data-tab="' + mdSel(btn.dataset.tab) + '"]');
             const addRow = content && content.querySelector('.md-add-row');
             if (addRow) addRow.classList.toggle('hidden');
         });

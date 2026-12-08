@@ -112,6 +112,10 @@ static int sqlite_drv_column_count(sql_stmt *stmt) {
     return sqlite3_column_count((sqlite3_stmt *) stmt->stmt);
 }
 
+static const char *sqlite_drv_column_name(sql_stmt *stmt, int column) {
+    return sqlite3_column_name((sqlite3_stmt *) stmt->stmt, column);
+}
+
 static bool sqlite_drv_bind(sql_stmt *stmt, int index, sql_val value) {
     sqlite3_stmt *st = stmt->stmt;
     int rc;
@@ -176,6 +180,7 @@ const Sql_Driver drv_sqlite = {
     .column_text  = sqlite_drv_column_text,
     .column_int64 = sqlite_drv_column_int64,
     .column_count = sqlite_drv_column_count,
+    .column_name  = sqlite_drv_column_name,
     .bind         = sqlite_drv_bind,
     .exec_script  = sqlite_drv_exec_script,
     .txn_begin    = sqlite_drv_txn_begin,

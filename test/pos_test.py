@@ -371,6 +371,23 @@ def main():
     t.chk("activity cell (human joined, no DELETED yet)",
           ("Joined" in row and "DELETED" not in row), "True")
 
+    # Master row now carries the child relation itself: one chip per distinct
+    # child FK with the joined tab titles and the master id children point at.
+    seed_row, _ = row_and_edit(html, "sd-user-8")
+    t.chk("master row child relation chip",
+          bool(re.search(r'class="md-child-rel[^"]*"\s+data-md-field="user_id"',
+                         seed_row)) and "user_id: sd-user-8" in seed_row, True)
+    t.chk("relation chip groups tabs sharing the FK",
+          "Roles, Activity" in seed_row, True)
+    t.chk("relation chip painted only when a tab is active",
+          "md-child-rel" in seed_row and "ring-indigo-300" not in seed_row,
+          True)
+    t.chk("village cell implodes geo chain",
+          all(lbl in html for lbl in
+              ("Village", "Commune", "District", "Province")), True)
+    t.chk("separate master detail grid removed",
+          "md-detail-field" not in html, True)
+
     # empty picture -> placeholder box; empty update keeps stored picture
     st, _, _ = c.post_urlencoded(
         "/pos/users/create?redirect=/pos/users",
@@ -676,8 +693,8 @@ def main():
     row, edit = row_and_edit(html, kid)
     t.chk("kid category row found", bool(row), True)
     t.chk("categories child tab (products)", 'data-tab="products"' in html, True)
-    t.chk("parent cell shows FK label (not raw id)",
-          ("Root Category" in row and cid not in row), True)
+    t.chk("parent cell shows FK label + raw id",
+          ("Root Category" in row and cid in row), True)
     t.chk("edit row preselects parent",
           bool(re.search(r'<option value="%s"\s+selected' % re.escape(cid),
                          edit)), True)
@@ -716,6 +733,18 @@ def main():
            db_row("SELECT product_type_dict_id FROM products WHERE id = ?",
                   (pid,))),
           ((None,), (None,)))
+    # 0015 blame protocol: the create handler wrote an audit row inside the
+    # same transaction, with the actor, role, client IP, request path and
+    # source filled from the request.
+    aud = db_row(
+        "SELECT user_id, actor_role, ip, request_path, severity, source "
+        "FROM audit_logs WHERE table_name = 'products' AND record_id = ? "
+        "AND action = 'INSERT' ORDER BY created_at DESC, id DESC LIMIT 1",
+        (pid,))
+    t.chk("create audited (actor/role/ip/path/severity/source)",
+          (aud is not None and aud[0] is not None and aud[1] not in (None, "")
+           and aud[2] not in (None, "") and aud[3] == "/pos/products/create"
+           and aud[4] == "INFO" and aud[5] == "POS"), True)
 
     st, body, _ = c.get("/pos/products")
     html = body.decode()
@@ -725,8 +754,8 @@ def main():
           ('data-tab="product_variants"' in html
            and 'data-tab="inventory_stocks"' in html), True)
     t.chk("product row = No+5 columns + actions", row.count("<td"), 7)
-    t.chk("category cell shows FK label",
-          ("Kid Renamed" in row and kid not in row), True)
+    t.chk("category cell shows FK label + raw id",
+          ("Kid Renamed" in row and kid in row), True)
     t.chk("prices cell = 3 stacked parts",
           len(re.findall(r'<span class="text-xs', row.split("</td>")[3])), 3)
     ei = edit_inputs(edit)
@@ -1165,8 +1194,8 @@ def main():
     t.chk("order row FK labels (org/staff code)",
           ("Main Depot" in row and "POS-STF-1" in row), True)
     status_label = db_row("SELECT label FROM dictionaries WHERE id = 'PAID'")[0]
-    t.chk("status cell shows dict label (not raw id)",
-          (status_label in row and "PAID" not in row), True)
+    t.chk("status cell shows dict label + raw id",
+          (status_label in row and "PAID" in row), True)
     t.chk("amounts cell = 5 stacked parts (incl total_amount)",
           len(re.findall(r'<span class="text-xs',
                          row.split("</td>")[6])), 5)
@@ -1429,26 +1458,30 @@ def main():
     t.chk("user child row under customer",
           f'data-row-id="{uid5d}"' in html, True)
 
-    # interaction child under the customer
+    # interaction child under the customer (0014: typed kind + flags +
+    # customer_interaction_kinds edge row)
     st, _, _ = c.post_urlencoded(
         f"/pos/customer_interactions/create?customer_id={cid}"
         "&redirect=/pos/customers",
-        {"user_id": uid5d, "interaction_type": "REVIEW",
+        {"user_id": uid5d, "kind": "0",
          "raw_payload": '{"score":5}'})
     t.chk("interaction create (child)", st, 302)
     itc5d = db_row("SELECT id FROM customer_interactions "
-                   "WHERE customer_id = ? AND interaction_type = 'REVIEW'",
+                   "WHERE customer_id = ? AND kind = 0",
                    (cid,))[0]
-    t.chk("interaction db (user, payload)",
-          db_row("SELECT user_id, raw_payload FROM customer_interactions "
-                 "WHERE id = ?", (itc5d,)),
-          (uid5d, '{"score":5}'))
+    t.chk("interaction db (user, kind, flags, payload)",
+          db_row("SELECT user_id, kind, flags, raw_payload "
+                 "FROM customer_interactions WHERE id = ?", (itc5d,)),
+          (uid5d, 0, 0, '{"score":5}'))
+    t.chk("interaction edge row (kind 0)",
+          db_row("SELECT kind FROM customer_interaction_kinds "
+                 "WHERE interaction_id = ?", (itc5d,)), (0,))
     st, body, _ = c.get("/pos/customers")
     html = body.decode()
     t.chk("interaction row under customer",
           f'data-row-id="{itc5d}"' in html, True)
-    t.chk("interaction child thead = user+event cells + actions",
-          child_thead(html, "customer_interactions"), 3)
+    t.chk("interaction child thead = user+event+blame cells + actions",
+          child_thead(html, "customer_interactions"), 6)
 
     # ---- /pos/users: Roles + Activity children (staff is master-only) --
     st, body, _ = c.get("/pos/users")
@@ -1910,10 +1943,13 @@ def main():
     st, body, _ = c.get("/pos/audit")
     html = body.decode()
     t.chk("audit page (read_only)", st, 200)
-    t.chk("audit th = user+table+record+action+diff+when+actions",
-          th_count(html), 8)
+    t.chk("audit th = no+user+role+action+table+record+severity+source+ip+path+reason+diff+when+actions",
+          th_count(html), 14)
+    # Admin mutations now append an audit row each, so the 0004 seed rows sit
+    # on a later page; filter by a record id only the seed carries.
+    st, body, _ = c.get("/pos/audit?q_record_id=sd-prod-001")
     t.chk("audit seeded rows (0004 seed)",
-          html.count('data-row-id="sd-aud-') >= 1, True)
+          b'data-row-id="sd-aud-1"' in body, True)
     t.chk("audit read_only: no write UI",
           ('data-md-op="create"' not in html
            and "master-edit-btn" not in html
@@ -1939,6 +1975,13 @@ def main():
     t.chk("audit live row rendered (FK label + action)",
           ('data-row-id="aud-live-1"' in html and "Chanthou" in html
            and "UPDATE" in html), True)
+    am = re.search(r'data-row-id="aud-live-1">(.*?)</tr>', html, re.S)
+    arow = am.group(1) if am else ""
+    t.chk("audit row = No+12 columns + actions", arow.count("<td"), 14)
+    t.chk("audit row shows severity badge + source",
+          ("INFO" in arow and "POS" in arow), True)
+    t.chk("audit row diff renders before/after",
+          ("(none)" in arow and "name" in arow), True)
     st, body, _ = c.get("/pos/audit?deleted=1")
     html = body.decode()
     t.chk("audit trash shows deleted entry",
@@ -2029,14 +2072,16 @@ def main():
     t.chk("created_at cell = local wall-clock time (UTC +7)",
           want in body.decode(), True)
 
-    # ---- Phase 10/11/13/14/16: schema completeness (0001..0012 + history) --
+    # ---- Phase 10/11/13/14/16: schema completeness (0001..0015 + history) --
     want = sorted((
         "audit_logs", "cash", "categories", "communes",
-        "customer_interactions", "customers", "deliveries", "dictionaries",
-        "districts", "financial_ledgers", "inventory_stocks", "languages",
+        "customer_interaction_kinds", "customer_interactions", "customers",
+        "deliveries", "dictionaries",
+        "districts", "financial_ledgers", "interaction_kind_dicts",
+        "inventory_stocks", "languages",
         "notes", "order_items",
         "orders", "org_units", "payments", "permissions", "product_images",
-        "product_reviews", "product_variants",
+        "product_review_stars", "product_reviews", "product_variants",
         "products", "provinces", "review_likes", "role_permissions", "roles",
         "staff", "stock_ledger", "system_alerts", "system_configs",
         "translations", "user_roles", "users", "user_sessions", "villages",
@@ -2045,7 +2090,7 @@ def main():
     got = sorted(db_row(
         "SELECT GROUP_CONCAT(name) FROM sqlite_master "
         "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")[0].split(","))
-    t.chk("all 37 tables exist after migrations 0001-0012", got, want)
+    t.chk("all 40 tables exist after migrations 0001-0015", got, want)
 
     ok = t.summary()
     sys.exit(0 if ok else 1)

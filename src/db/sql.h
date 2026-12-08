@@ -69,6 +69,9 @@ typedef struct {
     const char *(*column_text)(sql_stmt *stmt, int column);
     long long   (*column_int64)(sql_stmt *stmt, int column);
     int         (*column_count)(sql_stmt *stmt);
+    // Result column label (audit snapshots). Pointer valid until the next
+    // step()/finalize() on the same statement.
+    const char *(*column_name)(sql_stmt *stmt, int column);
     bool        (*bind)(sql_stmt *stmt, int index /* 1-based */, sql_val value);
     bool        (*exec_script)(db_t *db, const char *script); // whole script, no params
     bool        (*txn_begin)(db_t *db);
@@ -161,6 +164,12 @@ static inline long long sql_column_int64(sql_stmt *stmt, int column) {
 static inline int sql_column_count(sql_stmt *stmt) {
     if (!stmt || !stmt->db || !stmt->db->drv || !stmt->stmt) return 0;
     return stmt->db->drv->column_count(stmt);
+}
+
+static inline const char *sql_column_name(sql_stmt *stmt, int column) {
+    if (!stmt || !stmt->db || !stmt->db->drv || !stmt->stmt) return NULL;
+    if (!stmt->db->drv->column_name) return NULL;
+    return stmt->db->drv->column_name(stmt, column);
 }
 
 // Short aliases (what call-site loops read best).

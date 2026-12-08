@@ -2,6 +2,7 @@
 
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
+#include "src/core/audit.h"
 #include "src/db/db.h"
 #include "src/pos/pos_util.h"
 #include "src/http/utils.h"
@@ -160,6 +161,12 @@ void serve_pos_product_images_create(Serve_Context *sc) {
         return;
     }
     bool ok = create_product_image(db, values, field_count);
+    if (ok) {
+        char *id = audit_last_insert_id(db, "product_images");
+        ok = id && audit_log(db, sc, "product_images", id, "INSERT",
+                             NULL, audit_snapshot(db, "product_images", id),
+                             NULL);
+    }
     if (ok) { sql_txn_commit(db); }
     else    { sql_txn_rollback(db); }
     db_close(db);

@@ -5,6 +5,7 @@
 #define WEBC_TEMPLATE_H
 
 #include "third_party/nob/nob.h"
+#include "src/core/audit.h"
 #include "src/http/utils.h"
 #include "src/layout/paging.h"
 #include <string.h>
@@ -162,6 +163,14 @@
          * successful rollback resets sqlite/mysql last-error state. */   \
         const char *dbmsg = ok ? NULL : temp_sprintf("%s", db_errmsg(db)); \
         bool dup = db_msg_is_unique(dbmsg);                               \
+        /* System blame protocol: audit the insert inside the same txn. */\
+        const char *audit_tbl = audit_table_for_plural(#plural);          \
+        char *audit_id = ok ? audit_last_insert_id(db, audit_tbl) : NULL; \
+        char *audit_new = ok ? audit_snapshot(db, audit_tbl, audit_id) : NULL; \
+        if (ok) {                                                         \
+            ok = audit_log(db, sc, audit_tbl, audit_id ? audit_id : "",   \
+                           "INSERT", NULL, audit_new, NULL);              \
+        }                                                                 \
         if (ok) { sql_txn_commit(db); }                                   \
         else    { sql_txn_rollback(db); }                                 \
         db_close(db);                                                     \
@@ -238,11 +247,21 @@
             serve_error(sc, 404);                                         \
             return;                                                       \
         }                                                                 \
+        const char *audit_tbl = audit_table_for_plural(#plural);          \
+        char *audit_old = audit_snapshot(db, audit_tbl, temp_sprintf(     \
+            "%.*s", (int) id.raw.count, id.raw.data));                    \
         bool ok = update_##singular(db, values, field_count, id.raw);     \
         /* Same contract as SERVE_CREATE: judge the message before the    \
          * rollback wipes the driver's last-error state. */               \
         const char *dbmsg = ok ? NULL : temp_sprintf("%s", db_errmsg(db)); \
         bool dup = db_msg_is_unique(dbmsg);                               \
+        char *audit_new = ok ? audit_snapshot(db, audit_tbl, temp_sprintf(\
+            "%.*s", (int) id.raw.count, id.raw.data)) : NULL;             \
+        if (ok) {                                                         \
+            ok = audit_log(db, sc, audit_tbl, temp_sprintf("%.*s",        \
+                               (int) id.raw.count, id.raw.data),          \
+                           "UPDATE", audit_old, audit_new, NULL);         \
+        }                                                                 \
         if (ok) { sql_txn_commit(db); }                                   \
         else    { sql_txn_rollback(db); }                                 \
         db_close(db);                                                     \
@@ -275,7 +294,15 @@
             serve_error(sc, 404);                                         \
             return;                                                       \
         }                                                                 \
+        const char *audit_tbl = audit_table_for_plural(#plural);          \
+        char *audit_old = audit_snapshot(db, audit_tbl, temp_sprintf(     \
+            "%.*s", (int) id.raw.count, id.raw.data));                    \
         bool ok = delete_##singular(db, id.raw);                          \
+        if (ok) {                                                         \
+            ok = audit_log(db, sc, audit_tbl, temp_sprintf("%.*s",        \
+                               (int) id.raw.count, id.raw.data),          \
+                           "DELETE", audit_old, NULL, NULL);              \
+        }                                                                 \
         if (ok) { sql_txn_commit(db); }                                   \
         else    { sql_txn_rollback(db); }                                 \
         db_close(db);                                                     \
@@ -303,7 +330,17 @@
             serve_error(sc, 404);                                           \
             return;                                                         \
         }                                                                   \
+        const char *audit_tbl = audit_table_for_plural(#plural);            \
+        char *audit_old = audit_snapshot(db, audit_tbl, temp_sprintf(       \
+            "%.*s", (int) id.raw.count, id.raw.data));                      \
         bool ok = soft_delete_##singular(db, id.raw);                       \
+        char *audit_new = ok ? audit_snapshot(db, audit_tbl, temp_sprintf(  \
+            "%.*s", (int) id.raw.count, id.raw.data)) : NULL;               \
+        if (ok) {                                                           \
+            ok = audit_log(db, sc, audit_tbl, temp_sprintf("%.*s",          \
+                               (int) id.raw.count, id.raw.data),            \
+                           "SOFT_DELETE", audit_old, audit_new, NULL);      \
+        }                                                                   \
         if (ok) { sql_txn_commit(db); }                                     \
         else    { sql_txn_rollback(db); }                                   \
         db_close(db);                                                       \
@@ -324,7 +361,17 @@
             serve_error(sc, 404);                                           \
             return;                                                         \
         }                                                                   \
+        const char *audit_tbl = audit_table_for_plural(#plural);            \
+        char *audit_old = audit_snapshot(db, audit_tbl, temp_sprintf(       \
+            "%.*s", (int) id.raw.count, id.raw.data));                      \
         bool ok = restore_##singular(db, id.raw);                           \
+        char *audit_new = ok ? audit_snapshot(db, audit_tbl, temp_sprintf(  \
+            "%.*s", (int) id.raw.count, id.raw.data)) : NULL;               \
+        if (ok) {                                                           \
+            ok = audit_log(db, sc, audit_tbl, temp_sprintf("%.*s",          \
+                               (int) id.raw.count, id.raw.data),            \
+                           "RESTORE", audit_old, audit_new, NULL);          \
+        }                                                                   \
         if (ok) { sql_txn_commit(db); }                                     \
         else    { sql_txn_rollback(db); }                                   \
         db_close(db);                                                       \

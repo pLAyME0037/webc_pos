@@ -1,0 +1,13 @@
+<c>
+const char *oldv = (values[slot] != NULL) ? values[slot] : "";
+const char *newv = "";
+if (col->subcol_count > 1 && values[slot + 1] != NULL) {
+    newv = values[slot + 1];
+}
+</c>
+<div class="flex flex-col gap-0.5 text-[11px] font-mono max-w-[30rem]">
+    <div class="truncate px-1 py-0.5 bg-red-50 text-red-700 dark:bg-red-900/40 dark:text-red-200"
+         title="<c> ESCAPED(oldv); </c>">- <c> ESCAPED(oldv[0] != '\0' ? oldv : "(none)"); </c></div>
+    <div class="truncate px-1 py-0.5 bg-green-50 text-green-700 dark:bg-green-900/40 dark:text-green-200"
+         title="<c> ESCAPED(newv); </c>">+ <c> ESCAPED(newv[0] != '\0' ? newv : "(none)"); </c></div>
+</div>

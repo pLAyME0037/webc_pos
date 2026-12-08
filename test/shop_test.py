@@ -20,6 +20,7 @@ import sqlite3
 import sys
 import time
 import urllib.parse
+import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from testlib import Client, Checker  # noqa: E402
@@ -55,6 +56,16 @@ def db_rows(sql, args=()):
     try:
         conn.execute("PRAGMA busy_timeout=5000")
         return conn.execute(sql, args).fetchall()
+    finally:
+        conn.close()
+
+
+def db_exec(sql, args=()):
+    conn = sqlite3.connect(DB, timeout=10)
+    try:
+        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute(sql, args)
+        conn.commit()
     finally:
         conn.close()
 
@@ -157,6 +168,18 @@ def main():
     t.chk("detail buy-now form", 'action="/cart/buynow"' in html, True)
     t.chk("unknown product id -> 404", c.get("/product/no-such-id")[0], 404)
     t.chk("empty product id -> 404", c.get("/product/")[0], 404)
+    # 0015 storefront activity: an anonymous visitor gets a device cookie
+    # and the detail GET records a VIEW row carrying it.
+    vid = c.cookies.get("webc_vid", "")
+    t.chk("anonymous visitor cookie minted", len(vid) > 0, True)
+    act = db_row(
+        "SELECT kind, visitor_id, source FROM customer_interactions "
+        "WHERE visitor_id = ? AND kind = 4 ORDER BY created_at DESC LIMIT 1",
+        (vid,))
+    t.chk("anonymous product view logged (kind 4 + visitor id)",
+          act is not None and act[1] == vid, True)
+    t.chk("storefront activity source = STORE",
+          act[2] if act else None, "STORE")
 
     # ---- product page: 4 sections (pictures / detail / reviews / related) -
     st, body, _ = c.get("/product/sd-prod-050")
@@ -350,10 +373,21 @@ def main():
           'action="/product/sd-prod-050/review"' in html, True)
 
     # ---- top-6 root cap: 5 more roots push the old ones off the page ----
-    for i in range(5):
-        st, _, _ = g.post_urlencoded("/product/sd-prod-050/review",
-                                     {"body": "cap root %d" % i})
-        t.chk("cap root %d posts" % i, st, 303)
+    # 0014 allows one live root per user/product, so seed the cap rows with
+    # distinct users (a second root from the same user is rejected 409).
+    cap_users = ["sd-user-2", "sd-user-3", "sd-user-6", "sd-user-7",
+                 "sd-user-8"]
+    cap_now = datetime.datetime.now(datetime.timezone.utc)
+    for i, uid in enumerate(cap_users):
+        ts = (cap_now + datetime.timedelta(seconds=(i + 1) * 60)).strftime(
+            "%Y-%m-%dT%H:%M:%fZ")
+        db_exec("INSERT INTO product_reviews "
+                "(product_id, user_id, body, created_at, updated_at) "
+                "VALUES ('sd-prod-050', ?, ?, ?, ?)",
+                (uid, "cap root %d" % i, ts, ts))
+    st, _, _ = g.post_urlencoded("/product/sd-prod-050/review",
+                                 {"body": "duplicate root"})
+    t.chk("duplicate root review rejected", st, 409)
     st, body, _ = g.get("/product/sd-prod-050")
     html = body.decode()
     root_rows = re.findall(
@@ -371,6 +405,11 @@ def main():
                                "redirect": "/cart"})
     t.chk("cart add a x2 -> redirect", st, 303)
     t.chk("cart cookie set", f"{a[0]}:2" in cart_cookie(), True)
+    ct = db_row(
+        "SELECT kind, visitor_id FROM customer_interactions "
+        "WHERE visitor_id = ? AND kind = 3 ORDER BY created_at DESC LIMIT 1",
+        (vid,))
+    t.chk("cart add logged as CART_TOUCH (kind 3)", ct is not None, True)
 
     post("/cart/add", {"product_id": b[0], "qty": "1"})
     t.chk("cart cookie has both lines",

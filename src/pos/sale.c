@@ -10,6 +10,7 @@
 #include "src/db/db.h"
 #include "src/http/utils.h"
 #include "src/pos/pos_util.h"
+#include "src/core/audit.h"
 #include "src/layout/header.h"
 #include "src/layout/footer.h"
 #include "src/core/webc_template.h"
@@ -478,6 +479,24 @@ void serve_pos_sale_post(Serve_Context *sc) {
             fail = "Could not record the payment.";
         }
         sql_finalize(&st);
+    }
+
+    // System blame: the whole till transaction is one composite admin write.
+    // Audit inside the txn so a failed audit row rolls the sale back.
+    if (!fail) {
+        const char *newv = temp_sprintf(
+            "{\"order_number\":\"%s\",\"total\":\"%.2f\"}",
+            order_number, subtotal);
+        if (!audit_log(db, sc, "orders", order_id, "INSERT", NULL, newv, NULL)) {
+            fail = "Could not write the audit row.";
+        }
+    }
+    if (!fail) {
+        const char *newv = temp_sprintf("{\"order_id\":\"%s\",\"amount\":\"%.2f\"}",
+                                        order_id, subtotal);
+        if (!audit_log(db, sc, "payments", order_id, "INSERT", NULL, newv, NULL)) {
+            fail = "Could not write the audit row.";
+        }
     }
 
     if (fail) sql_txn_rollback(db);

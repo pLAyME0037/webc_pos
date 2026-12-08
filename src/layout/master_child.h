@@ -41,6 +41,17 @@ typedef enum {
 #define MD_COL_COMPUTED   (1u << 6) /* display-only; no form input */
 #define MD_COL_FORM_ONLY  (1u << 7) /* form input only; no table cell/box */
 
+/* One hop up an FK parent chain (village > commune > district > province).
+ * The engine joins generically from the metadata, so no entity names live
+ * in the engine. `fk_column` sits on the previous level (the leaf column's
+ * own table for the first hop), `table`/`label_column` describe the parent. */
+typedef struct {
+    const char *label;
+    const char *fk_column;
+    const char *table;
+    const char *label_column;
+} MD_ChainStep;
+
 typedef struct MD_Column {
     MD_Option  *opt;        /* runtime: FK dropdown options */
     const char *name;
@@ -51,6 +62,10 @@ typedef struct MD_Column {
     const char *fk_value;
     unsigned    flags;      /* Md_Col_Flags: kind + booleans */
     size_t      opt_count;
+
+    /* Parent chain for an FK_CASCADE column (empty for flat FKs). */
+    const MD_ChainStep *chain;
+    size_t              chain_count;
 
     /* Sub-columns for composite cells */
     struct MD_Column *subcols;      /* Array of child sub-columns */
@@ -108,6 +123,33 @@ static inline int md_col_form_only(const MD_Column *c) {
         .flags   = (unsigned) (flags_),        \
         .choices = (choices_), __VA_ARGS__ })
 
+/* FK leaf with an ancestor chain. The extra args are MD_CHAIN(...) steps,
+ * nearest parent first:
+ *   MD_FK_CHAIN("village_id", "Village", "villages", "name_kh",
+ *       COL_TYPE_FK_SELECT | MD_COL_NULLABLE | MD_COL_FK_CASCADE,
+ *       MD_CHAIN("Commune", "commune_id", "communes", "name_kh"),
+ *       MD_CHAIN("District", "district_id", "districts", "name_kh"),
+ *       MD_CHAIN("Province", "province_id", "provinces", "name_kh"))
+ * The engine renders the leaf cell as label/value lines (Village, Commune,
+ * ...) and derives the LEFT JOINs from this metadata. */
+#define MD_CHAIN(label_, fk_column_, table_, label_col_) \
+    ((MD_ChainStep) {                                   \
+        .label        = (label_),                       \
+        .fk_column    = (fk_column_),                   \
+        .table        = (table_),                       \
+        .label_column = (label_col_) })
+
+#define MD_FK_CHAIN(name_, label_, table_, label_col_, flags_, ...) \
+    ((MD_Column) {                                                  \
+        .name        = (name_),                                     \
+        .label       = (label_),                                    \
+        .fk_table    = (table_),                                    \
+        .fk_label    = (label_col_),                                \
+        .flags       = (unsigned) (flags_),                         \
+        .chain       = (MD_ChainStep[]) { __VA_ARGS__ },            \
+        .chain_count = sizeof((MD_ChainStep[]) { __VA_ARGS__ })     \
+                       / sizeof(MD_ChainStep) })
+
 /* A search box with suggestions: the query row renders an <input> whose
  * <datalist> is fed from .choices, else the fk labels ( fk_table +
  * fk_label, soft-delete/fk_where scoped, capped at 200), else the
@@ -139,6 +181,23 @@ static inline int md_col_form_only(const MD_Column *c) {
     .label        = (label_),                     \
     .flags        = COL_TYPE_COMPOSITE | MD_COL_COMPUTED, \
     .style        = "activity",                   \
+    .subcols      = (MD_Column[]) { __VA_ARGS__ },\
+    .subcol_count = sizeof((MD_Column[]){ __VA_ARGS__ })/sizeof(MD_Column) }
+
+/* Severity-style pill for one text value (CRITICAL red, WARN amber,
+ * INFO blue, anything else grey). */
+#define MD_BADGE(label_, ...) {                   \
+    .label        = (label_),                     \
+    .flags        = COL_TYPE_COMPOSITE | MD_COL_COMPUTED, \
+    .style        = "badge",                      \
+    .subcols      = (MD_Column[]) { __VA_ARGS__ },\
+    .subcol_count = sizeof((MD_Column[]){ __VA_ARGS__ })/sizeof(MD_Column) }
+
+/* Before/after JSON diff: old value on a red line, new on a green one. */
+#define MD_DIFF(label_, ...) {                    \
+    .label        = (label_),                     \
+    .flags        = COL_TYPE_COMPOSITE | MD_COL_COMPUTED, \
+    .style        = "diff",                       \
     .subcols      = (MD_Column[]) { __VA_ARGS__ },\
     .subcol_count = sizeof((MD_Column[]){ __VA_ARGS__ })/sizeof(MD_Column) }
 
@@ -240,13 +299,36 @@ typedef struct {
 } MD_FormCols;
 
 typedef struct {
+    const char *label; /* part label, e.g. "Commune" */
+    const char *value; /* resolved display value (temp owned) */
+    const char *field; /* owning column name, drives child-tab highlight */
+} MD_ImplodeLine;
+
+typedef struct {
     const char    *id;
     char         **values;
     char         **disp;
     size_t         value_count;
+    MD_ImplodeLine *implode;
+    size_t         implode_count;
+    size_t         implode_capacity;
     MD_ChildRows  *children;
     size_t         children_count;
 } MD_MasterRow;
+
+/* One distinct child FK on a master row: which column joins the child tab
+ * and the tab titles that share it. Rendered as a compact relation chip so
+ * the row shows what it owns and the id the children point at. */
+typedef struct {
+    const char *fk_column;
+    const char *titles; /* comma-joined child tab titles */
+} MD_ChildRelation;
+
+typedef struct {
+    MD_ChildRelation *items;
+    size_t            count;
+    size_t            capacity;
+} MD_ChildRelations;
 
 typedef struct {
     MD_MasterRow *items;
