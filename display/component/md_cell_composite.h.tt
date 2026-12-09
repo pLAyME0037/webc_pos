@@ -1,0 +1,3 @@
+<c> STR(md_cell_render(&config->columns[ci],
+                   rows->items[ri].disp,
+                   md_col_slot(config->columns, ci))); </c>

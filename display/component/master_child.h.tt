@@ -83,203 +83,80 @@
             <c> ESCAPED(tr("Add", "Add")); </c> <c> ESCAPED(tr(config->title, config->title)); </c>
         </h3>
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <c> for (size_t fi = 0; fi < form_cols.count; ++fi) { </c>
-                <c> if (!md_col_computed(form_cols.items[fi].col)) { </c>
-                <c> if (form_cols.items[fi].col->subcols != NULL && form_cols.items[fi].col->subcol_count > 0) { </c>
+            <c> for (size_t fi = 0; fi < form_cols.count; ++fi) {
+                const MD_Column *fw = form_cols.items[fi].col;
+                const char *fw_val  = NULL;
+                const char *fw_disp = NULL;
+                MD_Option *fw_opt   = form_cols.items[fi].items;
+                size_t fw_opt_count = form_cols.items[fi].count;
+                int fw_fallback     = 0;
+                int fw_always_none  = 1;
+
+                const char *fw_form     = NULL;
+                const char *fw_cls      = "w-full px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white";
+                const char *fw_imglabel = "relative inline-flex items-center gap-1 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 cursor-pointer";
+            </c>
+            <c> if (!md_col_computed(fw)) { </c>
+                <c> if (md_col_composite(fw)) { </c>
                 <div class="flex flex-col gap-2">
-                    <c> for (size_t pi = 0; pi < form_cols.items[fi].col->subcol_count; ++pi) {
-                            MD_Column *scol = &form_cols.items[fi].col->subcols[pi]; </c>
-                        <div>
-                            <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">
-                                <c> ESCAPED(tr(scol->label, scol->label)); </c>
-                            </label>
-                            <c> if (md_col_type(scol) == COL_TYPE_IMG) { </c>
-                            <div class="relative flex items-center gap-2" data-img-upload>
-                                <div class="relative w-10 h-10 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 flex items-center justify-center shrink-0">
-                                    <svg data-img-placeholder
-                                        class="w-5 h-5 text-gray-400"
-                                        fill="none"
-                                        stroke="currentColor" 
-                                        viewBox="0 0 24 24">
-                                        <path stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                            stroke-width="2"
-                                            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                                    <img data-img-preview alt="" class="hidden absolute inset-0 w-full h-full object-cover">
-                                </div>
-                                <div class="flex flex-col gap-0.5 items-start min-w-0">
-                                    <label class="relative inline-flex items-center gap-1 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 cursor-pointer">
-                                        <svg class="w-3.5 h-3.5"
-                                            fill="none"
-                                            stroke="currentColor" 
-                                            viewBox="0 0 24 24">
-                                            <path stroke-linecap="round"
-                                                stroke-linejoin="round"
-                                                stroke-width="2"
-                                                d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                                        Choose
-                                        <input name="<c> ESCAPED(scol->name); </c>"
-                                               type="file"
-                                               accept="image/png,image/jpeg,image/gif,image/webp"
-                                               class="hidden" data-img-input>
-                                    </label>
-                                    <div class="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
-                                        <button type="button" data-img-crop class="hidden px-1.5 py-0.5 text-[11px] border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer">
-                                            Crop
-                                        </button>
-                                        <span data-img-name class="truncate max-w-[7rem]">
-                                            no file
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                            <c> } else if (md_col_type(scol) == COL_TYPE_FK_SELECT ||
-                                           (md_col_type(scol) == COL_TYPE_INPUT_SELECT &&
-                                           scol->fk_table != NULL)) { </c>
-                            <select name="<c> ESCAPED(scol->name); </c>"
-                                    <c> if (!md_col_nullable(scol)) { </c>required<c> } </c>
-                                    class="w-full px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
-                                <c> if (md_col_nullable(scol)) { </c>
-                                <option value="">None</option>
-                                <c> } </c>
-                                <c> for (size_t o = 0; o < scol->opt_count; ++o) { </c>
-                                <option value="<c> STR(scol->opt[o].id); </c>">
-                                    <c> ESCAPED(scol->opt[o].label); </c>
-                                </option>
-                                <c> } </c>
-                            </select>
-                            <c> } else if (scol->choices != NULL) { </c>
-                            <select name="<c> ESCAPED(scol->name); </c>"
-                                    class="w-full px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
-                                <c> for (size_t o = 0; scol->choices[o] != NULL; ++o) { </c>
-                                <option value="<c> STR(scol->choices[o]); </c>">
-                                    <c> ESCAPED(scol->choices[o]); </c>
-                                </option>
-                                <c> } </c>
-                            </select>
-                            <c> } else { </c>
-                            <input name="<c> ESCAPED(scol->name); </c>"
-                                   type="<c> 
-                                       if (md_col_type(scol) == COL_TYPE_NUM) { 
-                                           </c> number <c>
-                                       } else if (md_col_type(scol) == COL_TYPE_DATE) {
-                                           </c> date <c> 
-                                       } else { 
-                                           </c> text <c> 
-                                       } </c>"
-                                       <c>
-                                       if (md_col_type(scol) == COL_TYPE_NUM) {
-                                           </c> step="any" <c>
-                                       }
-                                       </c>
-                                       <c> 
-                                       if (!md_col_nullable(scol) && md_col_type(scol) != COL_TYPE_DATE) {
-                                           </c> required <c>
-                                       }
-                                       </c>
-                                   class="w-full px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
-                            <c> } </c>
-                        </div>
+                    <c>
+                    for (size_t pi = 0; pi < form_cols.items[fi].col->subcol_count; ++pi) {
+                        fw = &form_cols.items[fi].col->subcols[pi];
+                        fw_opt = fw->opt;
+                        fw_opt_count = fw->opt_count;
+                        fw_always_none = 0;
+                    </c>
+                    <div>
+                        <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">
+                            <c> ESCAPED(tr(fw->label, fw->label)); </c>
+                        </label>
+                            <c> 
+                            switch (md_widget_kind(fw)) {
+                            case MDW_IMG: {
+                            #include "./md_w_img.h"
+                            } break;
+                            case MDW_FK: {
+                            #include "./md_w_fk.h"
+                            } break;
+                            case MDW_CHOICES: {
+                            #include "./md_w_choices.h"
+                            } break;
+                            case MDW_TEXTAREA:
+                            case MDW_INPUT:
+                            default: {
+                            #include "./md_w_input.h"
+                            } break;
+                            } </c>
+                    </div>
                     <c> } </c>
                 </div>
                 <c> } else { </c>
                 <div>
                     <label class="block text-sm text-gray-600 dark:text-gray-300 mb-1">
-                        <c> ESCAPED(tr(form_cols.items[fi].col->label,
-                                        form_cols.items[fi].col->label)); </c>
+                        <c> ESCAPED(tr(fw->label, fw->label)); </c>
                     </label>
-                    <c> if (md_col_type(form_cols.items[fi].col) == COL_TYPE_IMG) { </c>
-                    <div class="relative flex items-center gap-2" data-img-upload>
-                        <div class="relative w-10 h-10 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 flex items-center justify-center shrink-0">
-                            <svg data-img-placeholder
-                                class="w-5 h-5 text-gray-400"
-                                fill="none" 
-                                stroke="currentColor"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    stroke-width="2"
-                                    d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                            <img data-img-preview alt="" class="hidden absolute inset-0 w-full h-full object-cover">
-                        </div>
-                        <div class="flex flex-col gap-0.5 items-start min-w-0">
-                            <label class="relative inline-flex items-center gap-1 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 cursor-pointer">
-                                <svg class="w-3.5 h-3.5"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24">
-                                    <path stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                                Choose
-                                <input name="<c> ESCAPED(form_cols.items[fi].col->name); </c>"
-                                       type="file"
-                                       accept="image/png,image/jpeg,image/gif,image/webp"
-                                       class="hidden" data-img-input>
-                            </label>
-                            <div class="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
-                                <button type="button" data-img-crop class="hidden px-1.5 py-0.5 text-[11px] border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer">
-                                    Crop
-                                </button>
-                                <span data-img-name class="truncate max-w-[7rem]">
-                                    no file
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                    <c> } else if (md_col_type(form_cols.items[fi].col) == COL_TYPE_FK_SELECT ||
-                                   (md_col_type(form_cols.items[fi].col) == COL_TYPE_INPUT_SELECT &&
-                                   form_cols.items[fi].col->fk_table != NULL)) { </c>
-                    <select name="<c> ESCAPED(form_cols.items[fi].col->name); </c>"
-                            <c> if (!md_col_nullable(form_cols.items[fi].col)) { </c>required<c> } </c>
-                            class="w-full px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
-                        <option value="">None</option>
-                        <c> for (size_t o = 0; o < form_cols.items[fi].count; ++o) { </c>
-                            <option value="<c> STR(form_cols.items[fi].items[o].id); </c>">
-                                <c> ESCAPED(form_cols.items[fi].items[o].label); </c>
-                            </option>
-                        <c> } </c>
-                    </select>
-                    <c> } else if (md_col_type(form_cols.items[fi].col) == COL_TYPE_TEXTAREA) { </c>
-                    <textarea name="<c> ESCAPED(form_cols.items[fi].col->name); </c>"
-                              rows="1"
-                              class="w-full px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white"></textarea>
-                    <c> } else { </c>
-                    <input name="<c> ESCAPED(form_cols.items[fi].col->name); </c>"
-                           type="<c> 
-                               if (md_col_type(form_cols.items[fi].col) == COL_TYPE_DATE) { 
-                                   </c>date<c>
-                               } else if (md_col_type(form_cols.items[fi].col) == COL_TYPE_NUM) { 
-                                   </c>number<c> 
-                               } else {
-                                   </c>text<c>
-                               } </c>"
-                               <c>
-                               if (md_col_type(form_cols.items[fi].col) == COL_TYPE_NUM) { 
-                                   </c>step="any" <c>
-                               }
-                               </c>
-                               <c>
-                               if (!md_col_nullable(form_cols.items[fi].col)
-                                   && md_col_type(form_cols.items[fi].col) != COL_TYPE_DATE) {
-                                   </c>required<c>
-                               }
-                               </c>
-                               <c>
-                               if (md_col_type(form_cols.items[fi].col) == COL_TYPE_INPUT_SELECT
-                                   && form_cols.items[fi].col->name != NULL) {
-                               </c>
-                                    list="qdl_<c> STR(form_cols.items[fi].col->name); </c>"
-                               <c>
-                               }
-                               </c>
-                           class="w-full px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
-                    <c> } </c>
+                        <c> 
+                        switch (md_widget_kind(fw)) {
+                        case MDW_IMG: {
+                        #include "./md_w_img.h"
+                        } break;
+                        case MDW_FK: {
+                        #include "./md_w_fk.h"
+                        } break;
+                        case MDW_TEXTAREA: {
+                        #include "./md_w_textarea.h"
+                        } break;
+                        case MDW_CHOICES:
+                        case MDW_INPUT:
+                        default: {
+                        #include "./md_w_input.h"
+                        } break;
+                        } </c>
                 </div>
                 <c> }
                 }
-            } </c>
+            }
+            </c>
         </div>
         <div class="flex items-center gap-3 justify-end">
             <button type="submit"
@@ -308,11 +185,11 @@
                     &numero; 
                 </th>
                 <c> for (size_t i = 0; i < config->column_count; ++i) { </c>
-                <c> if (md_col_form_only(&config->columns[i])) continue; </c>
-                <th class="py-1 pl-3 font-semibold">
-                    <c> ESCAPED(tr(config->columns[i].label,
-                                   config->columns[i].label)); </c>
-                </th>
+                    <c> if (md_col_form_only(&config->columns[i])) continue; </c>
+                    <th class="py-1 pl-3 font-semibold">
+                        <c> ESCAPED(tr(config->columns[i].label,
+                                       config->columns[i].label)); </c>
+                    </th>
                 <c> } </c>
                 <th class="py-1 pl-3 font-semibold">
                     Actions
@@ -337,65 +214,26 @@
                     data-row-id="<c> STR(rows->items[ri].id); </c>">
                     <td class="pl-3 py-1 text-gray-700 dark:text-gray-200 align-top">
                         <c> INT(page_info.offset + ri + 1); </c>
-                        <c> for (size_t rri = 0; rri < child_rels.count; ++rri) { </c>
-                        <span class="md-child-rel mt-1 block w-max max-w-full rounded-sm px-1 leading-tight"
-                              data-md-field="<c> STR(child_rels.items[rri].fk_column); </c>"
-                              title="<c> ESCAPED(child_rels.items[rri].titles); </c>">
-                            <span class="block text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500">
-                                <c> ESCAPED(child_rels.items[rri].titles); </c>
-                            </span>
-                            <span class="block font-mono text-xs text-gray-500 dark:text-gray-400 break-all">
-                                <c> ESCAPED(child_rels.items[rri].fk_column); </c>: <c> ESCAPED(rows->items[ri].id); </c>
-                            </span>
-                        </span>
-                        <c> } </c>
                     </td>
                     <c> for (size_t ci = 0; ci < config->column_count; ++ci) { </c>
                     <c> if (md_col_form_only(&config->columns[ci])) continue; </c>
                     <td class="pl-3 py-1 text-gray-700 dark:text-gray-200">
-                        <c> 
-                        if (config->columns[ci].subcols != NULL &&
-                            config->columns[ci].subcol_count > 0) {
-                            STR(md_cell_render(&config->columns[ci],
-                                               rows->items[ri].disp,
-                                               md_col_slot(config->columns, ci)));
-                        } else {
-                            const char *cv = rows->items[ri].values[md_col_slot(config->columns, ci)];
-                            const char *cd = rows->items[ri].disp[md_col_slot(config->columns, ci)];
-                            bool fk_cell = config->columns[ci].fk_table != NULL &&
-                                           (md_col_type(&config->columns[ci]) == COL_TYPE_FK_SELECT ||
-                                            md_col_type(&config->columns[ci]) == COL_TYPE_INPUT_SELECT);
-                            if (md_col_fk_cascade(&config->columns[ci])) { </c>
-                        <span class="flex flex-col leading-tight">
-                            <c> bool any = false;
-                                for (size_t di = 0; di < rows->items[ri].implode_count; ++di) {
-                                    const MD_ImplodeLine *dl = &rows->items[ri].implode[di];
-                                    if (dl->field == NULL ||
-                                        strcmp(dl->field, config->columns[ci].name) != 0) continue;
-                                    any = true; </c>
-                            <span class="flex items-baseline gap-1">
-                                <span class="text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500"><c> ESCAPED(tr(dl->label, dl->label)); </c></span>
-                                <span><c> ESCAPED(dl->value); </c></span>
-                            </span>
-                            <c> }
-                                if (!any) { </c>
-                            <span><c> ESCAPED(cd); </c></span>
-                            <c> } </c>
-                        </span>
-                            <c> } else if (fk_cell) { </c>
-                        <span class="flex flex-col leading-tight">
-                            <span><c> ESCAPED(cd); </c></span>
-                            <c> if (cv != NULL && cv[0] != '\0' &&
-                                    (cd == NULL || strcmp(cv, cd) != 0)) { </c>
-                            <span class="font-mono text-xs text-gray-400 dark:text-gray-500">
-                                <c> ESCAPED(cv); </c>
-                            </span>
-                            <c> } </c>
-                        </span>
-                            <c> } else { </c>
-                            <c> ESCAPED(cd); </c>
-                            <c> } </c>
-                        <c> } </c>
+                        <c>
+                        switch (md_cell_kind(&config->columns[ci])) {
+                        case MDC_COMPOSITE: {
+                        #include "./md_cell_composite.h"
+                        } break;
+                        case MDC_CASCADE: {
+                        #include "./md_cell_cascade.h"
+                        } break;
+                        case MDC_FK: {
+                        #include "./md_cell_fk.h"
+                        } break;
+                        case MDC_PLAIN:
+                        default: {
+                        #include "./md_cell_plain.h"
+                        } break;
+                        } </c>
                     </td>
                     <c> } </c><td class="pl-3 py-1 whitespace-nowrap">
                         <div class="flex items-center gap-1">
@@ -502,257 +340,86 @@
                           data-md-master="<c> STR(rows->items[ri].id); </c>"
                           data-md-target="<c> STR(rows->items[ri].id); </c>"
                           class="flex flex-wrap gap-3 items-end">
-                    <c> for (size_t ci = 0; ci < config->column_count; ++ci) { </c>
-                        <c> if (md_col_computed(&config->columns[ci])) { </c>
-                        <c> } else if (config->columns[ci].subcols != NULL && config->columns[ci].subcol_count > 0) { </c>
-                        <div class="flex flex-col gap-1 min-w-35">
-                            <c> for (size_t pi = 0; pi < config->columns[ci].subcol_count; ++pi) {
-                                    MD_Column *scol = &config->columns[ci].subcols[pi];
-                                    size_t val_idx = md_col_slot(config->columns, ci) + pi;
-                                    const char *cur_val = rows->items[ri].values[val_idx];
-                            </c>
-                            <label class="text-sm text-gray-500 dark:text-gray-400">
-                                <c> ESCAPED(tr(scol->label, scol->label)); </c>
-                            </label>
-                            <c> if (md_col_type(scol) == COL_TYPE_IMG) {
-                                    bool has_img = false;
-                                    if (cur_val != NULL && cur_val[0] != '\0') has_img = true;
-                            </c>
-                            <div class="flex items-center gap-2" data-img-upload>
-                                <div class="relative w-10 h-10 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 flex items-center justify-center shrink-0">
-                                    <svg data-img-placeholder
-                                        class="w-5 h-5 text-gray-400 <c> if (has_img) { </c>hidden<c> } </c>"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24">
-                                        <path stroke-linecap="round"
-                                            stroke-linejoin="round" 
-                                            stroke-width="2"
-                                            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                                    <img data-img-preview alt=""
-                                         <c> if (has_img) { </c>src="<c> ESCAPED(cur_val); </c>"<c> } </c>
-                                         class="<c> if (!has_img) { </c>hidden <c> } </c>absolute inset-0 w-full h-full object-cover">
-                                </div>
-                                <div class="flex flex-col gap-0.5 items-start min-w-0">
-                                    <label class="inline-flex items-center gap-1 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 cursor-pointer">
-                                        <svg class="w-3.5 h-3.5" 
-                                            fill="none" 
-                                            stroke="currentColor" 
-                                            viewBox="0 0 24 24">
-                                            <path stroke-linecap="round"
-                                                stroke-linejoin="round" 
-                                                stroke-width="2" 
-                                                d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                                        Choose
-                                        <input form="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
-                                               name="<c> ESCAPED(scol->name); </c>"
-                                               type="file" 
-                                               accept="image/png,image/jpeg,image/gif,image/webp"
-                                               class="hidden" data-img-input>
-                                    </label>
-                                    <div class="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
-                                        <button type="button" data-img-crop class="hidden px-1.5 py-0.5 text-[11px] border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer">Crop</button>
-                                        <span data-img-name class="truncate max-w-[7rem]">
-                                            <c> 
-                                            if (has_img) { 
-                                            </c>current photo<c>
-                                            } else {
-                                            </c>no file<c> 
-                                            }
-                                            </c>
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                            <c> } else if (md_col_type(scol) == COL_TYPE_FK_SELECT || (md_col_type(scol) == COL_TYPE_INPUT_SELECT && scol->fk_table != NULL)) { </c>
-                            <select form="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
-                                    name="<c> ESCAPED(scol->name); </c>"
-                                    <c>
-                                    if (!md_col_nullable(scol)) {
-                                        </c>required<c>
-                                    }
-                                    </c>
-                                    class="px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
-                                <c> if (md_col_nullable(scol)) { </c>
-                                <option value=""
-                                    <c>
-                                    if (cur_val == NULL || cur_val[0] == '\0') { 
-                                        </c>selected<c> 
-                                    }
-                                    </c>>
-                                    None
-                                </option>
-                                <c> } </c>
-                                <c> for (size_t o = 0; o < scol->opt_count; ++o) { </c>
-                                <option value="<c> STR(scol->opt[o].id); </c>"
-                                    <c>
-                                    if (cur_val != NULL && strcmp(cur_val, scol->opt[o].id) == 0) {
-                                        </c>selected<c>
-                                    }
-                                    </c>
-                                >
-                                    <c> ESCAPED(scol->opt[o].label); </c>
-                                </option>
-                                <c> } </c>
-                            </select>
-                            <c> } else if (scol->choices != NULL) { </c>
-                            <select form="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
-                                    name="<c> ESCAPED(scol->name); </c>"
-                                    class="px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
-                                <c> for (size_t o = 0; scol->choices[o] != NULL; ++o) { </c>
-                                <option value="<c> STR(scol->choices[o]); </c>"
-                                    <c>
-                                    if (cur_val != NULL && strcmp(cur_val, scol->choices[o]) == 0) {
-                                        </c>selected<c>
-                                    }
-                                    </c>
-                                >
-                                    <c> ESCAPED(scol->choices[o]); </c>
-                                </option>
-                                <c> } </c>
-                            </select>
-                            <c> } else { </c>
-                            <input form="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
-                                   name="<c> ESCAPED(scol->name); </c>"
-                                   type="<c>
-                                         if (md_col_type(scol) == COL_TYPE_NUM) { 
-                                             </c>number<c>
-                                         } else if (md_col_type(scol) == COL_TYPE_DATE) { 
-                                             </c>date<c>
-                                         } else { 
-                                             </c>text<c>
-                                         } </c>"
-                                   <c> if (md_col_type(scol) == COL_TYPE_NUM) { </c>step="any"<c> } </c>
-                                   <c> if (!md_col_nullable(scol) && md_col_type(scol) != COL_TYPE_DATE) { </c>required<c> } </c>
-                                   value="<c>
-                                          if (cur_val != NULL) {
-                                              if (md_col_type(scol) == COL_TYPE_DATE) {
-                                                  ESCAPED(md_date_input(cur_val));
-                                              } else { 
-                                                  ESCAPED(cur_val);
-                                              }
-                                          } </c>"
-                                   class="px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
-                            <c> } </c>
-                        <c> } </c>
-                        </div>
-                    <c> } else { </c>
+                    <c> for (size_t ci = 0; ci < config->column_count; ++ci) {
+                        const MD_Column *fw = &config->columns[ci];
+                        size_t val_idx      = md_col_slot(config->columns, ci);
+                        const char *raw     = NULL;
+                        const char *fw_val  = NULL;
+                        const char *fw_disp = NULL;
+                        MD_Option *fw_opt   = fw->opt;
+                        size_t fw_opt_count = fw->opt_count;
+                        int fw_fallback     = 1;
+                        int fw_always_none  = 0;
+                        const char *fw_form = temp_sprintf("md-m-%s-%s", config->table, rows->items[ri].id);
+
+                        const char *fw_cls      = "px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white";
+                        const char *fw_imglabel = "inline-flex items-center gap-1 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 cursor-pointer";
+                    </c>
+                    <c> if (md_col_computed(fw)) { </c>
+                        // NOTE: Diagnostic
+                    <c> } else if (md_col_composite(fw)) { </c>
                     <div class="flex flex-col gap-1 min-w-35">
-                        <label class="text-sm text-gray-500 dark:text-gray-400">
-                            <c> ESCAPED(config->columns[ci].label); </c>
-                        </label>
-                        <c> if (md_col_type(&config->columns[ci]) == COL_TYPE_IMG) {
-                                const char *cur_img = rows->items[ri].values[md_col_slot(config->columns, ci)];
-                                bool has_img = cur_img && cur_img[0]; </c>
-                        <div class="flex items-center gap-2" data-img-upload>
-                            <div class="relative w-10 h-10 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 flex items-center justify-center shrink-0">
-                                <svg data-img-placeholder
-                                    class="w-5 h-5 text-gray-400 <c>
-                                        if (has_img) {
-                                            </c>hidden<c>
-                                        } </c>"
-                                    fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24">
-                                        <path stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                            stroke-width="2"
-                                            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                                <img data-img-preview alt="" <c>
-                                     if (has_img) { 
-                                         </c> src="<c> ESCAPED(cur_img); </c>" <c>
-                                     } </c>
-                                     class="absolute inset-0 w-full h-full object-cover <c>
-                                            if (!has_img) {
-                                                </c>hidden <c>
-                                            } </c>">
-                            </div>
-                            <div class="flex flex-col gap-0.5 items-start min-w-0">
-                                <label class="inline-flex items-center gap-1 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 cursor-pointer">
-                                    <svg class="w-3.5 h-3.5"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24">
-                                        <path stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                            stroke-width="2"
-                                            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                                    Choose
-                                    <input form="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
-                                           name="<c> ESCAPED(config->columns[ci].name); </c>"
-                                           type="file" accept="image/png,image/jpeg,image/gif,image/webp"
-                                           class="sr-only" data-img-input>
-                                </label>
-                                <div class="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
-                                    <button type="button" data-img-crop class="hidden px-1.5 py-0.5 text-[11px] border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer">Crop</button>
-                                    <span data-img-name class="truncate max-w-[7rem]">
-                                        <c>
-                                        if (has_img) { </c>current photo<c> }
-                                        else { </c>no file<c> }
-                                        </c>
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
                         <c>
-                        } else if (md_col_type(&config->columns[ci]) == COL_TYPE_FK_SELECT ||
-                                   (md_col_type(&config->columns[ci]) == COL_TYPE_INPUT_SELECT && config->columns[ci].fk_table != NULL)) { 
+                        for (size_t pi = 0; pi < config->columns[ci].subcol_count; ++pi) {
+                            fw           = &config->columns[ci].subcols[pi];
+                            raw          = rows->items[ri].values[val_idx + pi];
+                            fw_val       = raw ? raw : "";
+                            fw_disp      = NULL;
+                            fw_opt       = fw->opt;
+                            fw_opt_count = fw->opt_count;
+                            fw_fallback  = 0;
                         </c>
-                            <select form="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
-                                    name="<c> ESCAPED(config->columns[ci].name); </c>"
-                                    <c> if (!md_col_nullable(&config->columns[ci])) { </c>required<c> } </c>
-                                    class="px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
-                                <c> if (md_col_nullable(&config->columns[ci])) { </c>
-                                <option value=""
-                                        <c> if (rows->items[ri].values[md_col_slot(config->columns, ci)][0] == '\0') { </c>
-                                        selected<c> } </c>>
-                                    None
-                                </option>
-                                <c> } </c>
-                                <c> for (size_t o = 0; o < config->columns[ci].opt_count; ++o) { </c>
-                                <option value="<c> STR(config->columns[ci].opt[o].id); </c>"
-                                    <c> if (strcmp(rows->items[ri].values[md_col_slot(config->columns, ci)], config->columns[ci].opt[o].id) == 0) { </c>selected<c> } </c>>
-                                    <c> ESCAPED(config->columns[ci].opt[o].label); </c>
-                                </option>
-                            <c> } </c>
-                            <c> if (rows->items[ri].values[md_col_slot(config->columns, ci)][0] != '\0'
-                                    && !md_opt_has_id(&config->columns[ci],
-                                                      rows->items[ri].values[md_col_slot(config->columns, ci)])) { </c>
-                            <option value="<c> STR(rows->items[ri].values[md_col_slot(config->columns, ci)]); </c>"
-                                    selected>
-                                <c> ESCAPED(rows->items[ri].disp[md_col_slot(config->columns, ci)]); </c>
-                            </option>
-                            <c> } </c>
-                            </select>
-                        <c> } else { </c>
-                        <input form="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
-                               name="<c> ESCAPED(config->columns[ci].name); </c>"
-                               type="<c> if (md_col_type(&config->columns[ci]) == COL_TYPE_DATE) { </c>
-                                            date
-                                     <c> } else if (md_col_type(&config->columns[ci]) == COL_TYPE_NUM) { </c>
-                                            number
-                                     <c> } else { </c>
-                                            text
-                                     <c> } </c>"
-                               <c> if (md_col_type(&config->columns[ci]) == COL_TYPE_NUM) { </c>
-                                      step="any"
-                               <c> } </c>
-                               <c> if (!md_col_nullable(&config->columns[ci]) &&
-                                       md_col_type(&config->columns[ci]) != COL_TYPE_DATE) { </c>
-                                      required
-                               <c> } </c>
-                               <c> if (md_col_type(&config->columns[ci]) == COL_TYPE_INPUT_SELECT
-                                      && config->columns[ci].name != NULL) { </c>
-                                      list="qdl_<c> STR(config->columns[ci].name); </c>"
-                               <c> } </c>
-                               value="<c> ESCAPED(md_col_type(&config->columns[ci]) == COL_TYPE_DATE
-                                                ? md_date_input(rows->items[ri].values[md_col_slot(config->columns, ci)])
-                                                : rows->items[ri].values[md_col_slot(config->columns, ci)]); </c>"
-                               class="px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
+                        <label class="text-sm text-gray-500 dark:text-gray-400">
+                            <c> ESCAPED(tr(fw->label, fw->label)); </c>
+                        </label>
+                            <c> 
+                            switch (md_widget_kind(fw)) {
+                            case MDW_IMG: {
+                            #include "./md_w_img.h"
+                            } break;
+                            case MDW_FK: {
+                            #include "./md_w_fk.h"
+                            } break;
+                            case MDW_CHOICES: {
+                            #include "./md_w_choices.h"
+                            } break;
+                            case MDW_TEXTAREA:
+                            case MDW_INPUT:
+                            default: {
+                            #include "./md_w_input.h"
+                            } break;
+                            } </c>
                         <c> } </c>
                     </div>
-                    <c> } </c>
-                <c> } </c>
+                    <c> } else { </c>
+                    <div class="flex flex-col gap-1 min-w-35">
+                        <c>
+                        raw     = rows->items[ri].values[val_idx];
+                        fw_val  = raw ? raw : "";
+                        fw_disp = rows->items[ri].disp[val_idx];
+                        </c>
+                        <label class="text-sm text-gray-500 dark:text-gray-400">
+                            <c> ESCAPED(tr(fw->label, fw->label)); </c>
+                        </label>
+                            <c> 
+                            switch (md_widget_kind(fw)) {
+                            case MDW_IMG: {
+                            #include "./md_w_img.h"
+                            } break;
+                            case MDW_FK: {
+                            #include "./md_w_fk.h"
+                            } break;
+                            case MDW_CHOICES:
+                            case MDW_TEXTAREA:
+                            case MDW_INPUT:
+                            default: {
+                            #include "./md_w_input.h"
+                            } break;
+                            } </c>
+                    </div>
+                    <c> }
+                    }
+                    </c>
                         <button type="submit" title="Confirm" aria-label="Confirm"
                                 class="p-1 text-green-600 hover:bg-green-100 dark:hover:bg-green-900/40">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
@@ -779,18 +446,25 @@
                                 data-tab="<c> STR(config->children[ti].table); </c>"
                                 data-fk="<c> STR(config->children[ti].fk_column ? config->children[ti].fk_column : ""); </c>">
                                 <c> ESCAPED(config->children[ti].title); </c>
+                                <c> if (config->children[ti].fk_column != NULL &&
+                                      config->children[ti].fk_column[0] != '\0') { </c>
+                                <span class="md-child-rel ml-1.5 <c> if (ti != 0) { </c>hidden<c> } </c>"
+                                      data-md-field="<c> STR(config->children[ti].fk_column); </c>">
+                                    <c> ESCAPED(config->children[ti].fk_column); </c>: <c> ESCAPED(rows->items[ri].id); </c>
+                                </span>
+                                <c> } </c>
                             </button>
                             <c> } </c>
                             <c> if (!config->read_only && !show_deleted) { </c>
-                            <c> for (size_t ti = 0; ti < config->children_count; ++ti) { </c>
-                            <button type="button"
-                                    title="Add"
-                                    aria-label="Add"
-                                    data-tab="<c> STR(config->children[ti].table); </c>"
-                                    class="add-child-btn ml-auto flex items-center gap-1 p-1 text-xs text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/40 <c> if (ti != 0) { </c>hidden<c> } </c>">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-                            </button>
-                            <c> } </c>
+                                <c> for (size_t ti = 0; ti < config->children_count; ++ti) { </c>
+                                <button type="button"
+                                        title="Add"
+                                        aria-label="Add"
+                                        data-tab="<c> STR(config->children[ti].table); </c>"
+                                        class="add-child-btn ml-auto flex items-center gap-1 p-1 text-xs text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/40 <c> if (ti != 0) { </c>hidden<c> } </c>">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                                </button>
+                                <c> } </c>
                             <c> } </c>
                         </div>
                         <c> for (size_t ti = 0; ti < config->children_count; ++ti) { </c>

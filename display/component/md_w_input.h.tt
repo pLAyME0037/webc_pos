@@ -1,0 +1,33 @@
+<input
+    <c> 
+    if (fw_form != NULL && fw_form[0] != '\0') {
+        </c> form="<c> ESCAPED(fw_form); </c>"<c>
+    } </c>
+    name="<c> ESCAPED(fw->name); </c>"
+    type="<c>
+        if (md_col_type(fw) == COL_TYPE_NUM) {
+            </c>number<c>
+        } else if (md_col_type(fw) == COL_TYPE_DATE) {
+            </c>date<c> 
+        } else {
+            </c>text<c>
+        } </c>"
+        <c>
+        if (md_col_type(fw) == COL_TYPE_NUM) {
+            </c>step="any"<c> 
+        } </c>
+        <c>
+        if (!md_col_nullable(fw) && md_col_type(fw) != COL_TYPE_DATE) {
+            </c>required<c>
+        } </c>
+        <c>
+        if (md_col_type(fw) == COL_TYPE_INPUT_SELECT && fw->name != NULL) {
+            </c>list="qdl_<c> ESCAPED(fw->name); </c>"<c>
+        } </c>
+        <c>
+        if (fw_val != NULL) { 
+            </c>value="<c> ESCAPED(md_col_type(fw) == COL_TYPE_DATE ? md_date_input(fw_val) : fw_val); </c>" <c>
+        } </c>
+       class="<c> ESCAPED(fw_cls);
+    </c>"
+>

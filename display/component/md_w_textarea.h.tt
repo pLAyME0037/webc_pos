@@ -1,0 +1,8 @@
+<textarea
+    <c>
+    if (fw_form != NULL && fw_form[0] != '\0') {
+        </c> form="<c> ESCAPED(fw_form); </c>"<c>
+    } </c>
+    name="<c> ESCAPED(fw->name); </c>"
+    rows="1"
+    class="<c> ESCAPED(fw_cls); </c>"><c> if (fw_val != NULL) { ESCAPED(fw_val); } </c></textarea>

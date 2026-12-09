@@ -371,17 +371,25 @@ def main():
     t.chk("activity cell (human joined, no DELETED yet)",
           ("Joined" in row and "DELETED" not in row), "True")
 
-    # Master row now carries the child relation itself: one chip per distinct
-    # child FK with the joined tab titles and the master id children point at.
+    # Child relation id lives on the tab button itself: shown only next to
+    # the active tab, hidden on the others (ListExpandSwitcher toggles it).
     seed_row, _ = row_and_edit(html, "sd-user-8")
-    t.chk("master row child relation chip",
-          bool(re.search(r'class="md-child-rel[^"]*"\s+data-md-field="user_id"',
-                         seed_row)) and "user_id: sd-user-8" in seed_row, True)
-    t.chk("relation chip groups tabs sharing the FK",
-          "Roles, Activity" in seed_row, True)
-    t.chk("relation chip painted only when a tab is active",
-          "md-child-rel" in seed_row and "ring-indigo-300" not in seed_row,
-          True)
+    t.chk("master row no longer carries relation markup",
+          "md-child-rel" not in seed_row, True)
+    panel_top = re.search(
+        r'<tr class="detail-panel-row"[^>]*data-master-id="sd-user-8"'
+        r'[^>]*>(.*?)</tr>', html, re.S)
+    t.chk("child tab button carries relation id",
+          bool(panel_top) and "user_id: sd-user-8" in panel_top.group(1), True)
+    rel_spans = re.findall(r'<span class="md-child-rel[^>]*>',
+                           panel_top.group(1)) if panel_top else []
+    t.chk("relation id visible on active tab only",
+          len(rel_spans) == 2
+          and "hidden" not in rel_spans[0]
+          and "hidden" in rel_spans[1], True)
+    t.chk("id span inherits tab typography (no font override)",
+          bool(rel_spans) and "font-mono" not in rel_spans[0]
+          and "text-xs" not in rel_spans[0], True)
     t.chk("village cell implodes geo chain",
           all(lbl in html for lbl in
               ("Village", "Commune", "District", "Province")), True)

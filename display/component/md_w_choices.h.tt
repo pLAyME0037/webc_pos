@@ -1,0 +1,9 @@
+<select<c> if (fw_form != NULL && fw_form[0] != '\0') { </c> form="<c> ESCAPED(fw_form); </c>"<c> } </c> name="<c> ESCAPED(fw->name); </c>"
+        class="<c> ESCAPED(fw_cls); </c>">
+    <c> for (size_t o = 0; fw->choices != NULL && fw->choices[o] != NULL; ++o) { </c>
+    <option value="<c> STR(fw->choices[o]); </c>"
+            <c> if (fw_val != NULL && strcmp(fw_val, fw->choices[o]) == 0) { </c>selected<c> } </c>>
+        <c> ESCAPED(fw->choices[o]); </c>
+    </option>
+    <c> } </c>
+</select>

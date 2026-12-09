@@ -272,81 +272,63 @@ window.masterDetailController = {
                           <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
                           <line x1="2" y1="2" x2="22" y2="22" />
                         </svg>`;
-        // Paint the relation chip that matches the active child tab's
-        // fk_column on this row. Pass fk='' to clear when the panel closes.
-        function mdSetChildRel(panel, fk) {
-            const panelRow = panel && panel.closest('.detail-panel-row');
-            const masterId = panelRow && panelRow.dataset.masterId;
-            if (!masterId) return;
-            const masterRow = document.querySelector(
-                '.master-table tr[data-row-id="' + mdSel(masterId) + '"]');
-            if (!masterRow) return;
-            masterRow.querySelectorAll('.md-child-rel').forEach(el => {
-                const on = fk !== '' && el.dataset.mdField === fk;
-                el.classList.toggle('bg-indigo-50', on);
-                el.classList.toggle('dark:bg-indigo-900/30', on);
-                el.classList.toggle('ring-1', on);
-                el.classList.toggle('ring-inset', on);
-                el.classList.toggle('ring-indigo-300', on);
-                el.classList.toggle('dark:ring-indigo-700', on);
-            });
-        }
-        function mdHighlightChildRel(panel) {
-            if (!panel) return;
-            const active = panel.querySelector('.tab-btn.text-indigo-600')
-                || panel.querySelector('.tab-btn');
-            mdSetChildRel(panel, active ? (active.dataset.fk || '') : '');
+        // All rows that make up one master's open child panel. They share
+        // data-master-id and show/hide together; the relation id lives on
+        // the tab button and only renders unhidden for the active tab.
+        function mdPanelRows(masterId) {
+            return Array.from(document.querySelectorAll(
+                '.detail-panel-row[data-master-id="' + mdSel(masterId) + '"]'));
         }
         // Expand / collapse master detail panel. Accordion: opening one
         // row closes every other open panel (child tables stay one at a
         // time even when rows are adjacent).
-        function mdClosePanel(btn, panel) {
+        function mdClosePanel(btn, masterId) {
             btn.setAttribute('aria-expanded', 'false');
             btn.innerHTML = EYE_OPEN;
-            if (!panel) return;
-            panel.style.display = 'none';
-            mdSetChildRel(panel, '');
-            panel.querySelectorAll('.tab-content tbody[id]').forEach(function (tb) {
-                tb.setAttribute('data-cached-html', tb.innerHTML);
-                tb.innerHTML = '';
+            const rows = mdPanelRows(masterId);
+            if (!rows.length) return;
+            rows.forEach(function (row) {
+                row.style.display = 'none';
+                row.querySelectorAll('.tab-content tbody[id]').forEach(function (tb) {
+                    tb.setAttribute('data-cached-html', tb.innerHTML);
+                    tb.innerHTML = '';
+                });
             });
         }
         document.addEventListener('click', (e) => {
             const btn = e.target.closest && e.target.closest('.expand-btn');
             if (!btn) return;
             const id = btn.dataset.masterId;
-            const panel = document.querySelector('.detail-panel-row[data-master-id="' + mdSel(id) + '"]');
+            const rows = mdPanelRows(id);
             const open = btn.getAttribute('aria-expanded') === 'true';
             if (open) {
-                mdClosePanel(btn, panel);
+                mdClosePanel(btn, id);
                 return;
             }
             document.querySelectorAll('.expand-btn[aria-expanded="true"]').forEach(function (other) {
                 if (other === btn) return;
-                const otherPanel = document.querySelector(
-                    '.detail-panel-row[data-master-id="' + mdSel(other.dataset.masterId) + '"]');
-                mdClosePanel(other, otherPanel);
+                mdClosePanel(other, other.dataset.masterId);
             });
             btn.setAttribute('aria-expanded', 'true');
             btn.innerHTML = EYE_CLOSE;
-            if (panel) {
-                panel.style.display = 'table-row';
-                mdHighlightChildRel(panel);
-                const tbodies = panel.querySelectorAll('.tab-content tbody[id]');
-                tbodies.forEach(function (tb) {
-                    const cached = tb.getAttribute('data-cached-html');
-                    if (cached) {
-                        tb.innerHTML = cached;
-                        tb.removeAttribute('data-cached-html');
-                    }
+            if (rows.length) {
+                rows.forEach(function (row) { row.style.display = 'table-row'; });
+                rows.forEach(function (row) {
+                    row.querySelectorAll('.tab-content tbody[id]').forEach(function (tb) {
+                        const cached = tb.getAttribute('data-cached-html');
+                        if (cached) {
+                            tb.innerHTML = cached;
+                            tb.removeAttribute('data-cached-html');
+                        }
+                    });
                 });
             }
         });
 
         // Tab switching within a panel. The Add button lives in the tab
-        // row: show only the active tab's button, and highlight the master
-        // row's relation chip for the fk_column the active child tab joins
-        // on (e.g. user_id: sd-user-8).
+        // row: show only the active tab's button, and keep the relation
+        // id (e.g. user_id: sd-user-8) visible only next to the tab that
+        // is active.
         document.addEventListener('click', (e) => {
             const btn = e.target.closest && e.target.closest('.tab-btn');
             if (!btn) return;
@@ -358,12 +340,15 @@ window.masterDetailController = {
                 b.classList.toggle('text-indigo-600', active);
                 b.classList.toggle('border-b-2', active);
                 b.classList.toggle('border-indigo-600', active);
+                const rel = b.querySelector('.md-child-rel');
+                // `hidden` ships as a Tailwind class on the span, so toggle
+                // the class - the `hidden` attribute would never match it.
+                if (rel) rel.classList.toggle('hidden', !active);
             });
             panel.querySelectorAll(':scope > .tab-content').forEach(c =>
                 c.classList.toggle('hidden', c.dataset.tab !== tab));
             panel.querySelectorAll('.add-child-btn').forEach(b =>
                 b.classList.toggle('hidden', b.dataset.tab !== tab));
-            mdHighlightChildRel(panel);
         });
 
         // + Add: reveal inline add-row (no navigation). The button sits in
