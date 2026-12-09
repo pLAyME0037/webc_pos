@@ -1,0 +1,11 @@
+<c> const char *cv = rows->items[ri].values[md_col_slot(config->columns, ci)];
+    const char *cd = rows->items[ri].disp[md_col_slot(config->columns, ci)]; </c>
+<span class="flex flex-col leading-tight">
+    <span><c> ESCAPED(cd); </c></span>
+    <c> if (cv != NULL && cv[0] != '\0' &&
+            (cd == NULL || strcmp(cv, cd) != 0)) { </c>
+    <span class="font-mono text-xs text-gray-400 dark:text-gray-500">
+        <c> ESCAPED(cv); </c>
+    </span>
+    <c> } </c>
+</span>

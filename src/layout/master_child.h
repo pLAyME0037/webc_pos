@@ -93,6 +93,72 @@ static inline int md_col_computed(const MD_Column *c) {
 static inline int md_col_form_only(const MD_Column *c) {
     return (c->flags & MD_COL_FORM_ONLY) != 0;
 }
+static inline int md_col_composite(const MD_Column *c) {
+    return c->subcols != NULL && c->subcol_count > 0;
+}
+
+/* A grouped widget gate. Every md_*.h.tt form ladder asks the same repeated
+ * questions about a column (image? FK lookup? fixed choice list? textarea?),
+ * so md_widget_kind() answers them ONCE, in the canonical order the templates
+ * already use. A site dispatches with `switch (md_widget_kind(fw))` and lists
+ * only the cases it actually renders; a kind the site does not list falls to
+ * `default` (the generic input) -- exactly what the old else-if ladder did
+ * when a column matched no earlier branch. */
+typedef enum {
+    MDW_IMG,
+    MDW_FK,       /* COL_TYPE_FK_SELECT, or INPUT_SELECT bound to a table */
+    MDW_CHOICES,  /* fixed choices[] string list */
+    MDW_TEXTAREA,
+    MDW_INPUT,    /* generic text/number/date <input> (the fallthrough) */
+} MD_Widget;
+
+static inline MD_Widget md_widget_kind(const MD_Column *c) {
+    Col_Type t = md_col_type(c);
+    if (t == COL_TYPE_IMG) return MDW_IMG;
+    if (t == COL_TYPE_FK_SELECT ||
+        (t == COL_TYPE_INPUT_SELECT && c->fk_table != NULL)) return MDW_FK;
+    if (c->choices != NULL) return MDW_CHOICES;
+    if (t == COL_TYPE_TEXTAREA) return MDW_TEXTAREA;
+    return MDW_INPUT;
+}
+
+/* The master <td> display ladder: composite cell, cascaded FK (implode
+ * lines), plain FK (label + raw code), or bare text. The order mirrors the
+ * old if/else-if chain in master_child.h.tt -- a cascade column wins over
+ * its plain-FK binding, exactly as before. */
+typedef enum {
+    MDC_COMPOSITE,
+    MDC_CASCADE,
+    MDC_FK,
+    MDC_PLAIN,
+} MD_Cell;
+
+static inline MD_Cell md_cell_kind(const MD_Column *c) {
+    if (md_col_composite(c)) return MDC_COMPOSITE;
+    if (md_col_fk_cascade(c)) return MDC_CASCADE;
+    if (c->fk_table != NULL &&
+        (md_col_type(c) == COL_TYPE_FK_SELECT ||
+         md_col_type(c) == COL_TYPE_INPUT_SELECT)) return MDC_FK;
+    return MDC_PLAIN;
+}
+
+/* The child query-row box ladder: a real <select> for static FK lookups, a
+ * search <input> + <datalist> for named INPUT_SELECT columns, and a bare
+ * search <input> for everything else queryable. Cascade columns are routed
+ * to the bare input -- the old template skipped both boxed forms for them. */
+typedef enum {
+    MDQ_SELECT,
+    MDQ_DATALIST,
+    MDQ_TEXT,
+} MD_QueryBox;
+
+static inline MD_QueryBox md_query_box_kind(const MD_Column *c) {
+    Col_Type t = md_col_type(c);
+    if (t == COL_TYPE_FK_SELECT && !md_col_fk_cascade(c)) return MDQ_SELECT;
+    if (t == COL_TYPE_INPUT_SELECT && !md_col_fk_cascade(c) &&
+        c->name != NULL) return MDQ_DATALIST;
+    return MDQ_TEXT;
+}
 
 /* MD_FIELD's 3rd arg is the whole flag word: kind | boolean bits. */
 #define MD_FIELD(name_, label_, flags_, ...) \
@@ -315,20 +381,6 @@ typedef struct {
     MD_ChildRows  *children;
     size_t         children_count;
 } MD_MasterRow;
-
-/* One distinct child FK on a master row: which column joins the child tab
- * and the tab titles that share it. Rendered as a compact relation chip so
- * the row shows what it owns and the id the children point at. */
-typedef struct {
-    const char *fk_column;
-    const char *titles; /* comma-joined child tab titles */
-} MD_ChildRelation;
-
-typedef struct {
-    MD_ChildRelation *items;
-    size_t            count;
-    size_t            capacity;
-} MD_ChildRelations;
 
 typedef struct {
     MD_MasterRow *items;

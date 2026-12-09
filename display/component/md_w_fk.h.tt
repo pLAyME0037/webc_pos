@@ -1,0 +1,19 @@
+<select<c> if (fw_form != NULL && fw_form[0] != '\0') { </c> form="<c> ESCAPED(fw_form); </c>"<c> } </c> name="<c> ESCAPED(fw->name); </c>"
+        <c> if (!md_col_nullable(fw)) { </c>required<c> } </c>
+        class="<c> ESCAPED(fw_cls); </c>">
+    <c> if (fw_always_none || md_col_nullable(fw)) { </c>
+    <option value=""<c> if (fw_val != NULL && fw_val[0] == '\0') { </c> selected<c> } </c>>None</option>
+    <c> } </c>
+    <c> for (size_t o = 0; o < fw_opt_count; ++o) { </c>
+    <option value="<c> STR(fw_opt[o].id); </c>"
+            <c> if (fw_val != NULL && strcmp(fw_val, fw_opt[o].id) == 0) { </c>selected<c> } </c>>
+        <c> ESCAPED(fw_opt[o].label); </c>
+    </option>
+    <c> } </c>
+    <c> if (fw_fallback && fw_val != NULL && fw_val[0] != '\0' &&
+            !md_opt_has_id(fw, fw_val)) { </c>
+    <option value="<c> STR(fw_val); </c>" selected>
+        <c> ESCAPED(fw_disp); </c>
+    </option>
+    <c> } </c>
+</select>

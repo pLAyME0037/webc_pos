@@ -1,0 +1,13 @@
+<input type="search"
+       name="q_<c> STR(box_key); </c>"
+       form="md-query-form" data-md-qbox
+       list="qdl_<c> STR(fcol->name); </c>"
+       value="<c> ESCAPED(shown_s); </c>"
+       placeholder="<c> ESCAPED(tr(fcol->label, fcol->label)); </c>"
+       aria-label="<c> ESCAPED(tr("Search", "Search")); </c> <c> ESCAPED(tr(fcol->label, fcol->label)); </c>"
+       class="w-full px-1 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
+<datalist id="qdl_<c> STR(fcol->name); </c>"> <c>
+    for (size_t o = 0; o < fcol->opt_count; ++o) {
+        </c> <option value="<c> ESCAPED(fcol->opt[o].label); </c>"></option> <c>
+    } </c>
+</datalist>

@@ -441,53 +441,6 @@ static void md_implode_chain(db_t *db, MD_MasterRow *row,
     sb_free(sql);
 }
 
-// Collect the child relations shown on the master row. Two tabs pointing at
-// the same FK (users: Roles + Activity both join on user_id) collapse into
-// one chip whose title list names both; no duplicate id/label on screen.
-static MD_ChildRelations md_child_relations_build(const MD_MasterConfig *config)
-{
-    MD_ChildRelations rels = {0};
-    for (size_t ti = 0; ti < config->children_count; ++ti) {
-        const MD_ChildTab *child = &config->children[ti];
-        if (child->fk_column == NULL || child->fk_column[0] == '\0') continue;
-
-        MD_ChildRelation *rel = NULL;
-        for (size_t ri = 0; ri < rels.count; ++ri) {
-            if (rels.items[ri].fk_column != NULL &&
-                strcmp(rels.items[ri].fk_column, child->fk_column) == 0) {
-                rel = &rels.items[ri];
-                break;
-            }
-        }
-        if (rel == NULL) {
-            if (rels.count == rels.capacity) {
-                size_t cap = rels.capacity ? rels.capacity * 2 : 4;
-                MD_ChildRelation *grown = realloc(rels.items,
-                                                  cap * sizeof(MD_ChildRelation));
-                if (grown == NULL) break;
-                rels.items = grown;
-                rels.capacity = cap;
-            }
-            rel = &rels.items[rels.count++];
-            rel->fk_column = child->fk_column;
-            rel->titles = child->title ? child->title : "";
-            continue;
-        }
-        if (child->title != NULL && child->title[0] != '\0') {
-            rel->titles = temp_sprintf("%s, %s", rel->titles, child->title);
-        }
-    }
-    return rels;
-}
-
-static void md_child_relations_free(MD_ChildRelations *rels)
-{
-    free(rels->items);
-    rels->items = NULL;
-    rels->count = 0;
-    rels->capacity = 0;
-}
-
 static void md_form_cols_free(MD_FormCols *form_col) {
     if (form_col->items != NULL) {
         for (size_t i = 0; i < form_col->count; ++i) {
@@ -1087,7 +1040,6 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
         nojs_url = temp_sprintf("%s?nojs=1", md_path);
     }
 
-    MD_ChildRelations child_rels = md_child_relations_build(config);
     if (!fragment) {
         render_page_header(sb, tr(config->title, config->title), md_path);
     }
@@ -1095,7 +1047,6 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
     if (!fragment) {
         render_page_footer(sb);
     }
-    md_child_relations_free(&child_rels);
     md_form_cols_free(&form_cols);
     md_master_rows_free(rows);
     http_render_response(sc, 200, "text/html", sb_to_sv(*sb));

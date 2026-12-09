@@ -1,0 +1,1 @@
+<c> ESCAPED(rows->items[ri].disp[md_col_slot(config->columns, ci)]); </c>
