@@ -39,7 +39,7 @@
                 </button>
             </form>
             <c> } else { </c>
-                <c> if (!config->read_only) { </c>
+                <c> if (!config->read_only && !config->children[ti].no_delete) { </c>
                 <button type="button"
                         class="child-edit-btn p-1 text-amber-600 hover:bg-amber-100 dark:hover:bg-amber-900/40"
                         title="<c> ESCAPED(tr("Edit", "Edit")); </c>"

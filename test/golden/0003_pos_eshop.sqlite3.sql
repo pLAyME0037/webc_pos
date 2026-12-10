@@ -4,7 +4,7 @@
 -- deleted, see wiki/dev-log.md) with deltas:
 --   - PRAGMA lines stripped (db.c runs them at open, not in the txn)
 --   - dictionary + language rows seeded (FK defaults reference literal
---     ids such as 'CUSTOMER' and 'TEIR_1')
+--     ids such as 'CUSTOMER' and 'TIER_1')
 --   - users swapped from the 0002 demo shape to the POS shape in place
 --     (colliding demo usernames/emails de-duplicated during the copy)
 --   - role_permissions/user_roles get a surrogate id PK (the engine
@@ -232,9 +232,10 @@ CREATE TABLE IF NOT EXISTS products (
     sku TEXT NOT NULL UNIQUE,
     barcode TEXT,
     name TEXT NOT NULL,
-    base_price REAL NOT NULL DEFAULT 0.0,
-    cost_price REAL NOT NULL DEFAULT 0.0,
-    tax_rate REAL NOT NULL DEFAULT 0.0,
+    base_currency TEXT NOT NULL DEFAULT 'KHR' CHECK (base_currency IN ('KHR', 'USD')),
+    base_price_minor INTEGER NOT NULL DEFAULT 0 CHECK (base_price_minor >= 0),
+    cost_price_minor INTEGER NOT NULL DEFAULT 0 CHECK (cost_price_minor >= 0), -- Phase 1: kept (FIFO COGS replaces it in 0010)
+    tax_rate_bps INTEGER NOT NULL DEFAULT 0 CHECK (tax_rate_bps >= 0 AND tax_rate_bps <= 10000),
     metadata TEXT DEFAULT NULL, -- JSON
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -246,7 +247,7 @@ CREATE TABLE IF NOT EXISTS product_variants (
     product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
     sku TEXT NOT NULL UNIQUE,
     variant_name TEXT NOT NULL,
-    price_delta REAL NOT NULL DEFAULT 0.0,
+    price_delta_minor INTEGER NOT NULL DEFAULT 0,
     attributes TEXT DEFAULT NULL, -- JSON: { "size": "L", "flavor": "Chocolate" }
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -258,26 +259,30 @@ CREATE TABLE IF NOT EXISTS inventory_stocks (
     org_unit_id TEXT NOT NULL REFERENCES org_units(id) ON DELETE RESTRICT,
     product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
     variant_id TEXT REFERENCES product_variants(id) ON DELETE RESTRICT,
-    quantity REAL NOT NULL DEFAULT 0.0,
-    min_threshold REAL NOT NULL DEFAULT 0.0,
-    max_threshold REAL NOT NULL DEFAULT 0.0,
+    quantity_milli INTEGER NOT NULL DEFAULT 0 CHECK (quantity_milli >= 0), -- 1000 = 1.000 unit
+    min_threshold_milli INTEGER NOT NULL DEFAULT 0 CHECK (min_threshold_milli >= 0),
+    max_threshold_milli INTEGER NOT NULL DEFAULT 0 CHECK (max_threshold_milli >= 0),
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     deleted_at TEXT DEFAULT NULL,
     UNIQUE(org_unit_id, product_id, variant_id)
 );
 
+-- Immutable stock audit history (no updated_at, no deleted_at: financial
+-- history is never soft-deleted). unit_cost/total_cost are frozen KHR at
+-- movement time so later supplier price changes cannot rewrite COGS.
 CREATE TABLE IF NOT EXISTS stock_ledger (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
     stock_id TEXT NOT NULL REFERENCES inventory_stocks(id) ON DELETE RESTRICT,
-    reference_type TEXT NOT NULL, -- ORDER, PURCHASE, ADJUST, RETURN
+    reference_type TEXT NOT NULL, -- ORDER, PURCHASE, ADJUST, RETURN, GRN, SHRINKAGE, TRANSFER, OPENING
     reference_id TEXT,
-    quantity_change REAL NOT NULL,
-    balance_after REAL NOT NULL,
+    qty_change_milli INTEGER NOT NULL CHECK (qty_change_milli != 0),
+    balance_after_milli INTEGER NOT NULL CHECK (balance_after_milli >= 0),
+    unit_cost_khr INTEGER NOT NULL DEFAULT 0 CHECK (unit_cost_khr >= 0),
+    total_cost_khr INTEGER NOT NULL DEFAULT 0, -- signed: negative on stock out, positive on stock in
+    created_by TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     note TEXT,
-    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    deleted_at TEXT DEFAULT NULL
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
 -- ============================================================================
@@ -286,7 +291,7 @@ CREATE TABLE IF NOT EXISTS stock_ledger (
 
 CREATE TABLE IF NOT EXISTS customers (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
-    customer_type_dict_id TEXT NOT NULL DEFAULT 'TEIR_1' REFERENCES dictionaries(id) ON DELETE RESTRICT,
+    customer_type_dict_id TEXT NOT NULL DEFAULT 'TIER_1' REFERENCES dictionaries(id) ON DELETE RESTRICT,
     loyalty_points INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -308,35 +313,40 @@ CREATE TABLE IF NOT EXISTS customer_interactions (
 -- 6. POS SHIFTS, ORDERS, ITEMS, DELIVERY & FINANCIALS
 -- ============================================================================
 
-CREATE TABLE IF NOT EXISTS cash (
+CREATE TABLE IF NOT EXISTS pos_shifts (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
     org_unit_id TEXT NOT NULL REFERENCES org_units(id) ON DELETE RESTRICT,
     staff_id TEXT NOT NULL REFERENCES staff(id) ON DELETE RESTRICT,
+    reviewed_by_staff_id TEXT REFERENCES staff(id) ON DELETE RESTRICT,
+    pos_rate_x100 INTEGER NOT NULL DEFAULT 400000 CHECK (pos_rate_x100 > 0), -- 400000 = 4,000.00 KHR per 1 USD
     opened_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     closed_at TEXT,
-    opening_cash REAL NOT NULL DEFAULT 0.0,
-    closing_cash REAL,
-    expected_cash REAL,
-    status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED', 'AUDITED')),
+    opening_khr INTEGER NOT NULL DEFAULT 0 CHECK (opening_khr >= 0),
+    opening_usd_cents INTEGER NOT NULL DEFAULT 0 CHECK (opening_usd_cents >= 0),
+    status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'SUBMITTED', 'APPROVED', 'LOCKED')),
     notes TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    deleted_at TEXT DEFAULT NULL
+    CHECK (reviewed_by_staff_id IS NULL OR reviewed_by_staff_id != staff_id)
 );
 
 CREATE TABLE IF NOT EXISTS orders (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
     org_unit_id TEXT NOT NULL REFERENCES org_units(id) ON DELETE RESTRICT,
-    shift_id TEXT REFERENCES cash(id) ON DELETE RESTRICT,
+    shift_id TEXT REFERENCES pos_shifts(id) ON DELETE RESTRICT,
     customer_id TEXT REFERENCES customers(id) ON DELETE RESTRICT,
     staff_id TEXT NOT NULL REFERENCES staff(id) ON DELETE RESTRICT,
     order_number TEXT NOT NULL UNIQUE,
     order_status_dict_id TEXT REFERENCES dictionaries(id) ON DELETE RESTRICT,
-    subtotal REAL NOT NULL DEFAULT 0.0,
-    discount_amount REAL NOT NULL DEFAULT 0.0,
-    tax_amount REAL NOT NULL DEFAULT 0.0,
-    delivery_fee REAL NOT NULL DEFAULT 0.0, -- Included for sales/delivery financial reports
-    total_amount REAL NOT NULL DEFAULT 0.0,
+    currency_code TEXT NOT NULL DEFAULT 'KHR' CHECK (currency_code IN ('KHR', 'USD')),
+    fx_rate_x100 INTEGER NOT NULL DEFAULT 100 CHECK (fx_rate_x100 > 0), -- 100 for KHR, KHR*100 per USD for USD
+    subtotal_minor INTEGER NOT NULL DEFAULT 0 CHECK (subtotal_minor >= 0),
+    discount_minor INTEGER NOT NULL DEFAULT 0 CHECK (discount_minor >= 0),
+    tax_minor INTEGER NOT NULL DEFAULT 0 CHECK (tax_minor >= 0),
+    delivery_fee_minor INTEGER NOT NULL DEFAULT 0 CHECK (delivery_fee_minor >= 0),
+    total_amount_minor INTEGER NOT NULL DEFAULT 0 CHECK (total_amount_minor >= 0),
+    base_total_khr INTEGER NOT NULL DEFAULT 0 CHECK (base_total_khr >= 0),
+    is_credit_sale INTEGER NOT NULL DEFAULT 0 CHECK (is_credit_sale IN (0, 1)),
     order_metadata TEXT DEFAULT NULL, -- JSON
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -348,12 +358,12 @@ CREATE TABLE IF NOT EXISTS order_items (
     order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
     product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
     variant_id TEXT REFERENCES product_variants(id) ON DELETE RESTRICT,
-    unit_price REAL NOT NULL DEFAULT 0.0,
-    unit_cost REAL NOT NULL DEFAULT 0.0,
-    quantity REAL NOT NULL DEFAULT 1.0,
-    discount_amount REAL NOT NULL DEFAULT 0.0,
-    tax_amount REAL NOT NULL DEFAULT 0.0,
-    total_line REAL NOT NULL DEFAULT 0.0,
+    unit_price_minor INTEGER NOT NULL DEFAULT 0 CHECK (unit_price_minor >= 0),
+    qty_milli INTEGER NOT NULL DEFAULT 1000 CHECK (qty_milli > 0),
+    discount_minor INTEGER NOT NULL DEFAULT 0 CHECK (discount_minor >= 0),
+    tax_minor INTEGER NOT NULL DEFAULT 0 CHECK (tax_minor >= 0),
+    total_line_minor INTEGER NOT NULL DEFAULT 0 CHECK (total_line_minor >= 0),
+    cogs_khr INTEGER NOT NULL DEFAULT 0 CHECK (cogs_khr >= 0), -- frozen cost at sale time (KHR)
     item_metadata TEXT DEFAULT NULL, -- JSON
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -368,7 +378,7 @@ CREATE TABLE IF NOT EXISTS deliveries (
     recipient_name TEXT NOT NULL,
     recipient_phone TEXT NOT NULL,
     delivery_address TEXT NOT NULL,
-    delivery_cost REAL NOT NULL DEFAULT 0.0,
+    delivery_cost_khr INTEGER NOT NULL DEFAULT 0 CHECK (delivery_cost_khr >= 0),
     dispatched_at TEXT,
     delivered_at TEXT,
     delivery_metadata TEXT DEFAULT NULL, -- JSON
@@ -377,17 +387,28 @@ CREATE TABLE IF NOT EXISTS deliveries (
     deleted_at TEXT DEFAULT NULL
 );
 
+-- Immutable cash/QR/card tender records (no deleted_at: financial history
+-- is never soft-deleted).
 CREATE TABLE IF NOT EXISTS payments (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))),2) || '-' || substr('89ab',abs(random()) % 4 + 1, 1) || substr(lower(hex(randomblob(2))),2) || '-' || lower(hex(randomblob(6)))),
     order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+    shift_id TEXT REFERENCES pos_shifts(id) ON DELETE RESTRICT,
+    received_by_staff_id TEXT NOT NULL REFERENCES staff(id) ON DELETE RESTRICT,
     payment_method_dict_id TEXT REFERENCES dictionaries(id) ON DELETE RESTRICT,
-    amount REAL NOT NULL DEFAULT 0.0,
+    payment_type TEXT NOT NULL DEFAULT 'PAYMENT' CHECK (payment_type IN ('PAYMENT', 'REFUND')),
+    currency_code TEXT NOT NULL DEFAULT 'KHR' CHECK (currency_code IN ('KHR', 'USD')),
+    fx_rate_x100 INTEGER NOT NULL DEFAULT 100 CHECK (fx_rate_x100 > 0),
+    tendered_minor INTEGER NOT NULL DEFAULT 0 CHECK (tendered_minor >= 0),
+    change_minor INTEGER NOT NULL DEFAULT 0 CHECK (change_minor >= 0),
+    change_currency TEXT NOT NULL DEFAULT 'KHR' CHECK (change_currency IN ('KHR', 'USD')),
+    applied_minor INTEGER NOT NULL DEFAULT 0 CHECK (applied_minor >= 0),
+    base_amount_khr INTEGER NOT NULL DEFAULT 0 CHECK (base_amount_khr >= 0),
     payment_status TEXT NOT NULL DEFAULT 'COMPLETED' CHECK (payment_status IN ('PENDING', 'COMPLETED', 'FAILED', 'REFUNDED')),
+    settlement_status TEXT NOT NULL DEFAULT 'UNRECONCILED' CHECK (settlement_status IN ('UNRECONCILED', 'MATCHED', 'SETTLED')),
     transaction_ref TEXT,
     raw_payload TEXT DEFAULT NULL, -- JSON
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    deleted_at TEXT DEFAULT NULL
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
 CREATE TABLE IF NOT EXISTS financial_ledgers (
@@ -436,15 +457,15 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 
 -- Seed dictionary rows with literal ids. FK column defaults reference
--- these ids ('CUSTOMER', 'TEIR_1'), so they must exist before any
+-- these ids ('CUSTOMER', 'TIER_1'), so they must exist before any
 -- users/customers insert. Codes double as ids (globally unique).
 INSERT INTO dictionaries (id, category, code, label, sort_order) VALUES
     ('CUSTOMER', 'USER_TYPE', 'CUSTOMER', 'អតិថិជន', 1),
     ('ADMIN', 'USER_TYPE', 'ADMIN', 'អ្នកគ្រប់គ្រង', 2),
     ('GUEST', 'USER_TYPE', 'GUEST', 'ភ្ញៀវ', 3),
-    ('TEIR_1', 'CUSTOMER_TYPE', 'TEIR_1', 'ថ្នាក់ទី ១', 1),
-    ('TEIR_2', 'CUSTOMER_TYPE', 'TEIR_2', 'ថ្នាក់ទី ២', 2),
-    ('TEIR_3', 'CUSTOMER_TYPE', 'TEIR_3', 'ថ្នាក់ទី ៣', 3),
+    ('TIER_1', 'CUSTOMER_TYPE', 'TIER_1', 'ថ្នាក់ទី ១', 1),
+    ('TIER_2', 'CUSTOMER_TYPE', 'TIER_2', 'ថ្នាក់ទី ២', 2),
+    ('TIER_3', 'CUSTOMER_TYPE', 'TIER_3', 'ថ្នាក់ទី ៣', 3),
     ('MANAGER', 'STAFF_TYPE', 'MANAGER', 'អ្នកគ្រប់គ្រងហាង', 1),
     ('CASHIER', 'STAFF_TYPE', 'CASHIER', 'អ្នកគិតលុយ', 2),
     ('SUPERVISOR', 'STAFF_TYPE', 'SUPERVISOR', 'អ្នកត្រួតពិនិត្យ', 3),
@@ -528,10 +549,13 @@ ALTER TABLE users_pos RENAME TO users;
 -- ============================================================================
 
 CREATE INDEX IF NOT EXISTS idx_orders_org_unit ON orders(org_unit_id, deleted_at);
+CREATE INDEX IF NOT EXISTS idx_orders_shift ON orders(shift_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id, deleted_at);
 CREATE INDEX IF NOT EXISTS idx_orders_staff ON orders(staff_id, deleted_at);
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id, deleted_at);
-CREATE INDEX IF NOT EXISTS idx_payments_order ON payments(order_id, deleted_at);
+CREATE INDEX IF NOT EXISTS idx_payments_order ON payments(order_id, payment_status);
+CREATE INDEX IF NOT EXISTS idx_payments_shift ON payments(shift_id, settlement_status);
+CREATE INDEX IF NOT EXISTS idx_stock_ledger_ref ON stock_ledger(stock_id, reference_type, created_at);
 CREATE INDEX IF NOT EXISTS idx_deliveries_order ON deliveries(order_id, deleted_at);
 CREATE INDEX IF NOT EXISTS idx_stocks_product ON inventory_stocks(product_id, org_unit_id, deleted_at);
 CREATE INDEX IF NOT EXISTS idx_alerts_user ON system_alerts(user_id, is_seen, deleted_at);
@@ -691,26 +715,6 @@ BEGIN
     UPDATE inventory_stocks SET deleted_at = NULL WHERE product_id = OLD.id AND deleted_at = OLD.deleted_at;
 END;
 
--- ORDER SOFT DELETE -> CASCADE TO ORDER_ITEMS, DELIVERIES, PAYMENTS
-CREATE TRIGGER IF NOT EXISTS trg_soft_del_orders
-AFTER UPDATE OF deleted_at ON orders
-WHEN OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL
-BEGIN
-    UPDATE order_items SET deleted_at = NEW.deleted_at WHERE order_id = OLD.id AND deleted_at IS NULL;
-    UPDATE deliveries SET deleted_at = NEW.deleted_at WHERE order_id = OLD.id AND deleted_at IS NULL;
-    UPDATE payments SET deleted_at = NEW.deleted_at WHERE order_id = OLD.id AND deleted_at IS NULL;
-END;
-
--- ORDER RESTORE -> CASCADE RESTORE
-CREATE TRIGGER IF NOT EXISTS trg_restore_orders
-AFTER UPDATE OF deleted_at ON orders
-WHEN OLD.deleted_at IS NOT NULL AND NEW.deleted_at IS NULL
-BEGIN
-    UPDATE order_items SET deleted_at = NULL WHERE order_id = OLD.id AND deleted_at = OLD.deleted_at;
-    UPDATE deliveries SET deleted_at = NULL WHERE order_id = OLD.id AND deleted_at = OLD.deleted_at;
-    UPDATE payments SET deleted_at = NULL WHERE order_id = OLD.id AND deleted_at = OLD.deleted_at;
-END;
-
 -- CATEGORY SOFT DELETE -> CASCADE DOWN THE WHOLE SUBTREE (self-ref) TO PRODUCTS
 CREATE TRIGGER IF NOT EXISTS trg_soft_del_categories
 AFTER UPDATE OF deleted_at ON categories
@@ -805,37 +809,9 @@ BEGIN
     UPDATE user_roles SET deleted_at = NULL WHERE role_id = OLD.id AND deleted_at = OLD.deleted_at;
 END;
 
--- STAFF SOFT DELETE -> CASCADE TO CASH
-CREATE TRIGGER IF NOT EXISTS trg_soft_del_staff
-AFTER UPDATE OF deleted_at ON staff
-WHEN OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL
-BEGIN
-    UPDATE cash SET deleted_at = NEW.deleted_at WHERE staff_id = OLD.id AND deleted_at IS NULL;
-END;
-
--- STAFF RESTORE -> CASCADE RESTORE
-CREATE TRIGGER IF NOT EXISTS trg_restore_staff
-AFTER UPDATE OF deleted_at ON staff
-WHEN OLD.deleted_at IS NOT NULL AND NEW.deleted_at IS NULL
-BEGIN
-    UPDATE cash SET deleted_at = NULL WHERE staff_id = OLD.id AND deleted_at = OLD.deleted_at;
-END;
-
--- INVENTORY STOCK SOFT DELETE -> CASCADE TO STOCK_LEDGER
-CREATE TRIGGER IF NOT EXISTS trg_soft_del_stock_ledger
-AFTER UPDATE OF deleted_at ON inventory_stocks
-WHEN OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL
-BEGIN
-    UPDATE stock_ledger SET deleted_at = NEW.deleted_at WHERE stock_id = OLD.id AND deleted_at IS NULL;
-END;
-
--- INVENTORY STOCK RESTORE -> CASCADE RESTORE
-CREATE TRIGGER IF NOT EXISTS trg_restore_stock_ledger
-AFTER UPDATE OF deleted_at ON inventory_stocks
-WHEN OLD.deleted_at IS NOT NULL AND NEW.deleted_at IS NULL
-BEGIN
-    UPDATE stock_ledger SET deleted_at = NULL WHERE stock_id = OLD.id AND deleted_at = OLD.deleted_at;
-END;
+-- Soft-delete cascades for financial history are deliberately ABSENT:
+-- staff -> pos_shifts and inventory_stocks -> stock_ledger must never
+-- hide audit rows (orders -> payments/item cascades were removed too).
 
 -- ============================================================================
 -- 11. ACTIVE VIEWS & FINANCIAL REPORTING VIEW
@@ -862,15 +838,16 @@ SELECT
     ou.ou_name AS branch_name,
     cu.name AS customer_name,
     su.name AS cashier_name,
-    o.subtotal,
-    o.discount_amount,
-    o.tax_amount,
-    o.delivery_fee,
-    o.total_amount,
+    o.currency_code,
+    o.subtotal_minor,
+    o.discount_minor,
+    o.tax_minor,
+    o.delivery_fee_minor,
+    o.total_amount_minor,
+    o.base_total_khr,
     d.delivery_status,
-    d.delivery_cost AS driver_payout_cost,
-    (o.delivery_fee - IFNULL(d.delivery_cost, 0.0)) AS delivery_net_margin,
-    IFNULL(p.paid, 0.0) AS total_paid
+    d.delivery_cost_khr AS driver_payout_cost_khr,
+    IFNULL(p.paid_khr, 0) AS total_paid_khr
 FROM orders o
 JOIN org_units ou ON o.org_unit_id = ou.id
 JOIN staff st ON o.staff_id = st.id
@@ -879,8 +856,11 @@ LEFT JOIN (SELECT customer_id, MIN(name) AS name FROM users
            WHERE customer_id IS NOT NULL AND deleted_at IS NULL
            GROUP BY customer_id) cu ON cu.customer_id = o.customer_id
 LEFT JOIN deliveries d ON o.id = d.order_id AND d.deleted_at IS NULL
-LEFT JOIN (SELECT order_id, SUM(amount) AS paid FROM payments
-           WHERE payment_status = 'COMPLETED' AND deleted_at IS NULL
+LEFT JOIN (SELECT order_id,
+                  SUM(CASE WHEN payment_type = 'PAYMENT' THEN base_amount_khr
+                           ELSE -base_amount_khr END) AS paid_khr
+           FROM payments
+           WHERE payment_status = 'COMPLETED'
            GROUP BY order_id) p ON p.order_id = o.id
 WHERE o.deleted_at IS NULL;
 

@@ -8,25 +8,29 @@
 
 // =========================================================================
 // order_items rows: created/edited from the /pos/orders Items child tab
-// (order_id rides the form's query string). unit_cost / discount_amount /
-// tax_amount are not form columns (business-computed; default 0 here).
+// (order_id rides the form's query string). cogs_khr / discount_minor /
+// tax_minor are not form columns (business-computed; default 0 here).
+// Money is integer minor units; qty_milli = qty x 1000 (1000 = 1.000).
 // =========================================================================
 
 static bool create_order_item(db_t *db, String_View *fields, size_t count) {
     if (count < 9) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO order_items "
-                         "(order_id, product_id, variant_id, unit_price, "
-                          "unit_cost, quantity, discount_amount, tax_amount, "
-                          "total_line) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                         "(order_id, product_id, variant_id, "
+                          "unit_price_minor, qty_milli, discount_minor, "
+                          "tax_minor, total_line_minor, cogs_khr) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
         [SQL_MYSQL]    = "INSERT INTO order_items "
-                         "(order_id, product_id, variant_id, unit_price, "
-                          "unit_cost, quantity, discount_amount, tax_amount, "
-                          "total_line) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                         "(order_id, product_id, variant_id, "
+                          "unit_price_minor, qty_milli, discount_minor, "
+                          "tax_minor, total_line_minor, cogs_khr) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
         [SQL_POSTGRES] = "INSERT INTO order_items "
-                         "(order_id, product_id, variant_id, unit_price, "
-                          "unit_cost, quantity, discount_amount, tax_amount, "
-                          "total_line) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);",
+                         "(order_id, product_id, variant_id, "
+                          "unit_price_minor, qty_milli, discount_minor, "
+                          "tax_minor, total_line_minor, cogs_khr) "
+                         "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);",
     };
     sql_stmt stmt = {0};
     bool result = true;
@@ -34,19 +38,19 @@ static bool create_order_item(db_t *db, String_View *fields, size_t count) {
     if (!sql_bind(&stmt, 1, sql_fgsv(fields[8]))) return_defer(false);  // order
     if (!sql_bind(&stmt, 2, SQL_SV(fields[0])))   return_defer(false);  // product
     if (!sql_bind(&stmt, 3, sql_fgsv(fields[1]))) return_defer(false);  // variant
-    if (!sql_bind(&stmt, 4, sql_num(fields[2])))  return_defer(false);  // unit price
-    if (!sql_bind(&stmt, 5, sql_num(fields[5])))  return_defer(false);  // unit cost (opt)
-    if (!sql_bind(&stmt, 6, sql_num(fields[3])))  return_defer(false);  // quantity
-    if (!sql_bind(&stmt, 7, sql_num(fields[6])))  return_defer(false);  // discount (opt)
-    if (!sql_bind(&stmt, 8, sql_num(fields[7])))  return_defer(false);  // tax (opt)
-    if (!sql_bind(&stmt, 9, sql_num(fields[4])))  return_defer(false);  // total
+    if (!sql_bind(&stmt, 4, sql_num(fields[2])))  return_defer(false);  // unit minor
+    if (!sql_bind(&stmt, 5, sql_num(fields[3])))  return_defer(false);  // qty milli
+    if (!sql_bind(&stmt, 6, sql_num(fields[6])))  return_defer(false);  // discount
+    if (!sql_bind(&stmt, 7, sql_num(fields[7])))  return_defer(false);  // tax
+    if (!sql_bind(&stmt, 8, sql_num(fields[4])))  return_defer(false);  // total
+    if (!sql_bind(&stmt, 9, sql_num(fields[5])))  return_defer(false);  // cogs (opt)
     if (!sql_final_step(&stmt))                   return_defer(false);
 defer:
     sql_finalize(&stmt);
     return result;
 }
 
-// unit_cost/discount_amount/tax_amount are not form columns -> skipped
+// cogs_khr/discount_minor/tax_minor are not form columns -> skipped
 // (they keep their stored values).
 static bool update_order_item(db_t *db, String_View *fields, size_t count,
                               String_View id)
@@ -56,23 +60,29 @@ static bool update_order_item(db_t *db, String_View *fields, size_t count,
         [SQL_SQLITE]   = "UPDATE order_items SET "
                          "product_id = COALESCE(NULLIF(?, ''), product_id), "
                          "variant_id = COALESCE(NULLIF(?, ''), variant_id), "
-                         "unit_price = COALESCE(NULLIF(?, ''), unit_price), "
-                         "quantity = COALESCE(NULLIF(?, ''), quantity), "
-                         "total_line = COALESCE(NULLIF(?, ''), total_line) "
+                         "unit_price_minor = COALESCE(NULLIF(?, ''), "
+                         "unit_price_minor), "
+                         "qty_milli = COALESCE(NULLIF(?, ''), qty_milli), "
+                         "total_line_minor = COALESCE(NULLIF(?, ''), "
+                         "total_line_minor) "
                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE order_items SET "
                          "product_id = COALESCE(NULLIF(?, ''), product_id), "
                          "variant_id = COALESCE(NULLIF(?, ''), variant_id), "
-                         "unit_price = COALESCE(NULLIF(?, ''), unit_price), "
-                         "quantity = COALESCE(NULLIF(?, ''), quantity), "
-                         "total_line = COALESCE(NULLIF(?, ''), total_line) "
+                         "unit_price_minor = COALESCE(NULLIF(?, ''), "
+                         "unit_price_minor), "
+                         "qty_milli = COALESCE(NULLIF(?, ''), qty_milli), "
+                         "total_line_minor = COALESCE(NULLIF(?, ''), "
+                         "total_line_minor) "
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE order_items SET "
                          "product_id = COALESCE(NULLIF($1, ''), product_id), "
                          "variant_id = COALESCE(NULLIF($2, ''), variant_id), "
-                         "unit_price = COALESCE(NULLIF($3, ''), unit_price), "
-                         "quantity = COALESCE(NULLIF($4, ''), quantity), "
-                         "total_line = COALESCE(NULLIF($5, ''), total_line) "
+                         "unit_price_minor = COALESCE(NULLIF($3, ''), "
+                         "unit_price_minor), "
+                         "qty_milli = COALESCE(NULLIF($4, ''), qty_milli), "
+                         "total_line_minor = COALESCE(NULLIF($5, ''), "
+                         "total_line_minor) "
                          "WHERE id = $6;",
     };
     sql_stmt stmt = {0};
@@ -125,10 +135,11 @@ defer:
 }
 
 static const char *oi_fields[] = {
-    "product_id", "variant_id", "unit_price", "quantity", "total_line",
+    "product_id", "variant_id", "unit_price_minor", "qty_milli",
+    "total_line_minor",
 };
 static const char *oi_opt_fields[] = {
-    "unit_cost", "discount_amount", "tax_amount", "order_id",
+    "cogs_khr", "discount_minor", "tax_minor", "order_id",
 };
 SERVE_CREATE(pos_order_items, order_item, oi_fields, oi_opt_fields)
 SERVE_UPDATE(pos_order_items, order_item, oi_fields, oi_opt_fields)

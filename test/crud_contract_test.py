@@ -53,8 +53,9 @@ NAME_RE = re.compile(r'name="([^"]*)"')
 TYPE_RE = re.compile(r'type="([^"]*)"')
 
 MONEY_HINTS = ("price", "cost", "amount", "cash", "fee", "rate", "tax",
-               "balance", "subtotal", "discount", "total", "points")
-QTY_HINTS = ("quantity", "threshold")
+               "balance", "subtotal", "discount", "total", "points",
+               "minor", "khr", "cents", "bps", "delta")
+QTY_HINTS = ("quantity", "threshold", "qty", "milli")
 # CHECK'd enums rendered as free text must not get fake words: submit the
 # empty string and let the handler's COALESCE/default (or a 500 that
 # exposes a real contract bug) answer.
@@ -104,12 +105,16 @@ def db_live_count(table, col, marker):
     conn = sqlite3.connect(DB, timeout=10)
     try:
         conn.execute("PRAGMA busy_timeout=5000")
-        row = conn.execute(
-            f"SELECT count(*) FROM {table} "
-            f"WHERE {col} = ? AND deleted_at IS NULL",
-            (marker,),
-        ).fetchone()
-        return row[0]
+        # pos_shifts/stock_ledger/payments carry no deleted_at (financial
+        # history) - fall back to the plain count for those tables.
+        for sql in (f"SELECT count(*) FROM {table} "
+                    f"WHERE {col} = ? AND deleted_at IS NULL",
+                    f"SELECT count(*) FROM {table} WHERE {col} = ?"):
+            try:
+                return conn.execute(sql, (marker,)).fetchone()[0]
+            except sqlite3.Error:
+                continue
+        return 0
     finally:
         conn.close()
 

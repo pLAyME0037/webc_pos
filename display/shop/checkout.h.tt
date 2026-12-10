@@ -15,7 +15,7 @@
         </div>
       </div>
       <div class="text-text">
-        <c> STR(shop_money(it->price * it->qty)); </c>
+        <c> STR(shop_money_minor(it->price_minor * it->qty, it->cur)); </c>
       </div>
     </div>
     <c> } </c>
@@ -24,7 +24,7 @@
         <c> ESCAPED(tr("checkout.total", "សរុប")); </c>
       </span>
       <span class="font-semibold text-text">
-        <c> STR(shop_money(cart->subtotal)); </c>
+        <c> STR(shop_money_minor(cart->subtotal_minor, cart->cur)); </c>
       </span>
     </div>
   </div>

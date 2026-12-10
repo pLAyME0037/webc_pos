@@ -25,8 +25,8 @@
       </div>
       <div class="text-sm text-overlay0">
         <c> ESCAPED(it->sku); </c> · 
-        <c> STR(shop_money(it->price)); </c>
-        <c> if ((double) it->qty > it->stock) {</c> · 
+        <c> STR(shop_money_minor(it->price_minor, it->cur)); </c>
+        <c> if ((long long) it->qty * 1000 > it->stock_milli) {</c> · 
         <span class="text-red">
           <c> ESCAPED(tr("cart.low_stock", "ស្តុកមិនគ្រប់គ្រាន់")); </c>
         </span>
@@ -42,7 +42,7 @@
       </button>
     </form>
     <div class="text-base w-24 text-right font-medium">
-      <c> STR(shop_money(it->price * it->qty)); </c>
+      <c> STR(shop_money_minor(it->price_minor * it->qty, it->cur)); </c>
     </div>
     <form method="POST" action="/cart/remove">
       <input type="hidden" name="product_id" value="<c> ESCAPED(it->id); </c>">
@@ -57,7 +57,7 @@
       <c> ESCAPED(tr("cart.subtotal", "សរុប")); </c>
     </span>
     <span class="text-base font-semibold">
-      <c> STR(shop_money(cart.subtotal)); </c>
+      <c> STR(shop_money_minor(cart.subtotal_minor, cart.cur)); </c>
     </span>
   </div>
   <div class="px-3 py-2 flex items-center justify-end gap-2 border-t border-surface0">

@@ -16,8 +16,11 @@
 // Shared chrome / rendering
 // ---------------------------------------------------------------------------
 
-const char *shop_money(double v) {
-    return temp_sprintf("%.2f $", v);
+const char *shop_money_minor(long long minor, const char *currency) {
+    if (currency && currency[0] == 'U') {
+        return temp_sprintf("%.2f $", (double) minor / 100.0);
+    }
+    return temp_sprintf("%lld៛", minor);
 }
 
 // First UTF-8 glyph of a name, for the placeholder product tile.
@@ -110,8 +113,9 @@ typedef struct {
     char   name[160];
     char   sku[64];
     char   cat[96];
-    double price;
-    double stock;
+    char   cur[8];
+    long long price_minor;
+    long long stock_milli;
 } Shop_Row;
 
 // Category chip (data only; markup lives in display/shop/index.h.tt).
@@ -124,6 +128,11 @@ typedef struct {
 static double sql_col_double(sql_stmt *stmt, int col) {
     const char *v = sql_col_text(stmt, col);
     return v && v[0] ? atof(v) : 0.0;
+}
+
+static long long sql_col_i64(sql_stmt *stmt, int col) {
+    const char *v = sql_col_text(stmt, col);
+    return v && v[0] ? atoll(v) : 0;
 }
 
 // "?cat=&q=&page=" preserving the other active filters (raw values are
@@ -167,8 +176,8 @@ void serve_shop_index(Serve_Context *sc) {
         "AND (? = '' OR c.id = ?) "
         "AND (? = '' OR p.name LIKE ? OR p.sku LIKE ?);";
     static const char rows_sql[] =
-        "SELECT p.id, p.name, p.sku, p.base_price, c.name, "
-        "COALESCE((SELECT SUM(s.quantity) FROM inventory_stocks s "
+        "SELECT p.id, p.name, p.sku, p.base_price_minor, p.base_currency, c.name, "
+        "COALESCE((SELECT SUM(s.quantity_milli) FROM inventory_stocks s "
         "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0) "
         "FROM products p "
         "JOIN categories c ON c.id = p.category_id "
@@ -178,8 +187,8 @@ void serve_shop_index(Serve_Context *sc) {
         "ORDER BY p.created_at DESC, p.id DESC "
         "LIMIT ? OFFSET ?;";
     static const char rows_pg[] =
-        "SELECT p.id, p.name, p.sku, p.base_price, c.name, "
-        "COALESCE((SELECT SUM(s.quantity) FROM inventory_stocks s "
+        "SELECT p.id, p.name, p.sku, p.base_price_minor, p.base_currency, c.name, "
+        "COALESCE((SELECT SUM(s.quantity_milli) FROM inventory_stocks s "
         "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0) "
         "FROM products p "
         "JOIN categories c ON c.id = p.category_id "
@@ -269,10 +278,12 @@ void serve_shop_index(Serve_Context *sc) {
                          sql_col_text(&stmt, 1) ? sql_col_text(&stmt, 1) : "");
                 snprintf(r->sku, sizeof(r->sku), "%s",
                          sql_col_text(&stmt, 2) ? sql_col_text(&stmt, 2) : "");
-                r->price = sql_col_double(&stmt, 3);
-                snprintf(r->cat, sizeof(r->cat), "%s",
+                r->price_minor = sql_col_i64(&stmt, 3);
+                snprintf(r->cur, sizeof(r->cur), "%s",
                          sql_col_text(&stmt, 4) ? sql_col_text(&stmt, 4) : "");
-                r->stock = sql_col_double(&stmt, 5);
+                snprintf(r->cat, sizeof(r->cat), "%s",
+                         sql_col_text(&stmt, 5) ? sql_col_text(&stmt, 5) : "");
+                r->stock_milli = sql_col_i64(&stmt, 6);
                 ++row_count;
             }
         }
@@ -327,7 +338,8 @@ typedef struct {
 typedef struct {
     char   id[48];
     char   name[160];
-    double price;
+    char   cur[8];
+    long long price_minor;
     char   image[256];
     int    sold;         // recommendation cards only
 } Shop_Card;
@@ -431,17 +443,19 @@ void serve_shop_product(Serve_Context *sc) {
     // review_count/rating_count/rating_sum/comment_count on products, so
     // this page never COUNTs or AVGs the whole review table.
     static const char sql[] =
-        "SELECT p.name, p.sku, p.base_price, c.name, "
-        "COALESCE((SELECT SUM(s.quantity) FROM inventory_stocks s "
+        "SELECT p.name, p.sku, p.base_price_minor, p.base_currency, c.name, "
+        "COALESCE((SELECT SUM(s.quantity_milli) FROM inventory_stocks s "
         "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0), "
         "p.category_id, p.review_count, p.rating_count, p.rating_sum, "
         "p.comment_count, "
-        "COALESCE((SELECT SUM(oi.quantity) FROM order_items oi "
+        "COALESCE((SELECT SUM(oi.qty_milli) FROM order_items oi "
         "  WHERE oi.product_id = p.id AND oi.deleted_at IS NULL), 0) "
         "FROM products p JOIN categories c ON c.id = p.category_id "
         "WHERE p.id = ? AND p.deleted_at IS NULL;";
     char name[160] = {0}, sku[64] = {0}, cat[96] = {0}, cat_id[48] = {0};
-    double price = 0, stock = 0, avg_rating = 0;
+    char cur[8] = {0};
+    long long price_minor = 0, stock_milli = 0;
+    double avg_rating = 0;
     long review_count = 0, rating_count = 0, rating_sum = 0;
     long comment_count = 0, sold = 0;
     bool found = false;
@@ -454,18 +468,21 @@ void serve_shop_product(Serve_Context *sc) {
                      sql_col_text(&stmt, 0) ? sql_col_text(&stmt, 0) : "");
             snprintf(sku, sizeof(sku), "%s",
                      sql_col_text(&stmt, 1) ? sql_col_text(&stmt, 1) : "");
-            price = sql_col_double(&stmt, 2);
-            snprintf(cat, sizeof(cat), "%s",
+            price_minor = sql_col_i64(&stmt, 2);
+            snprintf(cur, sizeof(cur), "%s",
                      sql_col_text(&stmt, 3) ? sql_col_text(&stmt, 3) : "");
-            stock = sql_col_double(&stmt, 4);
+            snprintf(cat, sizeof(cat), "%s",
+                     sql_col_text(&stmt, 4) ? sql_col_text(&stmt, 4) : "");
+            stock_milli = sql_col_i64(&stmt, 5);
             snprintf(cat_id, sizeof(cat_id), "%s",
-                     sql_col_text(&stmt, 5) ? sql_col_text(&stmt, 5) : "");
+                     sql_col_text(&stmt, 6) ? sql_col_text(&stmt, 6) : "");
             avg_rating = 0;
-            review_count = (long) sql_column_int64(&stmt, 6);
-            rating_count = (long) sql_column_int64(&stmt, 7);
-            rating_sum = (long) sql_column_int64(&stmt, 8);
-            comment_count = (long) sql_column_int64(&stmt, 9);
-            sold = (long) sql_column_int64(&stmt, 10);
+            review_count = (long) sql_column_int64(&stmt, 7);
+            rating_count = (long) sql_column_int64(&stmt, 8);
+            rating_sum = (long) sql_column_int64(&stmt, 9);
+            comment_count = (long) sql_column_int64(&stmt, 10);
+            sold = (long) sql_column_int64(&stmt, 11) / 1000;
+            (void) review_count;   // fetched for parity, rendered nowhere yet
             if (rating_count > 0) {
                 avg_rating = (double) rating_sum / (double) rating_count;
             }
@@ -636,7 +653,7 @@ void serve_shop_product(Serve_Context *sc) {
     size_t related_count = 0;
     {
         static const char q[] =
-            "SELECT p.id, p.name, p.base_price, "
+            "SELECT p.id, p.name, p.base_price_minor, p.base_currency, "
             "(SELECT i.image FROM product_images i "
             "  WHERE i.product_id = p.id AND i.deleted_at IS NULL "
             "  ORDER BY i.sort_order, i.created_at LIMIT 1) "
@@ -654,9 +671,11 @@ void serve_shop_product(Serve_Context *sc) {
                          sql_col_text(&stmt, 0) ? sql_col_text(&stmt, 0) : "");
                 snprintf(c->name, sizeof(c->name), "%s",
                          sql_col_text(&stmt, 1) ? sql_col_text(&stmt, 1) : "");
-                c->price = sql_col_double(&stmt, 2);
-                snprintf(c->image, sizeof(c->image), "%s",
+                c->price_minor = sql_col_i64(&stmt, 2);
+                snprintf(c->cur, sizeof(c->cur), "%s",
                          sql_col_text(&stmt, 3) ? sql_col_text(&stmt, 3) : "");
+                snprintf(c->image, sizeof(c->image), "%s",
+                         sql_col_text(&stmt, 4) ? sql_col_text(&stmt, 4) : "");
                 ++related_count;
             }
         }
@@ -682,16 +701,16 @@ void serve_shop_product(Serve_Context *sc) {
     {
         char q[768];
         snprintf(q, sizeof(q),
-            "SELECT p.id, p.name, p.base_price, "
-            "COALESCE(SUM(oi.quantity), 0), "
+            "SELECT p.id, p.name, p.base_price_minor, p.base_currency, "
+            "COALESCE(SUM(oi.qty_milli), 0) / 1000, "
             "(SELECT i.image FROM product_images i "
             "  WHERE i.product_id = p.id AND i.deleted_at IS NULL "
             "  ORDER BY i.sort_order, i.created_at LIMIT 1) "
             "FROM order_items oi JOIN products p ON p.id = oi.product_id "
             "WHERE oi.deleted_at IS NULL "
             "  AND p.deleted_at IS NULL AND p.id <> ?%s "
-            "GROUP BY p.id, p.name, p.base_price "
-            "ORDER BY COALESCE(SUM(oi.quantity), 0) DESC, "
+            "GROUP BY p.id, p.name, p.base_price_minor, p.base_currency "
+            "ORDER BY COALESCE(SUM(oi.qty_milli), 0) / 1000 DESC, "
             "         p.created_at DESC LIMIT 8;", excl);
         sql_stmt stmt = {0};
         bool bound = sql_prepare(db, q, &stmt)
@@ -708,10 +727,12 @@ void serve_shop_product(Serve_Context *sc) {
                          sql_col_text(&stmt, 0) ? sql_col_text(&stmt, 0) : "");
                 snprintf(c->name, sizeof(c->name), "%s",
                          sql_col_text(&stmt, 1) ? sql_col_text(&stmt, 1) : "");
-                c->price = sql_col_double(&stmt, 2);
-                c->sold = (int) sql_column_int64(&stmt, 3);
+                c->price_minor = sql_col_i64(&stmt, 2);
+                snprintf(c->cur, sizeof(c->cur), "%s",
+                         sql_col_text(&stmt, 3) ? sql_col_text(&stmt, 3) : "");
+                c->sold = (int) sql_column_int64(&stmt, 4);
                 snprintf(c->image, sizeof(c->image), "%s",
-                         sql_col_text(&stmt, 4) ? sql_col_text(&stmt, 4) : "");
+                         sql_col_text(&stmt, 5) ? sql_col_text(&stmt, 5) : "");
                 ++rec_count;
             }
         }
@@ -720,7 +741,7 @@ void serve_shop_product(Serve_Context *sc) {
     if (rec_count == 0) {
         char q[640];
         snprintf(q, sizeof(q),
-            "SELECT p.id, p.name, p.base_price, "
+            "SELECT p.id, p.name, p.base_price_minor, p.base_currency, "
             "(SELECT i.image FROM product_images i "
             "  WHERE i.product_id = p.id AND i.deleted_at IS NULL "
             "  ORDER BY i.sort_order, i.created_at LIMIT 1) "
@@ -742,9 +763,11 @@ void serve_shop_product(Serve_Context *sc) {
                          sql_col_text(&stmt, 0) ? sql_col_text(&stmt, 0) : "");
                 snprintf(c->name, sizeof(c->name), "%s",
                          sql_col_text(&stmt, 1) ? sql_col_text(&stmt, 1) : "");
-                c->price = sql_col_double(&stmt, 2);
-                snprintf(c->image, sizeof(c->image), "%s",
+                c->price_minor = sql_col_i64(&stmt, 2);
+                snprintf(c->cur, sizeof(c->cur), "%s",
                          sql_col_text(&stmt, 3) ? sql_col_text(&stmt, 3) : "");
+                snprintf(c->image, sizeof(c->image), "%s",
+                         sql_col_text(&stmt, 4) ? sql_col_text(&stmt, 4) : "");
                 ++rec_count;
             }
         }
@@ -753,7 +776,7 @@ void serve_shop_product(Serve_Context *sc) {
 
     db_close(db);
 
-    int stock_i = (int) stock;
+    int stock_i = (int) (stock_milli / 1000);
     int sold_i = (int) sold;
     bool out = stock_i <= 0;
     const char *id_s = temp_sprintf("%.*s", (int) id.raw.count, id.raw.data);

@@ -27,12 +27,14 @@ void shop_render(Serve_Context *sc, int status, const char *title,
 void shop_chrome_start(String_Builder *sb, Serve_Context *sc,
                        const char *active);   // <body> + header nav
 void shop_chrome_end(String_Builder *sb);     // footer + closing tags
-const char *shop_money(double v);             // "123.45" as temp string
+// Format an integer MINOR-unit amount for display: USD cents -> "12.34 $",
+// KHR riels (minor == major) -> "1234៛". `currency` NULL/"" counts as KHR.
+const char *shop_money_minor(long long minor, const char *currency);
 
 // -- cart ------------------------------------------------------------------
 // Cookie format: "id:qty,id:qty,..." (url-safe, HttpOnly). Every read
 // validates ids against the DB; unknown/deleted products render as skipped
-// lines. Subtotal is summed from live base_price values.
+// lines. Subtotal is summed from live base_price_minor values.
 #define CART_COOKIE "webc_cart"
 #define CART_MAX 40
 
@@ -42,15 +44,18 @@ typedef struct {
     bool   valid;      // product exists and is not deleted
     char   name[160];
     char   sku[64];
-    double price;      // products.base_price
-    double cost;       // products.cost_price (checkout only)
-    double stock;      // SUM(inventory_stocks.quantity) for the product
+    char   cur[8];     // products.base_currency (KHR / USD)
+    long long price_minor;  // products.base_price_minor (+variant delta,
+                            // resolved at checkout - display uses it too)
+    long long cost_minor;   // products.cost_price_minor (checkout only)
+    long long stock_milli;  // SUM(inventory_stocks.quantity_milli)
 } Shop_Cart_Item;
 
 typedef struct {
     Shop_Cart_Item items[CART_MAX];
     size_t count;
-    double subtotal;   // filled by shop_cart_load()
+    char   cur[8];           // first valid line's currency (display only)
+    long long subtotal_minor;  // filled by shop_cart_load()
 } Shop_Cart;
 
 void shop_cart_load(Serve_Context *sc, Shop_Cart *cart);

@@ -16,13 +16,13 @@ static bool create_pos_variant(db_t *db, String_View *fields, size_t count) {
     if (count < 5) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO product_variants "
-                         "(variant_name, sku, price_delta, attributes, "
+                         "(variant_name, sku, price_delta_minor, attributes, "
                           "product_id) VALUES (?, ?, ?, ?, ?);",
         [SQL_MYSQL]    = "INSERT INTO product_variants "
-                         "(variant_name, sku, price_delta, attributes, "
+                         "(variant_name, sku, price_delta_minor, attributes, "
                           "product_id) VALUES (?, ?, ?, ?, ?);",
         [SQL_POSTGRES] = "INSERT INTO product_variants "
-                         "(variant_name, sku, price_delta, attributes, "
+                         "(variant_name, sku, price_delta_minor, attributes, "
                           "product_id) VALUES ($1, $2, $3, $4, $5);",
     };
     sql_stmt stmt = {0};
@@ -49,19 +49,19 @@ static bool update_pos_variant(db_t *db, String_View *fields, size_t count,
         [SQL_SQLITE]   = "UPDATE product_variants SET "
                          "variant_name = COALESCE(NULLIF(?, ''), variant_name), "
                          "sku = COALESCE(NULLIF(?, ''), sku), "
-                         "price_delta = COALESCE(NULLIF(?, ''), price_delta), "
+                         "price_delta_minor = COALESCE(NULLIF(?, ''), price_delta_minor), "
                          "attributes = COALESCE(NULLIF(?, ''), attributes) "
                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE product_variants SET "
                          "variant_name = COALESCE(NULLIF(?, ''), variant_name), "
                          "sku = COALESCE(NULLIF(?, ''), sku), "
-                         "price_delta = COALESCE(NULLIF(?, ''), price_delta), "
+                         "price_delta_minor = COALESCE(NULLIF(?, ''), price_delta_minor), "
                          "attributes = COALESCE(NULLIF(?, ''), attributes) "
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE product_variants SET "
                          "variant_name = COALESCE(NULLIF($1, ''), variant_name), "
                          "sku = COALESCE(NULLIF($2, ''), sku), "
-                         "price_delta = COALESCE(NULLIF($3, ''), price_delta), "
+                         "price_delta_minor = COALESCE(NULLIF($3, ''), price_delta_minor), "
                          "attributes = COALESCE(NULLIF($4, ''), attributes) "
                          "WHERE id = $5;",
     };
@@ -118,7 +118,7 @@ defer:
 }
 
 static const char *var_fields[] = { "variant_name", "sku" };
-static const char *var_opt_fields[] = { "price_delta", "attributes", "product_id" };
+static const char *var_opt_fields[] = { "price_delta_minor", "attributes", "product_id" };
 SERVE_CREATE(pos_variants, pos_variant, var_fields, var_opt_fields)
 SERVE_UPDATE(pos_variants, pos_variant, var_fields, var_opt_fields)
 SERVE_SOFT_DELETE(pos_variants, pos_variant)

@@ -21,9 +21,9 @@ MD_Column md_products_columns[] = {
         MD_FIELD("barcode", "Barcode", COL_TYPE_TEXT | MD_COL_NULLABLE)
     ),
     MD_STACK("Prices",
-        MD_FIELD("base_price", "Base Price", COL_TYPE_NUM),
-        MD_FIELD("cost_price", "Cost Price", COL_TYPE_NUM),
-        MD_FIELD("tax_rate", "Tax Rate", COL_TYPE_NUM)
+        MD_FIELD("base_price_minor", "Base Price", COL_TYPE_NUM),
+        MD_FIELD("cost_price_minor", "Cost Price", COL_TYPE_NUM),
+        MD_FIELD("tax_rate_bps", "Tax Rate", COL_TYPE_NUM)
     ),
     MD_FK("category_id", "Category", "categories", "name", COL_TYPE_FK_SELECT),
     MD_FK("product_type_dict_id", "Type", "dictionaries", "label", COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
@@ -40,9 +40,9 @@ MD_Column md_products_child_columns[] = {
         MD_FIELD("barcode", "Barcode", COL_TYPE_TEXT | MD_COL_NULLABLE)
     ),
     MD_STACK("Prices",
-        MD_FIELD("base_price", "Base Price", COL_TYPE_NUM),
-        MD_FIELD("cost_price", "Cost Price", COL_TYPE_NUM),
-        MD_FIELD("tax_rate", "Tax Rate", COL_TYPE_NUM)
+        MD_FIELD("base_price_minor", "Base Price", COL_TYPE_NUM),
+        MD_FIELD("cost_price_minor", "Cost Price", COL_TYPE_NUM),
+        MD_FIELD("tax_rate_bps", "Tax Rate", COL_TYPE_NUM)
     ),
 };
 const size_t md_products_child_columns_count = ARRAY_LEN(md_products_child_columns);
@@ -51,7 +51,7 @@ const size_t md_products_child_columns_count = ARRAY_LEN(md_products_child_colum
 static MD_Column md_pos_variant_columns[] = {
     { .name = "variant_name", .label = "Variant", .flags = COL_TYPE_TEXT },
     { .name = "sku", .label = "SKU", .flags = COL_TYPE_TEXT },
-    { .name = "price_delta", .label = "\xCE\x94 Price", .flags = COL_TYPE_NUM },
+    { .name = "price_delta_minor", .label = "\xCE\x94 Price", .flags = COL_TYPE_NUM },
     { .name = "attributes", .label = "Attributes", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
 };
 
@@ -61,7 +61,7 @@ static MD_Column md_pos_stock_child_columns[] = {
     { .name = "variant_id", .label = "Variant", .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
  .fk_table = "product_variants",
       .fk_label = "variant_name" },
-    { .name = "quantity", .label = "Qty", .flags = COL_TYPE_NUM },
+    { .name = "quantity_milli", .label = "Qty", .flags = COL_TYPE_NUM },
 };
 
 // Pictures child tab: fixed kind enum (shared with the server-side
@@ -127,16 +127,19 @@ static bool create_product(db_t *db, String_View *fields, size_t count) {
     if (count < 8) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO products "
-                         "(name, sku, barcode, base_price, cost_price, "
-                          "tax_rate, category_id, product_type_dict_id) "
+                         "(name, sku, barcode, base_price_minor, "
+                          "cost_price_minor, tax_rate_bps, category_id, "
+                          "product_type_dict_id) "
                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
         [SQL_MYSQL]    = "INSERT INTO products "
-                         "(name, sku, barcode, base_price, cost_price, "
-                          "tax_rate, category_id, product_type_dict_id) "
+                         "(name, sku, barcode, base_price_minor, "
+                          "cost_price_minor, tax_rate_bps, category_id, "
+                          "product_type_dict_id) "
                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
         [SQL_POSTGRES] = "INSERT INTO products "
-                         "(name, sku, barcode, base_price, cost_price, "
-                          "tax_rate, category_id, product_type_dict_id) "
+                         "(name, sku, barcode, base_price_minor, "
+                          "cost_price_minor, tax_rate_bps, category_id, "
+                          "product_type_dict_id) "
                          "VALUES ($1, $2, $3, $4, $5, $6, $7, $8);",
     };
     sql_stmt stmt = {0};
@@ -145,9 +148,9 @@ static bool create_product(db_t *db, String_View *fields, size_t count) {
     if (!sql_bind(&stmt, 1, SQL_SV(fields[0])))   return_defer(false);  // name
     if (!sql_bind(&stmt, 2, SQL_SV(fields[1])))   return_defer(false);  // sku
     if (!sql_bind(&stmt, 3, sql_fgsv(fields[2]))) return_defer(false);  // barcode
-    if (!sql_bind(&stmt, 4, sql_num(fields[3])))  return_defer(false);  // base_price
-    if (!sql_bind(&stmt, 5, sql_num(fields[4])))  return_defer(false);  // cost_price
-    if (!sql_bind(&stmt, 6, sql_num(fields[5])))  return_defer(false);  // tax_rate
+    if (!sql_bind(&stmt, 4, sql_num(fields[3])))  return_defer(false);  // base minor
+    if (!sql_bind(&stmt, 5, sql_num(fields[4])))  return_defer(false);  // cost minor
+    if (!sql_bind(&stmt, 6, sql_num(fields[5])))  return_defer(false);  // tax bps
     if (!sql_bind(&stmt, 7, sql_fgsv(fields[6]))) return_defer(false);  // category_id
     if (!sql_bind(&stmt, 8, sql_fgsv(fields[7]))) return_defer(false);  // type dict
     if (!sql_final_step(&stmt))                   return_defer(false);
@@ -165,9 +168,12 @@ static bool update_product(db_t *db, String_View *fields, size_t count,
                          "name = COALESCE(NULLIF(?, ''), name), "
                          "sku = COALESCE(NULLIF(?, ''), sku), "
                          "barcode = COALESCE(NULLIF(?, ''), barcode), "
-                         "base_price = COALESCE(NULLIF(?, ''), base_price), "
-                         "cost_price = COALESCE(NULLIF(?, ''), cost_price), "
-                         "tax_rate = COALESCE(NULLIF(?, ''), tax_rate), "
+                         "base_price_minor = COALESCE(NULLIF(?, ''), "
+                         "base_price_minor), "
+                         "cost_price_minor = COALESCE(NULLIF(?, ''), "
+                         "cost_price_minor), "
+                         "tax_rate_bps = COALESCE(NULLIF(?, ''), "
+                         "tax_rate_bps), "
                          "category_id = COALESCE(NULLIF(?, ''), category_id), "
                          "product_type_dict_id = COALESCE(NULLIF(?, ''), "
                          "product_type_dict_id) "
@@ -176,9 +182,12 @@ static bool update_product(db_t *db, String_View *fields, size_t count,
                          "name = COALESCE(NULLIF(?, ''), name), "
                          "sku = COALESCE(NULLIF(?, ''), sku), "
                          "barcode = COALESCE(NULLIF(?, ''), barcode), "
-                         "base_price = COALESCE(NULLIF(?, ''), base_price), "
-                         "cost_price = COALESCE(NULLIF(?, ''), cost_price), "
-                         "tax_rate = COALESCE(NULLIF(?, ''), tax_rate), "
+                         "base_price_minor = COALESCE(NULLIF(?, ''), "
+                         "base_price_minor), "
+                         "cost_price_minor = COALESCE(NULLIF(?, ''), "
+                         "cost_price_minor), "
+                         "tax_rate_bps = COALESCE(NULLIF(?, ''), "
+                         "tax_rate_bps), "
                          "category_id = COALESCE(NULLIF(?, ''), category_id), "
                          "product_type_dict_id = COALESCE(NULLIF(?, ''), "
                          "product_type_dict_id) "
@@ -187,9 +196,12 @@ static bool update_product(db_t *db, String_View *fields, size_t count,
                          "name = COALESCE(NULLIF($1, ''), name), "
                          "sku = COALESCE(NULLIF($2, ''), sku), "
                          "barcode = COALESCE(NULLIF($3, ''), barcode), "
-                         "base_price = COALESCE(NULLIF($4, ''), base_price), "
-                         "cost_price = COALESCE(NULLIF($5, ''), cost_price), "
-                         "tax_rate = COALESCE(NULLIF($6, ''), tax_rate), "
+                         "base_price_minor = COALESCE(NULLIF($4, ''), "
+                         "base_price_minor), "
+                         "cost_price_minor = COALESCE(NULLIF($5, ''), "
+                         "cost_price_minor), "
+                         "tax_rate_bps = COALESCE(NULLIF($6, ''), "
+                         "tax_rate_bps), "
                          "category_id = COALESCE(NULLIF($7, ''), category_id), "
                          "product_type_dict_id = COALESCE(NULLIF($8, ''), "
                          "product_type_dict_id) "
@@ -245,7 +257,7 @@ defer:
 
 static const char *prd_fields[] = { "name", "sku" };
 static const char *prd_opt_fields[] = {
-    "barcode", "base_price", "cost_price", "tax_rate",
+    "barcode", "base_price_minor", "cost_price_minor", "tax_rate_bps",
     "category_id", "product_type_dict_id",
 };
 SERVE_CREATE(pos_products, product, prd_fields, prd_opt_fields)

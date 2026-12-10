@@ -32,7 +32,7 @@
 <c> } else {</c>
 <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
   <c> for (size_t i = 0; i < row_count; ++i) {</c>
-  <c> Shop_Row *r = &rows[i]; bool out = r->stock <= 0; </c>
+  <c> Shop_Row *r = &rows[i]; bool out = r->stock_milli <= 0; </c>
   <div class="bg-mantle border border-surface0 flex flex-col">
   <a href="/product/<c> ESCAPED(r->id); </c>"
      class="bg-blue/10 h-40 flex items-center justify-center text-blue font-bold text-4xl">
@@ -47,13 +47,13 @@
     <c> ESCAPED(r->sku); </c> · <c> ESCAPED(r->cat); </c>
   </div>
   <div class="text-lg font-semibold text-blue">
-    <c> STR(shop_money(r->price)); </c>
+    <c> STR(shop_money_minor(r->price_minor, r->cur)); </c>
   </div>
   <div class="text-sm <c> if (out) {</c>text-red">
     <c> ESCAPED(tr("shop.out_of_stock", "missing translation")); </c>
     <c> } else {</c>text-green">
     <c> ESCAPED(tr("shop.in_stock", "missing translation")); </c>
-    <c> sb_appendf(&content, "%.0f", r->stock); </c>
+    <c> sb_appendf(&content, "%lld", r->stock_milli / 1000); </c>
     <c> } </c>
   </div>
 </div>

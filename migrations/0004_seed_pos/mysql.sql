@@ -25,10 +25,13 @@ INSERT IGNORE INTO categories (id, parent_id, cat_code, name, created_at) VALUES
 
 -- ---------------------------------------------------------------------------
 -- 3. Products: 50 rows = 10 Khmer nouns x 5 adjectives (unique names via
---    the row number), category cycles, price = 15 + n*37 % 900.
+--    the row number), category cycles, price = 15 + n*37 % 900 USD.
+--    Money is integer minor units: products carry USD cents with
+--    base_currency='USD' and tax_rate is basis points (0.1 = 1000 bps).
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO products (id, category_id, product_type_dict_id, sku, name,
-                                base_price, cost_price, tax_rate, created_at)
+                                base_currency, base_price_minor, cost_price_minor,
+                                tax_rate_bps, created_at)
 WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 50)
 SELECT 'sd-prod-' || LPAD(n, 3, '0'),
        'sd-cat-' || ((n - 1) % 5 + 1),
@@ -55,9 +58,10 @@ SELECT 'sd-prod-' || LPAD(n, 3, '0'),
              SELECT 10, 'ថាសផ្ទុក') u
         WHERE u.i = (n % 10) + 1)
        || ' ' || n,
-       ROUND(15.0 + ((n * 37) % 900), 2),
-       ROUND((15.0 + ((n * 37) % 900)) * 0.6, 2),
-       CASE WHEN n % 4 = 0 THEN 0.1 ELSE 0.0 END,
+       'USD',
+       (15 + ((n * 37) % 900)) * 100,
+       (15 + ((n * 37) % 900)) * 60, -- 60% of the price, in cents
+       CASE WHEN n % 4 = 0 THEN 1000 ELSE 0 END,
        DATE_SUB(UTC_TIMESTAMP(), INTERVAL 200 DAY)
 FROM seq;
 
@@ -65,30 +69,32 @@ FROM seq;
 -- 4. One variant per product (black/white, some with a price bump)
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO product_variants (id, product_id, sku, variant_name,
-                                        price_delta, created_at)
+                                        price_delta_minor, created_at)
 WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 50)
 SELECT 'sd-var-' || LPAD(n, 3, '0'),
        'sd-prod-' || LPAD(n, 3, '0'),
        'SD-V-' || LPAD(n, 3, '0'),
        CASE WHEN n % 2 = 0 THEN 'ពណ៌ខ្មៅ' ELSE 'ពណ៌ស' END || ' · ' || LPAD(n, 3, '0'),
-       CASE WHEN n % 4 = 0 THEN 20000.0 ELSE 0.0 END,
+       CASE WHEN n % 4 = 0 THEN 2000000 ELSE 0 END,
        DATE_SUB(UTC_TIMESTAMP(), INTERVAL 200 DAY)
 FROM seq;
 
 -- ---------------------------------------------------------------------------
 -- 5. Stock for every product. The first six sit at/below their min so the
---    low-stock report has rows (quantity <= min_threshold).
+--    low-stock report has rows (quantity_milli <= min_threshold_milli).
+--    Quantities are milli-units: 1000 = 1.000 unit.
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO inventory_stocks (id, org_unit_id, product_id, variant_id,
-                                        quantity, min_threshold, max_threshold, created_at)
+                                        quantity_milli, min_threshold_milli,
+                                        max_threshold_milli, created_at)
 WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 50)
 SELECT 'sd-stock-' || LPAD(n, 3, '0'),
        'sd-ou-phm',
        'sd-prod-' || LPAD(n, 3, '0'),
        'sd-var-' || LPAD(n, 3, '0'),
-       CASE WHEN n <= 6 THEN 2 + n ELSE 10 + ((n * 7) % 120) END,
-       CASE WHEN n <= 6 THEN 10.0 ELSE 5.0 END,
-       200.0,
+       CASE WHEN n <= 6 THEN (2 + n) * 1000 ELSE (10 + ((n * 7) % 120)) * 1000 END,
+       CASE WHEN n <= 6 THEN 10000 ELSE 5000 END,
+       200000,
        DATE_SUB(UTC_TIMESTAMP(), INTERVAL 190 DAY)
 FROM seq;
 
@@ -96,14 +102,14 @@ FROM seq;
 -- 6. Customers (loyalty varies)
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO customers (id, customer_type_dict_id, loyalty_points, created_at) VALUES
-    ('sd-cus-1', 'TEIR_2', 240, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 120 DAY)),
-    ('sd-cus-2', 'TEIR_1', 35,  DATE_SUB(UTC_TIMESTAMP(), INTERVAL 120 DAY)),
-    ('sd-cus-3', 'TEIR_3', 860, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 115 DAY)),
-    ('sd-cus-4', 'TEIR_1', 10,  DATE_SUB(UTC_TIMESTAMP(), INTERVAL 115 DAY)),
-    ('sd-cus-5', 'TEIR_2', 415, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 110 DAY)),
-    ('sd-cus-6', 'TEIR_3', 720, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 110 DAY)),
-    ('sd-cus-7', 'TEIR_1', 55,  DATE_SUB(UTC_TIMESTAMP(), INTERVAL 105 DAY)),
-    ('sd-cus-8', 'TEIR_2', 330, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 105 DAY));
+    ('sd-cus-1', 'TIER_2', 240, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 120 DAY)),
+    ('sd-cus-2', 'TIER_1', 35,  DATE_SUB(UTC_TIMESTAMP(), INTERVAL 120 DAY)),
+    ('sd-cus-3', 'TIER_3', 860, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 115 DAY)),
+    ('sd-cus-4', 'TIER_1', 10,  DATE_SUB(UTC_TIMESTAMP(), INTERVAL 115 DAY)),
+    ('sd-cus-5', 'TIER_2', 415, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 110 DAY)),
+    ('sd-cus-6', 'TIER_3', 720, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 110 DAY)),
+    ('sd-cus-7', 'TIER_1', 55,  DATE_SUB(UTC_TIMESTAMP(), INTERVAL 105 DAY)),
+    ('sd-cus-8', 'TIER_2', 330, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 105 DAY));
 
 -- ---------------------------------------------------------------------------
 -- 7. Users: 3 staff accounts + 5 customer accounts (users.customer_id is
@@ -169,52 +175,60 @@ INSERT IGNORE INTO user_roles (id, user_id, role_id, created_at) VALUES
     ('sd-ur-3', 'sd-user-3', 'sd-role-driver',  DATE_SUB(UTC_TIMESTAMP(), INTERVAL 135 DAY));
 
 -- ---------------------------------------------------------------------------
--- 10. Cash shifts (one closed, one still open)
+-- 10. Cash shifts (one closed/locked, one still open). Money is integer
+--     minor units: the seeded float dollars become USD cents (x100).
 -- ---------------------------------------------------------------------------
-INSERT IGNORE INTO cash (id, org_unit_id, staff_id, opened_at, closed_at,
-                                   opening_cash, closing_cash, expected_cash,
-                                   status, notes, created_at) VALUES
+INSERT IGNORE INTO pos_shifts (id, org_unit_id, staff_id, opened_at, closed_at,
+                                  opening_khr, opening_usd_cents,
+                                  status, notes, created_at) VALUES
     ('sd-shift-1', 'sd-ou-phm', 'sd-stf-1',
      DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 DAY), INTERVAL 8 HOUR),
      DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 DAY), INTERVAL 17 HOUR),
-     200.0, 512.5, 512.5, 'CLOSED', 'សុតសិល',
+     0, 20000, 'LOCKED', 'សុតសិល',
      DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 DAY)),
     ('sd-shift-2', 'sd-ou-phm', 'sd-stf-2',
      DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY), INTERVAL 8 HOUR),
-     NULL, 150.0, NULL, NULL, 'OPEN', NULL,
+     NULL, 0, 15000, 'OPEN', NULL,
      DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY));
 
 -- ---------------------------------------------------------------------------
 -- 11. Order lines first (2 per order, 42 orders): FKs are off, so the
---     orders can then carry subtotals that equal SUM(total_line).
+--     orders can then carry subtotals that equal SUM(total_line_minor).
+--     unit_price_minor = product's USD cents, qty_milli = qty x 1000,
+--     cogs_khr freezes cost in KHR at 4,000 KHR/USD (seed FX rate).
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO order_items (id, order_id, product_id, variant_id,
-                                   unit_price, unit_cost, quantity,
-                                   discount_amount, tax_amount, total_line, created_at)
+                                   unit_price_minor, qty_milli,
+                                   discount_minor, tax_minor, total_line_minor,
+                                   cogs_khr, created_at)
 WITH RECURSIVE o(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM o WHERE n < 42),
                k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < 2)
 SELECT 'sd-item-' || LPAD(o.n, 3, '0') || '-' || k.i,
        'sd-ord-' || LPAD(o.n, 3, '0'),
        'sd-prod-' || LPAD(((o.n * 3 + k.i * 7) % 50) + 1, 3, '0'),
        'sd-var-' || LPAD(((o.n * 3 + k.i * 7) % 50) + 1, 3, '0'),
-       p.base_price,
-       p.cost_price,
-       ((o.n + k.i) % 4) + 1,
-       0.0,
-       0.0,
-       ROUND(p.base_price * (((o.n + k.i) % 4) + 1), 2),
+       p.base_price_minor,
+       (((o.n + k.i) % 4) + 1) * 1000,
+       0,
+       0,
+       p.base_price_minor * (((o.n + k.i) % 4) + 1),
+       p.cost_price_minor * (((o.n + k.i) % 4) + 1) * 40,
        DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL (((42 - o.n) DIV 3)) DAY), INTERVAL (((o.n % 9) + 8)) HOUR)
 FROM o, k, products p
 WHERE p.id = 'sd-prod-' || LPAD(((o.n * 3 + k.i * 7) % 50) + 1, 3, '0');
 
 -- ---------------------------------------------------------------------------
 -- 12. Orders across the last 14 days. subtotal/total = sum of the lines
---     (+ delivery fee every third order).
+--     (+ delivery fee every third order). Orders are USD sales at the
+--     seed FX rate 4,000.00 KHR/USD (fx_rate_x100 = 400000),
+--     base_total_khr = total_amount_minor x 40 (cents -> Riels).
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO orders (id, org_unit_id, shift_id, customer_id, staff_id,
                               order_number, order_status_dict_id,
-                              subtotal, discount_amount, tax_amount,
-                              delivery_fee, total_amount,
+                              currency_code, fx_rate_x100,
+                              subtotal_minor, discount_minor, tax_minor,
+                              delivery_fee_minor, total_amount_minor,
+                              base_total_khr,
                               created_at, updated_at)
 WITH RECURSIVE n(k) AS (SELECT 1 UNION ALL SELECT k + 1 FROM n WHERE k < 42)
 SELECT 'sd-ord-' || LPAD(k, 3, '0'),
@@ -234,36 +248,58 @@ SELECT 'sd-ord-' || LPAD(k, 3, '0'),
              SELECT 5, 'DELIVERED' UNION ALL
              SELECT 6, 'CANCELLED') s
         WHERE s.i = (k % 6) + 1),
-       (SELECT ROUND(SUM(i.total_line), 2)
+       'USD',
+       400000,
+       (SELECT SUM(i.total_line_minor)
           FROM order_items i
          WHERE i.order_id = 'sd-ord-' || LPAD(k, 3, '0')),
-       0.0, 0.0,
-       CASE WHEN k % 3 = 0 THEN 3.5 ELSE 0.0 END,
-       (SELECT ROUND(SUM(i.total_line), 2)
+       0, 0,
+       CASE WHEN k % 3 = 0 THEN 350 ELSE 0 END,
+       (SELECT SUM(i.total_line_minor)
           FROM order_items i
          WHERE i.order_id = 'sd-ord-' || LPAD(k, 3, '0'))
-       + CASE WHEN k % 3 = 0 THEN 3.5 ELSE 0.0 END,
+       + CASE WHEN k % 3 = 0 THEN 350 ELSE 0 END,
+       ((SELECT SUM(i.total_line_minor)
+           FROM order_items i
+          WHERE i.order_id = 'sd-ord-' || LPAD(k, 3, '0'))
+        + CASE WHEN k % 3 = 0 THEN 350 ELSE 0 END) * 40,
        DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL (((42 - k) DIV 3)) DAY), INTERVAL (((k % 9) + 8)) HOUR),
        DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL (((42 - k) DIV 3)) DAY), INTERVAL (((k % 9) + 8)) HOUR)
 FROM n;
 
 -- ---------------------------------------------------------------------------
--- 13. Payments. one per order, every 4th pays half (total_paid < total),
+-- 13. Payments. one per order, every 4th pays half (applied < total),
 --     every 7th still PENDING (excluded from the report's paid sum).
+--     received_by_staff_id mirrors the order's cashier (seed has no
+--     session), money follows the order's USD currency + FX rate.
 -- ---------------------------------------------------------------------------
-INSERT IGNORE INTO payments (id, order_id, payment_method_dict_id, amount,
+INSERT IGNORE INTO payments (id, order_id, shift_id, received_by_staff_id,
+                                payment_method_dict_id, payment_type,
+                                currency_code, fx_rate_x100,
+                                tendered_minor, change_minor,
+                                applied_minor, base_amount_khr,
                                 payment_status, transaction_ref, created_at)
 WITH RECURSIVE n(k) AS (SELECT 1 UNION ALL SELECT k + 1 FROM n WHERE k < 42)
 SELECT 'sd-pay-' || LPAD(k, 3, '0'),
        'sd-ord-' || LPAD(k, 3, '0'),
+       o.shift_id,
+       o.staff_id,
        (SELECT m.id FROM
             (SELECT 1 AS i, 'CASH' AS id UNION ALL
              SELECT 2, 'CARD' UNION ALL
              SELECT 3, 'KHQR' UNION ALL
              SELECT 4, 'TRANSFER') m
         WHERE m.i = (k % 4) + 1),
-       CASE WHEN k % 4 = 0 THEN ROUND(o.total_amount * 0.5, 2)
-            ELSE o.total_amount END,
+       'PAYMENT',
+       o.currency_code,
+       o.fx_rate_x100,
+       CASE WHEN k % 4 = 0 THEN o.total_amount_minor DIV 2
+            ELSE o.total_amount_minor END,
+       0,
+       CASE WHEN k % 4 = 0 THEN o.total_amount_minor DIV 2
+            ELSE o.total_amount_minor END,
+       (CASE WHEN k % 4 = 0 THEN o.total_amount_minor DIV 2
+             ELSE o.total_amount_minor END) * 40,
        CASE WHEN k % 7 = 0 THEN 'PENDING' ELSE 'COMPLETED' END,
        'TXN-SD-' || LPAD(k, 4, '0'),
        o.created_at
@@ -275,7 +311,7 @@ JOIN orders o ON o.id = 'sd-ord-' || LPAD(k, 3, '0');
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO deliveries (id, order_id, driver_staff_id, delivery_status,
                                   recipient_name, recipient_phone, delivery_address,
-                                  delivery_cost, dispatched_at, delivered_at, created_at)
+                                  delivery_cost_khr, dispatched_at, delivered_at, created_at)
 WITH RECURSIVE n(k) AS (SELECT 3 UNION ALL SELECT k + 3 FROM n WHERE k < 42)
 SELECT 'sd-del-' || LPAD(k, 3, '0'),
        'sd-ord-' || LPAD(k, 3, '0'),
@@ -297,7 +333,7 @@ SELECT 'sd-del-' || LPAD(k, 3, '0'),
              SELECT 2, 'ផ្លូវសម្តេចជុំ ភ្នំពេញ' UNION ALL
              SELECT 3, 'ផ្លូវ៦០៦ ភ្នំពេញ') a
         WHERE a.i = ((k / 3) % 3) + 1),
-       2.0 + (k % 4),
+       ((2 + (k % 4)) * 4000),
        o.created_at,
        CASE WHEN ((k / 3) % 4) + 1 = 3
             THEN DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL (((42 - k) DIV 3)) DAY), INTERVAL (((k % 9) + 10)) HOUR)
@@ -308,15 +344,17 @@ JOIN orders o ON o.id = 'sd-ord-' || LPAD(k, 3, '0');
 
 -- ---------------------------------------------------------------------------
 -- 15. Ledger: one CREDIT row per completed payment with a running balance,
---     plus a handful of EXPENSE debits.
+--     plus a handful of EXPENSE debits. financial_ledgers itself stays on
+--     its legacy REAL dollars until 0010 replaces it with journal_lines,
+--     the payment source is integer cents, divided back to dollars here.
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO financial_ledgers (id, org_unit_id, reference_type, reference_id,
                                          account_code, entry_type, amount, balance,
                                          description, created_at)
 SELECT 'sd-led-' || substr(p.id, 8),
        'sd-ou-phm', 'ORDER_PAYMENT', p.id,
-       'CASH', 'CREDIT', p.amount,
-       ROUND(SUM(p.amount) OVER (ORDER BY p.created_at, p.id), 2),
+       'CASH', 'CREDIT', p.applied_minor / 100.0,
+       SUM(p.applied_minor) OVER (ORDER BY p.created_at, p.id) / 100.0,
        'ប្រាក់ចំណូលពីកម្មង់ ' ||
            (SELECT o.order_number FROM orders o WHERE o.id = p.order_id),
        p.created_at
@@ -364,13 +402,13 @@ INSERT IGNORE INTO system_alerts (id, user_id, order_id, alert_type, raw_payload
 INSERT IGNORE INTO audit_logs (id, user_id, table_name, record_id, action,
                                   old_values, new_values, created_at) VALUES
     ('sd-aud-1', 'sd-user-2', 'products', 'sd-prod-001', 'UPDATE',
-     '{"base_price": 45.0}', '{"base_price": 52.0}',
+     '{"base_price_minor": 4500}', '{"base_price_minor": 5200}',
      DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 4 DAY), INTERVAL 10 HOUR)),
     ('sd-aud-2', 'sd-user-1', 'orders', 'sd-ord-001', 'INSERT',
-     NULL, '{"order_number": "SD-ORD-001", "total_amount": 96.5}',
+     NULL, '{"order_number": "SD-ORD-001", "total_amount_minor": 9650}',
      DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 14 DAY), INTERVAL 8 HOUR)),
     ('sd-aud-3', 'sd-user-3', 'inventory_stocks', 'sd-stock-001', 'UPDATE',
-     '{"quantity": 20}', '{"quantity": 3}',
+     '{"quantity_milli": 20000}', '{"quantity_milli": 3000}',
      DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 DAY), INTERVAL 11 HOUR)),
     ('sd-aud-4', 'sd-user-2', 'customers', 'sd-cus-3', 'UPDATE',
      '{"loyalty_points": 700}', '{"loyalty_points": 860}',

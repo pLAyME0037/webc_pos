@@ -68,8 +68,9 @@ void shop_cart_load(Serve_Context *sc, Shop_Cart *cart) {
     db_t *db = open_webc_db();
     if (!db) return;
     static const char sql[] =
-        "SELECT p.name, p.sku, p.base_price, p.cost_price, "
-        "COALESCE((SELECT SUM(s.quantity) FROM inventory_stocks s "
+        "SELECT p.name, p.sku, p.base_price_minor, p.cost_price_minor, "
+        "p.base_currency, "
+        "COALESCE((SELECT SUM(s.quantity_milli) FROM inventory_stocks s "
         "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0) "
         "FROM products p WHERE p.id = ? AND p.deleted_at IS NULL;";
     for (size_t i = 0; i < cart->count; ++i) {
@@ -84,12 +85,17 @@ void shop_cart_load(Serve_Context *sc, Shop_Cart *cart) {
                      sql_col_text(&stmt, 1) ? sql_col_text(&stmt, 1) : "");
             const char *p = sql_col_text(&stmt, 2);
             const char *c = sql_col_text(&stmt, 3);
-            const char *s = sql_col_text(&stmt, 4);
-            it->price = p && p[0] ? atof(p) : 0.0;
-            it->cost = c && c[0] ? atof(c) : 0.0;
-            it->stock = s && s[0] ? atof(s) : 0.0;
+            snprintf(it->cur, sizeof(it->cur), "%s",
+                     sql_col_text(&stmt, 4) ? sql_col_text(&stmt, 4) : "KHR");
+            const char *s = sql_col_text(&stmt, 5);
+            it->price_minor = p ? atoll(p) : 0;
+            it->cost_minor = c ? atoll(c) : 0;
+            it->stock_milli = s ? atoll(s) : 0;
             it->valid = true;
-            cart->subtotal += it->price * it->qty;
+            if (!cart->cur[0]) {
+                snprintf(cart->cur, sizeof(cart->cur), "%s", it->cur);
+            }
+            cart->subtotal_minor += it->price_minor * it->qty;
         }
         sql_finalize(&stmt);
     }
@@ -182,7 +188,8 @@ String_Builder *sb = &content;
 static bool load_posted_product(Serve_Context *sc, String_View *pid,
                                 int *qty, char *name, size_t name_sz,
                                 char *sku, size_t sku_sz,
-                                double *price, double *cost, double *stock) {
+                                long long *price, long long *cost,
+                                long long *stock) {
     String_View qv = form_text(sb_to_sv(sc->request), sb_to_sv(sc->body),
                                "qty");
     *qty = qty_parse(qv, 1);
@@ -190,8 +197,8 @@ static bool load_posted_product(Serve_Context *sc, String_View *pid,
     db_t *db = open_webc_db();
     if (!db) return false;
     static const char sql[] =
-        "SELECT p.name, p.sku, p.base_price, p.cost_price, "
-        "COALESCE((SELECT SUM(s.quantity) FROM inventory_stocks s "
+        "SELECT p.name, p.sku, p.base_price_minor, p.cost_price_minor, "
+        "COALESCE((SELECT SUM(s.quantity_milli) FROM inventory_stocks s "
         "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0) "
         "FROM products p WHERE p.id = ? AND p.deleted_at IS NULL;";
     bool found = false;
@@ -206,9 +213,9 @@ static bool load_posted_product(Serve_Context *sc, String_View *pid,
         const char *p = sql_col_text(&stmt, 2);
         const char *c = sql_col_text(&stmt, 3);
         const char *s = sql_col_text(&stmt, 4);
-        *price = p && p[0] ? atof(p) : 0.0;
-        *cost = c && c[0] ? atof(c) : 0.0;
-        *stock = s && s[0] ? atof(s) : 0.0;
+        *price = p ? atoll(p) : 0;
+        *cost = c ? atoll(c) : 0;
+        *stock = s ? atoll(s) : 0;
         found = true;
     }
     sql_finalize(&stmt);
@@ -222,7 +229,7 @@ static void cart_add_common(Serve_Context *sc, bool replace_whole_cart,
     if (!form_pid(sc, &pid)) { serve_error(sc, 400); return; }
 
     char name[160] = {0}, sku[64] = {0};
-    double price = 0, cost = 0, stock = 0;
+    long long price = 0, cost = 0, stock = 0;
     int qty = 1;
     if (!load_posted_product(sc, &pid, &qty, name, sizeof(name),
                              sku, sizeof(sku), &price, &cost, &stock)) {

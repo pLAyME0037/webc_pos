@@ -183,15 +183,16 @@ SELECT
     ou.ou_name AS branch_name,
     cu.name AS customer_name,
     su.name AS cashier_name,
-    o.subtotal,
-    o.discount_amount,
-    o.tax_amount,
-    o.delivery_fee,
-    o.total_amount,
+    o.currency_code,
+    o.subtotal_minor,
+    o.discount_minor,
+    o.tax_minor,
+    o.delivery_fee_minor,
+    o.total_amount_minor,
+    o.base_total_khr,
     d.delivery_status,
-    d.delivery_cost AS driver_payout_cost,
-    (o.delivery_fee - IFNULL(d.delivery_cost, 0.0)) AS delivery_net_margin,
-    IFNULL(p.paid, 0.0) AS total_paid
+    d.delivery_cost_khr AS driver_payout_cost_khr,
+    IFNULL(p.paid_khr, 0) AS total_paid_khr
 FROM orders o
 JOIN org_units ou ON o.org_unit_id = ou.id
 JOIN staff st ON o.staff_id = st.id
@@ -200,7 +201,10 @@ LEFT JOIN (SELECT customer_id, MIN(name) AS name FROM users
            WHERE customer_id IS NOT NULL AND deleted_at IS NULL
            GROUP BY customer_id) cu ON cu.customer_id = o.customer_id
 LEFT JOIN deliveries d ON o.id = d.order_id AND d.deleted_at IS NULL
-LEFT JOIN (SELECT order_id, SUM(amount) AS paid FROM payments
-           WHERE payment_status = 'COMPLETED' AND deleted_at IS NULL
+LEFT JOIN (SELECT order_id,
+                  SUM(CASE WHEN payment_type = 'PAYMENT' THEN base_amount_khr
+                           ELSE -base_amount_khr END) AS paid_khr
+           FROM payments
+           WHERE payment_status = 'COMPLETED'
            GROUP BY order_id) p ON p.order_id = o.id
 WHERE o.deleted_at IS NULL;

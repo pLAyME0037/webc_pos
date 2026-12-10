@@ -11,61 +11,97 @@
 // child tab (stock_id rides the form's query string). reference_type is
 // the free enum ORDER | PURCHASE | ADJUST | RETURN; note stays on its
 // DEFAULT NULL (not a form column).
+//
+// Phase 1: append-only history. Quantities are milli-units (1000 = 1),
+// money is integer KHR, created_by (users.id) is NOT NULL - the form
+// carries it, empty -> the first seeded user (same deterministic
+// fallback the shop checkout uses for its org/staff). No soft-delete:
+// stock_ledger has no deleted_at and never will.
 // =========================================================================
 
 static bool create_pos_ledger(db_t *db, String_View *fields, size_t count) {
-    if (count < 5) return false;
+    if (count < 6) return false;
+    // fields: reference_type, reference_id, qty_change_milli,
+    //         balance_after_milli, created_by (opt), stock_id (opt)
+    String_View created_by = fields[4];
+    char fallback[64];
+    if (created_by.count == 0) {
+        // Copy the id out before finalize: sqlite column text dies with
+        // the statement, and a dangling bind would fail the users FK.
+        sql_stmt st = {0};
+        if (sql_prepare(db,
+                "SELECT id FROM users ORDER BY id LIMIT 1;", &st)
+            && sql_step(&st) == SQL_ROW
+            && sql_col_text(&st, 0)) {
+            snprintf(fallback, sizeof fallback, "%s",
+                     sql_col_text(&st, 0));
+            created_by = sv_from_cstr(fallback);
+        }
+        sql_finalize(&st);
+        if (created_by.count == 0) return false;
+    }
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO stock_ledger "
                          "(stock_id, reference_type, reference_id, "
-                          "quantity_change, balance_after) "
-                         "VALUES (?, ?, ?, ?, ?);",
+                          "qty_change_milli, balance_after_milli, "
+                          "created_by) "
+                         "VALUES (?, ?, ?, ?, ?, ?);",
         [SQL_MYSQL]    = "INSERT INTO stock_ledger "
                          "(stock_id, reference_type, reference_id, "
-                          "quantity_change, balance_after) "
-                         "VALUES (?, ?, ?, ?, ?);",
+                          "qty_change_milli, balance_after_milli, "
+                          "created_by) "
+                         "VALUES (?, ?, ?, ?, ?, ?);",
         [SQL_POSTGRES] = "INSERT INTO stock_ledger "
                          "(stock_id, reference_type, reference_id, "
-                          "quantity_change, balance_after) "
-                         "VALUES ($1, $2, $3, $4, $5);",
+                          "qty_change_milli, balance_after_milli, "
+                          "created_by) "
+                         "VALUES ($1, $2, $3, $4, $5, $6);",
     };
     sql_stmt stmt = {0};
     bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
-    if (!sql_bind(&stmt, 1, sql_fgsv(fields[4]))) return_defer(false);  // stock
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[0])))   return_defer(false);  // type
-    if (!sql_bind(&stmt, 3, sql_fgsv(fields[1]))) return_defer(false);  // ref id
-    if (!sql_bind(&stmt, 4, sql_num(fields[2])))  return_defer(false);  // change
-    if (!sql_bind(&stmt, 5, sql_num(fields[3])))  return_defer(false);  // balance
-    if (!sql_final_step(&stmt))                   return_defer(false);
+    if (!sql_prepare(db, q[db->lang], &stmt))      return_defer(false);
+    if (!sql_bind(&stmt, 1, sql_fgsv(fields[5])))  return_defer(false);  // stock
+    if (!sql_bind(&stmt, 2, SQL_SV(fields[0])))    return_defer(false);  // type
+    if (!sql_bind(&stmt, 3, sql_fgsv(fields[1])))  return_defer(false);  // ref id
+    if (!sql_bind(&stmt, 4, sql_num(fields[2])))   return_defer(false);  // change
+    if (!sql_bind(&stmt, 5, sql_num(fields[3])))   return_defer(false);  // balance
+    if (!sql_bind(&stmt, 6, SQL_SV(created_by)))   return_defer(false);  // user
+    if (!sql_final_step(&stmt))                    return_defer(false);
 defer:
     sql_finalize(&stmt);
     return result;
 }
 
-// stock_id is never UPDATEd (a log entry belongs to its stock row).
+// stock_id is never UPDATEd (a log entry belongs to its stock row);
+// created_by stays too (the doer of record never changes).
 static bool update_pos_ledger(db_t *db, String_View *fields, size_t count,
                               String_View id)
 {
-    if (count < 5) return false;
+    if (count < 6) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE stock_ledger SET "
                          "reference_type = COALESCE(NULLIF(?, ''), reference_type), "
                          "reference_id = COALESCE(NULLIF(?, ''), reference_id), "
-                         "quantity_change = COALESCE(NULLIF(?, ''), quantity_change), "
-                         "balance_after = COALESCE(NULLIF(?, ''), balance_after) "
+                         "qty_change_milli = COALESCE(NULLIF(?, ''), "
+                         "qty_change_milli), "
+                         "balance_after_milli = COALESCE(NULLIF(?, ''), "
+                         "balance_after_milli) "
                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE stock_ledger SET "
                          "reference_type = COALESCE(NULLIF(?, ''), reference_type), "
                          "reference_id = COALESCE(NULLIF(?, ''), reference_id), "
-                         "quantity_change = COALESCE(NULLIF(?, ''), quantity_change), "
-                         "balance_after = COALESCE(NULLIF(?, ''), balance_after) "
+                         "qty_change_milli = COALESCE(NULLIF(?, ''), "
+                         "qty_change_milli), "
+                         "balance_after_milli = COALESCE(NULLIF(?, ''), "
+                         "balance_after_milli) "
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE stock_ledger SET "
                          "reference_type = COALESCE(NULLIF($1, ''), reference_type), "
                          "reference_id = COALESCE(NULLIF($2, ''), reference_id), "
-                         "quantity_change = COALESCE(NULLIF($3, ''), quantity_change), "
-                         "balance_after = COALESCE(NULLIF($4, ''), balance_after) "
+                         "qty_change_milli = COALESCE(NULLIF($3, ''), "
+                         "qty_change_milli), "
+                         "balance_after_milli = COALESCE(NULLIF($4, ''), "
+                         "balance_after_milli) "
                          "WHERE id = $5;",
     };
     sql_stmt stmt = {0};
@@ -81,44 +117,12 @@ defer:
     return result;
 }
 
-static bool soft_delete_pos_ledger(db_t *db, String_View id) {
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE stock_ledger "
-                         "SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
-                         "WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE stock_ledger SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE stock_ledger SET deleted_at = now() WHERE id = $1;",
-    };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
-}
-
-static bool restore_pos_ledger(db_t *db, String_View id) {
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE stock_ledger SET deleted_at = NULL WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE stock_ledger SET deleted_at = NULL WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE stock_ledger SET deleted_at = NULL WHERE id = $1;",
-    };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
-}
+// Append-only: no soft_delete/restore (stock_ledger has no deleted_at).
 
 static const char *ldg_fields[] = {
-    "reference_type", "reference_id", "quantity_change", "balance_after",
+    "reference_type", "reference_id", "qty_change_milli",
+    "balance_after_milli",
 };
-static const char *ldg_opt_fields[] = { "stock_id" };
+static const char *ldg_opt_fields[] = { "created_by", "stock_id" };
 SERVE_CREATE(pos_ledger, pos_ledger, ldg_fields, ldg_opt_fields)
 SERVE_UPDATE(pos_ledger, pos_ledger, ldg_fields, ldg_opt_fields)
-SERVE_SOFT_DELETE(pos_ledger, pos_ledger)

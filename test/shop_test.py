@@ -35,7 +35,8 @@ c = Client(HOST, PORT)
 t = Checker()
 
 STOCK_SQL = (
-    "COALESCE((SELECT SUM(s.quantity) FROM inventory_stocks s "
+    "COALESCE((SELECT SUM(s.quantity_milli) / 1000.0 "
+    "          FROM inventory_stocks s "
     "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0)"
 )
 PHONE = "012999001"
@@ -91,13 +92,13 @@ def post(path, fields):
 def pick_products():
     """a/b/c/d: ordinary seeded products; e: dedicated over-stock victim."""
     rows = db_rows(
-        "SELECT p.id, p.name, p.base_price FROM products p "
+        "SELECT p.id, p.name, p.base_price_minor FROM products p "
         "WHERE p.deleted_at IS NULL AND p.id LIKE 'sd-prod-%' "
         f"AND {STOCK_SQL} >= 4 ORDER BY p.id LIMIT 4"
     )
     a, b, cprod, dprod = rows
     e = db_row(
-        "SELECT p.id, p.name, p.base_price FROM products p "
+        "SELECT p.id, p.name, p.base_price_minor FROM products p "
         "WHERE p.deleted_at IS NULL AND p.id NOT IN (?,?,?,?) "
         "AND EXISTS (SELECT 1 FROM inventory_stocks s "
         "            WHERE s.product_id = p.id AND s.deleted_at IS NULL) "
@@ -163,7 +164,7 @@ def main():
     html = body.decode()
     t.chk("product detail", st, 200)
     t.chk("detail shows name", a[1] in html, True)
-    t.chk("detail shows price", f"{a[2]:.2f} $" in html, True)
+    t.chk("detail shows price", f"{a[2] / 100:.2f} $" in html, True)
     t.chk("detail add-to-cart form", 'action="/cart/add"' in html, True)
     t.chk("detail buy-now form", 'action="/cart/buynow"' in html, True)
     t.chk("unknown product id -> 404", c.get("/product/no-such-id")[0], 404)
@@ -215,7 +216,7 @@ def main():
           all(('data-star-bar="%d"' % s) in html for s in (5, 4, 3, 2, 1)),
           True)
     hero = re.search(r'id="product-detail"(.*?)</section>', html, re.S)
-    sold_db = int(db_row("SELECT COALESCE(SUM(quantity), 0) "
+    sold_db = int(db_row("SELECT COALESCE(SUM(qty_milli) / 1000, 0) "
                          "FROM order_items WHERE product_id = 'sd-prod-050' "
                          "AND deleted_at IS NULL")[0])
     t.chk("hero sold count equals DB sum",
@@ -419,15 +420,15 @@ def main():
     html = body.decode()
     t.chk("cart page", st, 200)
     t.chk("cart rows", html.count("data-cart-row"), 2)
-    sub = 2 * a[2] + 1 * b[2]
-    t.chk("cart subtotal (DB prices)", f"{sub:.2f} $" in html, True)
+    sub = 2 * a[2] + 1 * b[2]  # minor units (USD cents)
+    t.chk("cart subtotal (DB prices)", f"{sub / 100:.2f} $" in html, True)
 
     post("/cart/update", {"product_id": a[0], "qty": "5",
                           "redirect": "/cart"})
     t.chk("cart update qty", f"{a[0]}:5" in cart_cookie(), True)
     st, body, _ = c.get("/cart")
     t.chk("updated subtotal",
-          f"{5 * a[2] + b[2]:.2f} $" in body.decode(), True)
+          f"{(5 * a[2] + b[2]) / 100:.2f} $" in body.decode(), True)
 
     post("/cart/remove", {"product_id": b[0]})
     t.chk("cart remove line", cart_cookie(), f"{a[0]}:5")
@@ -453,8 +454,8 @@ def main():
 
     st, hdr = post("/checkout", {
         "name": "សុខ មាន", "phone": PHONE, "address": "ផ្លូវ 51 ភ្នំពេញ",
-        "note": "test", "subtotal": "0.01", "total_amount": "999",
-        "unit_price": "0", "discount_amount": "500",
+        "note": "test", "subtotal_minor": "1", "total_amount_minor": "999",
+        "unit_price_minor": "0", "discount_minor": "500",
     })
     loc = hdr.get("Location", "")
     t.chk("checkout posts to an order", st, 303)
@@ -463,8 +464,9 @@ def main():
 
     oid = loc.rsplit("/", 1)[-1]
     row = db_row(
-        "SELECT order_number, order_status_dict_id, subtotal, total_amount, "
-        "org_unit_id, staff_id, customer_id FROM orders WHERE id = ?", (oid,))
+        "SELECT order_number, order_status_dict_id, subtotal_minor, "
+        "total_amount_minor, org_unit_id, staff_id, customer_id "
+        "FROM orders WHERE id = ?", (oid,))
     t.chk("order created", row is not None, True)
     t.chk("order count +1", db_row("SELECT COUNT(*) FROM orders")[0],
           orders_before + 1)
@@ -481,19 +483,20 @@ def main():
     customer1 = row[6]
 
     item = db_row(
-        "SELECT unit_price, quantity, total_line FROM order_items "
-        "WHERE order_id = ?", (oid,))
+        "SELECT unit_price_minor, qty_milli, total_line_minor "
+        "FROM order_items WHERE order_id = ?", (oid,))
     t.chk("order line = DB price", (item[0], item[1], item[2]),
-          (cprod[2], 1.0, cprod[2]))
+          (cprod[2], 1000, cprod[2]))
 
     stock_c_after = db_row(
         f"SELECT {STOCK_SQL} FROM products p WHERE p.id = ?", (cprod[0],))[0]
     t.chk("stock decremented", stock_c_after, stock_c_before - 1)
     led = db_row(
-        "SELECT quantity_change, balance_after, reference_type "
+        "SELECT qty_change_milli, balance_after_milli, reference_type "
         "FROM stock_ledger WHERE reference_id = ?", (oid,))
     t.chk("stock ledger row for the order",
-          (led[0], led[1], led[2]), (-1.0, stock_c_after, "ORDER"))
+          (led[0], led[1], led[2]),
+          (-1000, int(stock_c_after * 1000), "ORDER"))
 
     deliv = db_row(
         "SELECT recipient_name, recipient_phone, delivery_address, "
@@ -532,14 +535,14 @@ def main():
     # ---- over-stock reject: rollback, no order, stock intact --------------
     # Force the victim to exactly 1 unit across its stock rows (single row
     # in the seeds, but be robust), then ask for 3.
-    db_exec("UPDATE inventory_stocks SET quantity = 0 "
+    db_exec("UPDATE inventory_stocks SET quantity_milli = 0 "
             "WHERE product_id = ? AND deleted_at IS NULL", (e[0],))
     first_row = db_row(
         "SELECT id FROM inventory_stocks "
         "WHERE product_id = ? AND deleted_at IS NULL ORDER BY id LIMIT 1",
         (e[0],))
-    db_exec("UPDATE inventory_stocks SET quantity = 1 WHERE id = ?",
-            (first_row[0],))
+    db_exec("UPDATE inventory_stocks SET quantity_milli = 1000 "
+            "WHERE id = ?", (first_row[0],))
     stock_e = db_row(
         f"SELECT {STOCK_SQL} FROM products p WHERE p.id = ?", (e[0],))[0]
     post("/cart/add", {"product_id": e[0], "qty": "3"})
@@ -585,7 +588,8 @@ def main():
     orders_before5 = db_row("SELECT COUNT(*) FROM orders")[0]
     st, hdr = post("/pos/orders/create", {
         "order_number": "HACK-1", "org_unit_id": "sd-ou-phm",
-        "staff_id": "sd-stf-1", "subtotal": "1", "total_amount": "1"})
+        "staff_id": "sd-stf-1", "subtotal_minor": "1",
+        "total_amount_minor": "1"})
     t.chk("guest POST order create -> login", st, 303)
     t.chk("guest POST order create changes nothing",
           db_row("SELECT COUNT(*) FROM orders")[0], orders_before5)

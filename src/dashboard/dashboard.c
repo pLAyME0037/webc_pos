@@ -112,18 +112,24 @@ static const char *deliv_tone(const char *status) {
 static const char *const q_days[SQL_LANG_COUNT] = {
     Q_DIA(
         "SELECT substr(created_at, 1, 10), "
-               "COALESCE(SUM(total_amount), 0), COUNT(*), "
+               "COALESCE(SUM(CASE WHEN currency_code = 'USD' "
+               "THEN total_amount_minor / 100.0 "
+               "ELSE total_amount_minor END), 0), COUNT(*), "
                "COALESCE(SUM(CASE WHEN staff_id = ? "
-                    "THEN total_amount ELSE 0 END), 0), "
+                    "THEN total_amount_minor / 100.0 "
+                    "ELSE total_amount_minor END), 0), "
                "SUM(CASE WHEN staff_id = ? THEN 1 ELSE 0 END) "
         "FROM orders "
         "WHERE deleted_at IS NULL "
           "AND substr(created_at, 1, 10) >= ? "
         "GROUP BY 1 ORDER BY 1;",
         "SELECT substr(created_at, 1, 10), "
-               "COALESCE(SUM(total_amount), 0), COUNT(*), "
+               "COALESCE(SUM(CASE WHEN currency_code = 'USD' "
+               "THEN total_amount_minor / 100.0 "
+               "ELSE total_amount_minor END), 0), COUNT(*), "
                "COALESCE(SUM(CASE WHEN staff_id = $1 "
-                    "THEN total_amount ELSE 0 END), 0), "
+                    "THEN total_amount_minor / 100.0 "
+                    "ELSE total_amount_minor END), 0), "
                "SUM(CASE WHEN staff_id = $2 THEN 1 ELSE 0 END) "
         "FROM orders "
         "WHERE deleted_at IS NULL "
@@ -138,25 +144,25 @@ static const char *const q_counts[SQL_LANG_COUNT] = {
     Q_DIA(
         "SELECT "
         "(SELECT COUNT(*) FROM inventory_stocks "
-          "WHERE deleted_at IS NULL AND quantity <= min_threshold), "
+          "WHERE deleted_at IS NULL AND quantity_milli <= min_threshold_milli), "
         "(SELECT COUNT(*) FROM inventory_stocks "
-          "WHERE deleted_at IS NULL AND quantity <= 0), "
-        "(SELECT COUNT(*) FROM cash "
-          "WHERE deleted_at IS NULL AND closed_at IS NULL), "
-        "(SELECT COUNT(*) FROM cash "
-          "WHERE deleted_at IS NULL AND closed_at IS NULL "
+          "WHERE deleted_at IS NULL AND quantity_milli <= 0), "
+        "(SELECT COUNT(*) FROM pos_shifts "
+          "WHERE closed_at IS NULL), "
+        "(SELECT COUNT(*) FROM pos_shifts "
+          "WHERE closed_at IS NULL "
            "AND substr(opened_at, 1, 10) < ?), "
         "(SELECT COUNT(*) FROM orders "
           "WHERE deleted_at IS NULL AND order_status_dict_id = 'PENDING');",
         "SELECT "
         "(SELECT COUNT(*) FROM inventory_stocks "
-          "WHERE deleted_at IS NULL AND quantity <= min_threshold), "
+          "WHERE deleted_at IS NULL AND quantity_milli <= min_threshold_milli), "
         "(SELECT COUNT(*) FROM inventory_stocks "
-          "WHERE deleted_at IS NULL AND quantity <= 0), "
-        "(SELECT COUNT(*) FROM cash "
-          "WHERE deleted_at IS NULL AND closed_at IS NULL), "
-        "(SELECT COUNT(*) FROM cash "
-          "WHERE deleted_at IS NULL AND closed_at IS NULL "
+          "WHERE deleted_at IS NULL AND quantity_milli <= 0), "
+        "(SELECT COUNT(*) FROM pos_shifts "
+          "WHERE closed_at IS NULL), "
+        "(SELECT COUNT(*) FROM pos_shifts "
+          "WHERE closed_at IS NULL "
            "AND substr(opened_at, 1, 10) < $1), "
         "(SELECT COUNT(*) FROM orders "
           "WHERE deleted_at IS NULL AND order_status_dict_id = 'PENDING');"
@@ -166,7 +172,10 @@ static const char *const q_counts[SQL_LANG_COUNT] = {
 // Recent orders (store-wide; the counter variant filters to my staff row).
 // Status rides the dictionary label, the raw dict id picks the tone.
 #define Q_RECENT(WHERE) \
-    "SELECT o.order_number, o.created_at, o.total_amount, " \
+    "SELECT o.order_number, o.created_at, " \
+           "CASE WHEN o.currency_code = 'USD' " \
+           "THEN o.total_amount_minor / 100.0 " \
+           "ELSE o.total_amount_minor END, " \
            "o.order_status_dict_id, COALESCE(d.label, ''), " \
            "COALESCE((SELECT u.name FROM users u WHERE u.id = s.user_id), '') " \
     "FROM orders o " \
@@ -188,29 +197,27 @@ static const char *const q_recent_mine[SQL_LANG_COUNT] = {
 // My open shift (counter workspace): the seeded cashier owns one.
 static const char *const q_shift[SQL_LANG_COUNT] = {
     Q_DIA(
-        "SELECT s.opened_at, s.opening_cash, COALESCE(o.ou_name, '') "
-        "FROM cash s "
+        "SELECT s.opened_at, s.opening_khr, COALESCE(o.ou_name, '') "
+        "FROM pos_shifts s "
         "LEFT JOIN org_units o ON o.id = s.org_unit_id "
                              "AND o.deleted_at IS NULL "
         "WHERE s.staff_id = ? AND s.closed_at IS NULL "
-          "AND s.deleted_at IS NULL "
         "ORDER BY s.opened_at DESC LIMIT 1;",
-        "SELECT s.opened_at, s.opening_cash, COALESCE(o.ou_name, '') "
-        "FROM cash s "
+        "SELECT s.opened_at, s.opening_khr, COALESCE(o.ou_name, '') "
+        "FROM pos_shifts s "
         "LEFT JOIN org_units o ON o.id = s.org_unit_id "
                              "AND o.deleted_at IS NULL "
         "WHERE s.staff_id = $1 AND s.closed_at IS NULL "
-          "AND s.deleted_at IS NULL "
         "ORDER BY s.opened_at DESC LIMIT 1;"
     ),
 };
 
 static const char *const q_open_shifts[SQL_LANG_COUNT] = {
     Q_DIA(
-        "SELECT COUNT(*) FROM cash "
-        "WHERE deleted_at IS NULL AND closed_at IS NULL;",
-        "SELECT COUNT(*) FROM cash "
-        "WHERE deleted_at IS NULL AND closed_at IS NULL;"
+        "SELECT COUNT(*) FROM pos_shifts "
+        "WHERE closed_at IS NULL;",
+        "SELECT COUNT(*) FROM pos_shifts "
+        "WHERE closed_at IS NULL;"
     ),
 };
 

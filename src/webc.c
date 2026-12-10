@@ -89,7 +89,6 @@ static uint64_t dev_watch_signature(void) {
         "css",
         "js",
         "resource",
-        "src/webc.c",
         "nob.c"
     };
     for (size_t i = 0; i < ARRAY_LEN(roots); ++i) {

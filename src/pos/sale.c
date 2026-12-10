@@ -27,15 +27,27 @@
 // the data loader and the POST handler. The server then builds the whole
 // order - staff/org from the session, customer NULL, status PAID, auto id +
 // order number, delivery fee 0 - and computes every money figure from
-// products.base_price (+ variant price_delta) x quantity. A CASH payment is
-// written and stock is decremented, all in one transaction. The online /
-// e-shop checkout path is untouched.
+// products.base_price_minor (+ variant price_delta_minor) x quantity in
+// integer minor units (USD cents / KHR riels, per the product's
+// base_currency; mixed-currency carts are rejected). A CASH payment is
+// written and stock is decremented (quantity_milli), all in one
+// transaction. The online / e-shop checkout path is untouched.
 // =========================================================================
 
 #define SALE_MAX_LINES 64
 #define SALE_MAX_STOCK_ROWS 16
 
-typedef struct { char id[40]; double qty; } Stock_Row;
+// Phase 1 fixed POS rate until 0010 seeds exchange_rates: 4,000.00 KHR
+// per 1 USD -> fx_rate_x100 = KHR*100 per USD = 400000.
+#define SALE_FX_USD_X100 400000LL
+
+// Convert a minor-unit amount of `usd` currency into base KHR (riels):
+// USD cents x fx/10000 (plan formula), KHR riels are already base.
+static long long minor_to_khr(long long minor, bool usd) {
+    return usd ? (minor * SALE_FX_USD_X100 + 5000) / 10000 : minor;
+}
+
+typedef struct { char id[40]; long long milli; } Stock_Row;
 
 static void sv_copy(char *dst, size_t sz, String_View sv) {
     size_t n = sv.count < sz - 1 ? sv.count : sz - 1;
@@ -71,8 +83,9 @@ static void json_str(String_Builder *sb, const char *s) {
 // The sellable list as a JSON array the finder narrows client-side. One row
 // per product variant, plus one for products with no variants. Each entry
 // carries the product-level filter fields (category name, type label, product
-// sku, barcode) next to the unit sku and effective price, so the page can
-// filter and total live without a round trip. Dialect-neutral SQL.
+// sku, barcode) next to the unit sku and effective price. `price` is in the
+// currency's MAJOR units (USD cents /100, KHR riels as-is) so the page's
+// fmt() keeps working; `cur` carries the currency. Dialect-neutral SQL.
 static void sale_load_units(String_Builder *json) {
     db_t *db = open_webc_db();
     if (!db) return;
@@ -81,7 +94,9 @@ static void sale_load_units(String_Builder *json) {
                "COALESCE(v.sku, p.sku, ''), p.sku, COALESCE(p.barcode, ''), "
                "COALESCE(c.name, ''), "
                "COALESCE(d.label, p.product_type_dict_id, ''), "
-               "p.base_price + COALESCE(v.price_delta, 0) AS price "
+               "p.base_currency, "
+               "p.base_price_minor + COALESCE(v.price_delta_minor, 0) "
+                   "AS price_minor "
         "FROM products p "
         "LEFT JOIN product_variants v ON v.product_id = p.id "
             "AND v.deleted_at IS NULL "
@@ -105,8 +120,12 @@ static void sale_load_units(String_Builder *json) {
             const char *bar   = sql_col_text(&st, 6);
             const char *cat   = sql_col_text(&st, 7);
             const char *type  = sql_col_text(&st, 8);
-            const char *price = sql_col_text(&st, 9);
+            const char *cur   = sql_col_text(&st, 9);
+            const char *pmin  = sql_col_text(&st, 10);
             if (!pid || !pid[0]) continue;
+            long long minor = pmin ? atoll(pmin) : 0;
+            double major = (cur && cur[0] == 'U')
+                ? (double) minor / 100.0 : (double) minor;
             const char *key = (vid && vid[0])
                 ? temp_sprintf("%s:%s", pid, vid) : pid;
             String_Builder disp = {0};
@@ -132,8 +151,9 @@ static void sale_load_units(String_Builder *json) {
             json_str(json, cat);
             sb_append_cstr(json, ",\"type\":");
             json_str(json, type);
-            sb_appendf(json, ",\"price\":%.2f}",
-                       price ? atof(price) : 0.0);
+            sb_append_cstr(json, ",\"cur\":");
+            json_str(json, cur);
+            sb_appendf(json, ",\"price\":%.2f}", major);
             sb_free(disp);
         }
     }
@@ -180,8 +200,9 @@ void serve_pos_sale_post(Serve_Context *sc) {
 
     // Posted lines: line{i}_item ("pid" or "pid:vid") + line{i}_qty. A line
     // removed in the UI leaves a gap, so scan every index and keep the
-    // non-empty ones instead of stopping at the first hole.
-    typedef struct { char pid[40], vid[40]; double qty; } Posted;
+    // non-empty ones instead of stopping at the first hole. Quantity is
+    // posted as whole units and stored as milli-units (1000 = 1.000).
+    typedef struct { char pid[40], vid[40]; long long qty_milli; } Posted;
     Posted posted[SALE_MAX_LINES];
     size_t n = 0;
     for (int i = 0; i < SALE_MAX_LINES; ++i) {
@@ -201,14 +222,18 @@ void serve_pos_sale_post(Serve_Context *sc) {
             sv_copy(pid, sizeof pid, item);
         }
         if (!pid[0]) continue;
-        double qty = 1.0;
+        long long qty_milli = 1000;
         String_View qv = form_text(req, body, kq);
-        if (qv.count) { char b[32]; sv_copy(b, sizeof b, qv); qty = atof(b); }
-        if (qty < 1) qty = 1;
+        if (qv.count) {
+            char b[32]; sv_copy(b, sizeof b, qv);
+            double q = atof(b);
+            if (q > 0) qty_milli = (long long) (q * 1000.0 + 0.5);
+        }
+        if (qty_milli < 1000) qty_milli = 1000;
         if (n < SALE_MAX_LINES) {
             memcpy(posted[n].pid, pid, sizeof pid);
             memcpy(posted[n].vid, vid, sizeof vid);
-            posted[n].qty = qty;
+            posted[n].qty_milli = qty_milli;
             ++n;
         }
     }
@@ -224,21 +249,26 @@ void serve_pos_sale_post(Serve_Context *sc) {
     const char *fail = NULL;
 
     // Resolve each line's unit price + cost from the DB (never trust the
-    // form). unit_price = base_price + variant price_delta; unit_cost =
-    // products.cost_price.
+    // form). unit_price_minor = base_price_minor + variant price_delta_minor;
+    // unit_cost_minor = products.cost_price_minor. The whole cart must share
+    // one currency (orders carry a single currency_code + fx_rate_x100).
     typedef struct {
-        char pid[40], vid[40];
-        double qty, unit_price, unit_cost, line;
+        char pid[40], vid[40], cur[8];
+        long long qty_milli, unit_price_minor, unit_cost_minor, line_minor;
     } Res;
     Res res[SALE_MAX_LINES];
-    double subtotal = 0;
+    long long subtotal = 0;
+    bool usd = false;
+    bool cur_set = false;
     static const char price_sql[] =
-        "SELECT p.base_price, p.cost_price, COALESCE(v.price_delta, 0) "
+        "SELECT p.base_price_minor, p.cost_price_minor, p.base_currency, "
+               "COALESCE(v.price_delta_minor, 0) "
         "FROM products p "
         "LEFT JOIN product_variants v ON v.id = ? AND v.product_id = p.id "
         "WHERE p.id = ? AND p.deleted_at IS NULL;";
     static const char price_pg[] =
-        "SELECT p.base_price, p.cost_price, COALESCE(v.price_delta, 0) "
+        "SELECT p.base_price_minor, p.cost_price_minor, p.base_currency, "
+               "COALESCE(v.price_delta_minor, 0) "
         "FROM products p "
         "LEFT JOIN product_variants v ON v.id = $1 AND v.product_id = p.id "
         "WHERE p.id = $2 AND p.deleted_at IS NULL;";
@@ -249,7 +279,8 @@ void serve_pos_sale_post(Serve_Context *sc) {
     };
     for (size_t i = 0; i < n && !fail; ++i) {
         sql_stmt st = {0};
-        double base = 0, cost = 0, delta = 0;
+        long long base = 0, cost = 0, delta = 0;
+        const char *cur = NULL;
         bool got = false;
         if (sql_prepare(db, price_q[db->lang], &st)
             && sql_bind(&st, 1, sql_fgsv(sv_from_cstr(posted[i].vid)))
@@ -257,22 +288,36 @@ void serve_pos_sale_post(Serve_Context *sc) {
             && sql_step(&st) == SQL_ROW) {
             const char *b = sql_col_text(&st, 0);
             const char *c = sql_col_text(&st, 1);
-            const char *d = sql_col_text(&st, 2);
-            base  = b ? atof(b) : 0;
-            cost  = c ? atof(c) : 0;
-            delta = d ? atof(d) : 0;
+            cur = sql_col_text(&st, 2);
+            const char *d = sql_col_text(&st, 3);
+            base  = b ? atoll(b) : 0;
+            cost  = c ? atoll(c) : 0;
+            delta = d ? atoll(d) : 0;
             got = true;
         }
         sql_finalize(&st);
         if (!got) { fail = "Unknown product in the sale."; break; }
+        if (!cur_set) {
+            snprintf(res[i].cur, sizeof res[i].cur, "%s",
+                     (cur && cur[0]) ? cur : "KHR");
+            usd = res[i].cur[0] == 'U';
+            cur_set = true;
+        } else if (!cur || strcmp(cur, res[0].cur) != 0) {
+            fail = "One sale cannot mix KHR and USD products.";
+            break;
+        } else {
+            snprintf(res[i].cur, sizeof res[i].cur, "%s", res[0].cur);
+        }
         memcpy(res[i].pid, posted[i].pid, sizeof res[i].pid);
         memcpy(res[i].vid, posted[i].vid, sizeof res[i].vid);
-        res[i].qty        = posted[i].qty;
-        res[i].unit_price = base + delta;
-        res[i].unit_cost  = cost;
-        res[i].line       = res[i].unit_price * posted[i].qty;
-        subtotal += res[i].line;
+        res[i].qty_milli        = posted[i].qty_milli;
+        res[i].unit_price_minor = base + delta;
+        res[i].unit_cost_minor  = cost;
+        res[i].line_minor = (res[i].unit_price_minor * res[i].qty_milli + 500)
+                            / 1000;
+        subtotal += res[i].line_minor;
     }
+    const long long fx_x100 = usd ? SALE_FX_USD_X100 : 100;
 
     // Order row: session staff + org, customer NULL, PAID, delivery 0.
     char order_id[40] = {0}, order_number[40] = {0};
@@ -295,17 +340,22 @@ void serve_pos_sale_post(Serve_Context *sc) {
                  (tmv.tm_year + 1900) % 100, tmv.tm_mon + 1, tmv.tm_mday, tail);
     }
     if (!fail) {
-        const char *sub = temp_sprintf("%.2f", subtotal);
+        const char *sub  = temp_sprintf("%lld", subtotal);
+        const char *fxs  = temp_sprintf("%lld", fx_x100);
+        const char *base = temp_sprintf("%lld", minor_to_khr(subtotal, usd));
         static const char oq_q[] =
             "INSERT INTO orders (id, org_unit_id, staff_id, customer_id, "
-            "order_number, order_status_dict_id, subtotal, discount_amount, "
-            "tax_amount, delivery_fee, total_amount) "
-            "VALUES (?, ?, ?, NULL, ?, 'PAID', ?, 0, 0, 0, ?);";
+            "order_number, order_status_dict_id, currency_code, "
+            "fx_rate_x100, subtotal_minor, discount_minor, tax_minor, "
+            "delivery_fee_minor, total_amount_minor, base_total_khr) "
+            "VALUES (?, ?, ?, NULL, ?, 'PAID', ?, ?, ?, 0, 0, 0, ?, ?);";
         static const char oq_pg[] =
             "INSERT INTO orders (id, org_unit_id, staff_id, customer_id, "
-            "order_number, order_status_dict_id, subtotal, discount_amount, "
-            "tax_amount, delivery_fee, total_amount) "
-            "VALUES ($1, $2, $3, NULL, $4, 'PAID', $5, 0, 0, 0, $6);";
+            "order_number, order_status_dict_id, currency_code, "
+            "fx_rate_x100, subtotal_minor, discount_minor, tax_minor, "
+            "delivery_fee_minor, total_amount_minor, base_total_khr) "
+            "VALUES ($1, $2, $3, NULL, $4, 'PAID', $5, $6, $7, 0, 0, 0, "
+            "$8, $9);";
         static const char *const oq[SQL_LANG_COUNT] = {
             [SQL_SQLITE] = oq_q, [SQL_MYSQL] = oq_q, [SQL_POSTGRES] = oq_pg,
         };
@@ -315,8 +365,11 @@ void serve_pos_sale_post(Serve_Context *sc) {
             && sql_bind(&st, 2, SQL_SV(sv_from_cstr(au->org_unit_id)))
             && sql_bind(&st, 3, SQL_SV(sv_from_cstr(au->staff_id)))
             && sql_bind(&st, 4, SQL_SV(sv_from_cstr(order_number)))
-            && sql_bind(&st, 5, SQL_SV(sv_from_cstr(sub)))
-            && sql_bind(&st, 6, SQL_SV(sv_from_cstr(sub)))
+            && sql_bind(&st, 5, SQL_SV(sv_from_cstr(res[0].cur)))
+            && sql_bind(&st, 6, SQL_SV(sv_from_cstr(fxs)))
+            && sql_bind(&st, 7, SQL_SV(sv_from_cstr(sub)))
+            && sql_bind(&st, 8, SQL_SV(sv_from_cstr(sub)))
+            && sql_bind(&st, 9, SQL_SV(sv_from_cstr(base)))
             && sql_final_step(&st)) {
             // stored
         } else {
@@ -329,24 +382,26 @@ void serve_pos_sale_post(Serve_Context *sc) {
     if (!fail) {
         static const char item_sql[] =
             "INSERT INTO order_items (order_id, product_id, variant_id, "
-            "unit_price, unit_cost, quantity, discount_amount, tax_amount, "
-            "total_line) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?);";
+            "unit_price_minor, qty_milli, discount_minor, tax_minor, "
+            "total_line_minor, cogs_khr) VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?);";
         static const char item_pg[] =
             "INSERT INTO order_items (order_id, product_id, variant_id, "
-            "unit_price, unit_cost, quantity, discount_amount, tax_amount, "
-            "total_line) VALUES ($1, $2, $3, $4, $5, $6, 0, 0, $7);";
+            "unit_price_minor, qty_milli, discount_minor, tax_minor, "
+            "total_line_minor, cogs_khr) "
+            "VALUES ($1, $2, $3, $4, $5, 0, 0, $6, $7);";
         static const char *const iq[SQL_LANG_COUNT] = {
             [SQL_SQLITE] = item_sql, [SQL_MYSQL] = item_sql,
             [SQL_POSTGRES] = item_pg,
         };
         // Stock is pooled per product (variant rows included), preferring
-        // this org's rows - mirrors the e-shop checkout.
+        // this org's rows - mirrors the e-shop checkout. Quantities are
+        // milli-units (1000 = 1.000 unit).
         static const char stock_sql[] =
-            "SELECT id, quantity FROM inventory_stocks "
+            "SELECT id, quantity_milli FROM inventory_stocks "
             "WHERE product_id = ? AND deleted_at IS NULL "
             "ORDER BY CASE WHEN org_unit_id = ? THEN 0 ELSE 1 END, id;";
         static const char stock_pg[] =
-            "SELECT id, quantity FROM inventory_stocks "
+            "SELECT id, quantity_milli FROM inventory_stocks "
             "WHERE product_id = $1 AND deleted_at IS NULL "
             "ORDER BY CASE WHEN org_unit_id = $2 THEN 0 ELSE 1 END, id;";
         static const char *const stock_q[SQL_LANG_COUNT] = {
@@ -354,39 +409,46 @@ void serve_pos_sale_post(Serve_Context *sc) {
             [SQL_POSTGRES] = stock_pg,
         };
         static const char dec_sql[] =
-            "UPDATE inventory_stocks SET quantity = quantity - ? WHERE id = ?;";
+            "UPDATE inventory_stocks SET quantity_milli = quantity_milli - ? "
+            "WHERE id = ?;";
         static const char dec_pg[] =
-            "UPDATE inventory_stocks SET quantity = quantity - $1 WHERE id = $2;";
+            "UPDATE inventory_stocks SET quantity_milli = quantity_milli - $1 "
+            "WHERE id = $2;";
         static const char *const dec_q[SQL_LANG_COUNT] = {
             [SQL_SQLITE] = dec_sql, [SQL_MYSQL] = dec_sql,
             [SQL_POSTGRES] = dec_pg,
         };
         static const char led_sql[] =
             "INSERT INTO stock_ledger (stock_id, reference_type, "
-            "reference_id, quantity_change, balance_after, note) "
-            "VALUES (?, 'ORDER', ?, ?, ?, ?);";
+            "reference_id, qty_change_milli, balance_after_milli, "
+            "unit_cost_khr, total_cost_khr, created_by, note) "
+            "VALUES (?, 'ORDER', ?, ?, ?, ?, ?, ?, ?);";
         static const char led_pg[] =
             "INSERT INTO stock_ledger (stock_id, reference_type, "
-            "reference_id, quantity_change, balance_after, note) "
-            "VALUES ($1, 'ORDER', $2, $3, $4, $5);";
+            "reference_id, qty_change_milli, balance_after_milli, "
+            "unit_cost_khr, total_cost_khr, created_by, note) "
+            "VALUES ($1, 'ORDER', $2, $3, $4, $5, $6, $7, $8);";
         static const char *const led_q[SQL_LANG_COUNT] = {
             [SQL_SQLITE] = led_sql, [SQL_MYSQL] = led_sql,
             [SQL_POSTGRES] = led_pg,
         };
         for (size_t i = 0; i < n && !fail; ++i) {
-            const char *unit = temp_sprintf("%.2f", res[i].unit_price);
-            const char *cost = temp_sprintf("%.2f", res[i].unit_cost);
-            const char *qty  = temp_sprintf("%.2f", res[i].qty);
-            const char *line = temp_sprintf("%.2f", res[i].line);
+            const char *unit = temp_sprintf("%lld", res[i].unit_price_minor);
+            const char *qty  = temp_sprintf("%lld", res[i].qty_milli);
+            const char *line = temp_sprintf("%lld", res[i].line_minor);
+            const char *cogs = temp_sprintf(
+                "%lld", minor_to_khr(
+                    (res[i].unit_cost_minor * res[i].qty_milli + 500) / 1000,
+                    usd));
             sql_stmt st = {0};
             if (sql_prepare(db, iq[db->lang], &st)
                 && sql_bind(&st, 1, SQL_SV(sv_from_cstr(order_id)))
                 && sql_bind(&st, 2, SQL_SV(sv_from_cstr(res[i].pid)))
                 && sql_bind(&st, 3, sql_fgsv(sv_from_cstr(res[i].vid)))
                 && sql_bind(&st, 4, SQL_SV(sv_from_cstr(unit)))
-                && sql_bind(&st, 5, SQL_SV(sv_from_cstr(cost)))
-                && sql_bind(&st, 6, SQL_SV(sv_from_cstr(qty)))
-                && sql_bind(&st, 7, SQL_SV(sv_from_cstr(line)))
+                && sql_bind(&st, 5, SQL_SV(sv_from_cstr(qty)))
+                && sql_bind(&st, 6, SQL_SV(sv_from_cstr(line)))
+                && sql_bind(&st, 7, SQL_SV(sv_from_cstr(cogs)))
                 && sql_final_step(&st)) {
                 // stored
             } else {
@@ -398,7 +460,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
             // Stock movement (skip products with no tracked stock rows).
             Stock_Row rows[SALE_MAX_STOCK_ROWS];
             size_t nr = 0;
-            double avail = 0;
+            long long avail = 0;
             st = (sql_stmt) {0};
             if (sql_prepare(db, stock_q[db->lang], &st)
                 && sql_bind(&st, 1, SQL_SV(sv_from_cstr(res[i].pid)))
@@ -408,24 +470,29 @@ void serve_pos_sale_post(Serve_Context *sc) {
                     const char *sq  = sql_col_text(&st, 1);
                     if (!sid) continue;
                     snprintf(rows[nr].id, sizeof rows[nr].id, "%s", sid);
-                    rows[nr].qty = sq ? atof(sq) : 0;
-                    avail += rows[nr].qty;
+                    rows[nr].milli = sq ? atoll(sq) : 0;
+                    avail += rows[nr].milli;
                     ++nr;
                 }
             }
             sql_finalize(&st);
-            if (avail + 1e-9 < res[i].qty) {
+            if (avail < res[i].qty_milli) {
                 fail = "Not enough stock for a sale line.";
                 break;
             }
-            double need = res[i].qty;
-            for (size_t r = 0; r < nr && need > 1e-9; ++r) {
-                double take = rows[r].qty < need ? rows[r].qty : need;
+            long long need = res[i].qty_milli;
+            long long unit_cost_khr =
+                minor_to_khr(res[i].unit_cost_minor, usd);
+            for (size_t r = 0; r < nr && need > 0; ++r) {
+                long long take = rows[r].milli < need ? rows[r].milli : need;
                 if (take <= 0) continue;
-                double bal = rows[r].qty - take;
-                const char *take_s = temp_sprintf("%.4f", take);
-                const char *chg_s  = temp_sprintf("-%.4f", take);
-                const char *bal_s  = temp_sprintf("%.4f", bal);
+                long long bal = rows[r].milli - take;
+                const char *take_s = temp_sprintf("%lld", take);
+                const char *chg_s  = temp_sprintf("%lld", -take);
+                const char *bal_s  = temp_sprintf("%lld", bal);
+                const char *tco_s  = temp_sprintf(
+                    "%lld", -((unit_cost_khr * take + 500) / 1000));
+                const char *uc_s   = temp_sprintf("%lld", unit_cost_khr);
                 const char *note   = temp_sprintf("POS %s", order_number);
                 st = (sql_stmt) {0};
                 if (sql_prepare(db, dec_q[db->lang], &st)
@@ -444,7 +511,10 @@ void serve_pos_sale_post(Serve_Context *sc) {
                     && sql_bind(&st, 2, SQL_SV(sv_from_cstr(order_id)))
                     && sql_bind(&st, 3, SQL_SV(sv_from_cstr(chg_s)))
                     && sql_bind(&st, 4, SQL_SV(sv_from_cstr(bal_s)))
-                    && sql_bind(&st, 5, SQL_SV(sv_from_cstr(note)))
+                    && sql_bind(&st, 5, SQL_SV(sv_from_cstr(uc_s)))
+                    && sql_bind(&st, 6, SQL_SV(sv_from_cstr(tco_s)))
+                    && sql_bind(&st, 7, SQL_SV(sv_from_cstr(au->id)))
+                    && sql_bind(&st, 8, SQL_SV(sv_from_cstr(note)))
                     && sql_final_step(&st)) {
                     // ledger row
                 } else {
@@ -458,13 +528,25 @@ void serve_pos_sale_post(Serve_Context *sc) {
 
     // Cash payment for the total (so sales reports + finance see it).
     if (!fail) {
-        const char *amt = temp_sprintf("%.2f", subtotal);
+        const char *tot = temp_sprintf("%lld", subtotal);
+        const char *fxs = temp_sprintf("%lld", fx_x100);
+        const char *bkh = temp_sprintf("%lld", minor_to_khr(subtotal, usd));
         static const char pay_sql[] =
-            "INSERT INTO payments (order_id, payment_method_dict_id, "
-            "amount, payment_status) VALUES (?, 'CASH', ?, 'COMPLETED');";
+            "INSERT INTO payments (order_id, shift_id, "
+            "received_by_staff_id, payment_method_dict_id, payment_type, "
+            "currency_code, fx_rate_x100, tendered_minor, change_minor, "
+            "change_currency, applied_minor, base_amount_khr, "
+            "payment_status) "
+            "VALUES (?, NULL, ?, 'CASH', 'PAYMENT', ?, ?, ?, 0, ?, ?, ?, "
+            "'COMPLETED');";
         static const char pay_pg[] =
-            "INSERT INTO payments (order_id, payment_method_dict_id, "
-            "amount, payment_status) VALUES ($1, 'CASH', $2, 'COMPLETED');";
+            "INSERT INTO payments (order_id, shift_id, "
+            "received_by_staff_id, payment_method_dict_id, payment_type, "
+            "currency_code, fx_rate_x100, tendered_minor, change_minor, "
+            "change_currency, applied_minor, base_amount_khr, "
+            "payment_status) "
+            "VALUES ($1, NULL, $2, 'CASH', 'PAYMENT', $3, $4, $5, 0, $6, "
+            "$7, $8, 'COMPLETED');";
         static const char *const pq[SQL_LANG_COUNT] = {
             [SQL_SQLITE] = pay_sql, [SQL_MYSQL] = pay_sql,
             [SQL_POSTGRES] = pay_pg,
@@ -472,7 +554,13 @@ void serve_pos_sale_post(Serve_Context *sc) {
         sql_stmt st = {0};
         if (sql_prepare(db, pq[db->lang], &st)
             && sql_bind(&st, 1, SQL_SV(sv_from_cstr(order_id)))
-            && sql_bind(&st, 2, SQL_SV(sv_from_cstr(amt)))
+            && sql_bind(&st, 2, SQL_SV(sv_from_cstr(au->staff_id)))
+            && sql_bind(&st, 3, SQL_SV(sv_from_cstr(res[0].cur)))
+            && sql_bind(&st, 4, SQL_SV(sv_from_cstr(fxs)))
+            && sql_bind(&st, 5, SQL_SV(sv_from_cstr(tot)))
+            && sql_bind(&st, 6, SQL_SV(sv_from_cstr(res[0].cur)))
+            && sql_bind(&st, 7, SQL_SV(sv_from_cstr(tot)))
+            && sql_bind(&st, 8, SQL_SV(sv_from_cstr(bkh)))
             && sql_final_step(&st)) {
             // paid
         } else {
@@ -485,15 +573,16 @@ void serve_pos_sale_post(Serve_Context *sc) {
     // Audit inside the txn so a failed audit row rolls the sale back.
     if (!fail) {
         const char *newv = temp_sprintf(
-            "{\"order_number\":\"%s\",\"total\":\"%.2f\"}",
+            "{\"order_number\":\"%s\",\"total_minor\":%lld}",
             order_number, subtotal);
         if (!audit_log(db, sc, "orders", order_id, "INSERT", NULL, newv, NULL)) {
             fail = "Could not write the audit row.";
         }
     }
     if (!fail) {
-        const char *newv = temp_sprintf("{\"order_id\":\"%s\",\"amount\":\"%.2f\"}",
-                                        order_id, subtotal);
+        const char *newv = temp_sprintf(
+            "{\"order_id\":\"%s\",\"applied_minor\":%lld}",
+            order_id, subtotal);
         if (!audit_log(db, sc, "payments", order_id, "INSERT", NULL, newv, NULL)) {
             fail = "Could not write the audit row.";
         }

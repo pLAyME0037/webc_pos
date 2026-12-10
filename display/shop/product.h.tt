@@ -87,7 +87,7 @@
   <c> } </c>
   <div class="flex items-baseline gap-3 flex-wrap">
     <div class="text-3xl font-bold text-blue">
-      <c> STR(shop_money(price)); </c>
+      <c> STR(shop_money_minor(price_minor, cur)); </c>
     </div>
     <span class="text-sm text-overlay0">
       <c> sb_appendf(&content, "%d", sold_i); </c>
@@ -297,7 +297,7 @@
           <c> ESCAPED(related[ki].name); </c>
         </span>
         <span class="text-lg font-semibold text-blue">
-          <c> STR(shop_money(related[ki].price)); </c>
+          <c> STR(shop_money_minor(related[ki].price_minor, related[ki].cur)); </c>
         </span>
       </a>
       <c> } </c>
@@ -331,7 +331,7 @@
           <c> ESCAPED(recommend[ni].name); </c>
         </span>
         <span class="text-lg font-semibold text-blue">
-          <c> STR(shop_money(recommend[ni].price)); </c>
+          <c> STR(shop_money_minor(recommend[ni].price_minor, recommend[ni].cur)); </c>
         </span>
         <span class="text-sm text-overlay0">
           <c> sb_appendf(&content, "%d", recommend[ni].sold); </c>
