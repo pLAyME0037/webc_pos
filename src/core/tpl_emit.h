@@ -30,7 +30,7 @@
 
 #pragma push_macro("STR")
 #undef STR
-#define STR(x) sb_append_cstr(sb, (x) ? (x) : "");
+#define STR(x) sb_append_cstr(sb, (x) != NULL ? (x) : "");
 
 #pragma push_macro("INT")
 #undef INT
@@ -38,7 +38,7 @@
 
 #pragma push_macro("ESCAPED")
 #undef ESCAPED
-#define ESCAPED(x) sb_append_html_escaped(sb, (x) ? (x) : "");
+#define ESCAPED(x) sb_append_html_escaped(sb, (x) != NULL ? (x) : "");
 
 #pragma push_macro("CLS")
 #undef CLS

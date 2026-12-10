@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 0014_review_scale -- MySQL/MariaDB port of the review/interaction scale
--- migration. ALTERs the existing tables in place (no trigger dependency);
+-- migration. ALTERs the existing tables in place (no trigger dependency),
 -- counters are maintained by the C/TS writers on this dialect because the
 -- repo keeps MySQL free of trigger bodies (the naive semicolon splitter).
 -- ============================================================================

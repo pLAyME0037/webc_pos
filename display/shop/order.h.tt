@@ -35,7 +35,7 @@
         <c> ESCAPED(tr("checkout.total_due", "សរុបត្រូវបង់")); </c>
       </span>
       <span class="font-semibold text-text">
-        <c> STR(shop_money(total)); </c>
+        <c> STR(shop_money_minor(total_minor, cur)); </c>
       </span>
     </div>
     <div class="px-3 py-2 text-sm text-subtext0 border-b border-surface0">

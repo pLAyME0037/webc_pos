@@ -320,6 +320,10 @@ typedef struct {
     size_t       column_count;
     size_t       sum_column_count;
     int          soft_delete;
+    /* no_delete: the table has no /delete route at all (financial
+     * history: pos_shifts, stock_ledger, payments) - render no delete
+     * form, or the browser would POST into a 404. */
+    int          no_delete;
 } MD_ChildTab;
 
 typedef struct {
@@ -339,6 +343,7 @@ typedef struct {
     int           no_live;
     int           no_create;
     int           create_only;
+    int           no_delete;   /* no /delete route (financial history) */
 } MD_MasterConfig;
 
 /* Columns rendered as table cells / query boxes: everything except the

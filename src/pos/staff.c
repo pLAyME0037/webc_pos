@@ -175,14 +175,16 @@ defer:
 void serve_pos_staff(Serve_Context *sc) {
     MD_ChildTab children[] = {
         {
-            .table        = "cash",
+            .table        = "pos_shifts",
             .title        = "Shifts",
             .fk_column    = "staff_id",
             .id_column    = "id",
             .crud_path    = "/pos/shifts",
             .columns      = md_shifts_child_columns,
             .column_count = md_shifts_child_columns_count,
-            .soft_delete  = 1,
+            // pos_shifts has no deleted_at (financial history).
+            .soft_delete  = 0,
+            .no_delete    = 1,
         },
     };
     MD_MasterConfig config = {

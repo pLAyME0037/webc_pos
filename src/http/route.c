@@ -288,8 +288,6 @@ void route_initialize(void) {
 
     route_new(&routes, "/pos/ledger/create", NULL, "POST", ROUTE_EXACT,    serve_pos_ledger_create);
     route_new(&routes, "/pos/ledger", "/update",  "POST", ROUTE_ID_ACTION, serve_pos_ledger_update);
-    route_new(&routes, "/pos/ledger", "/delete",  "POST", ROUTE_ID_ACTION, serve_pos_ledger_soft_delete);
-    route_new(&routes, "/pos/ledger", "/restore", "POST", ROUTE_ID_ACTION, serve_pos_ledger_restore);
 
     // Phase 5c SALES
     route_new(&routes, "/pos/orders", NULL,       "GET",  ROUTE_EXACT,     serve_pos_orders);
@@ -305,8 +303,6 @@ void route_initialize(void) {
     route_new(&routes, "/pos/shifts", NULL,       "GET",  ROUTE_EXACT,     serve_pos_shifts);
     route_new(&routes, "/pos/shifts/create", NULL, "POST", ROUTE_EXACT,    serve_pos_shifts_create);
     route_new(&routes, "/pos/shifts", "/update",  "POST", ROUTE_ID_ACTION, serve_pos_shifts_update);
-    route_new(&routes, "/pos/shifts", "/delete",  "POST", ROUTE_ID_ACTION, serve_pos_shifts_soft_delete);
-    route_new(&routes, "/pos/shifts", "/restore", "POST", ROUTE_ID_ACTION, serve_pos_shifts_restore);
 
     // read_only view: GET only
     route_new(&routes, "/pos/finance", NULL, "GET", ROUTE_EXACT, serve_pos_finance);
@@ -319,8 +315,6 @@ void route_initialize(void) {
 
     route_new(&routes, "/pos/payments/create", NULL, "POST", ROUTE_EXACT,    serve_pos_payments_create);
     route_new(&routes, "/pos/payments", "/update",  "POST", ROUTE_ID_ACTION, serve_pos_payments_update);
-    route_new(&routes, "/pos/payments", "/delete",  "POST", ROUTE_ID_ACTION, serve_pos_payments_soft_delete);
-    route_new(&routes, "/pos/payments", "/restore", "POST", ROUTE_ID_ACTION, serve_pos_payments_restore);
 
     route_new(&routes, "/pos/deliveries/create", NULL, "POST", ROUTE_EXACT,    serve_pos_deliveries_create);
     route_new(&routes, "/pos/deliveries", "/update",  "POST", ROUTE_ID_ACTION, serve_pos_deliveries_update);

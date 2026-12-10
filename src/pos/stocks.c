@@ -18,8 +18,8 @@
 static MD_Column md_pos_ledger_columns[] = {
     { .name = "reference_type", .label = "Type", .flags = COL_TYPE_TEXT },   // ORDER | PURCHASE | ADJUST | RETURN
     { .name = "reference_id", .label = "Ref", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
-    { .name = "quantity_change", .label = "Change", .flags = COL_TYPE_NUM },
-    { .name = "balance_after", .label = "Balance", .flags = COL_TYPE_NUM },
+    { .name = "qty_change_milli", .label = "Change", .flags = COL_TYPE_NUM },
+    { .name = "balance_after_milli", .label = "Balance", .flags = COL_TYPE_NUM },
 };
 static const size_t md_pos_ledger_columns_count = ARRAY_LEN(md_pos_ledger_columns);
 
@@ -27,10 +27,10 @@ static MD_Column md_stocks_columns[] = {
     MD_FK("product_id", "Product", "products", "name", COL_TYPE_FK_SELECT),
     MD_FK("org_unit_id", "Location", "org_units", "ou_name", COL_TYPE_FK_SELECT),
     MD_FK("variant_id", "Variant", "product_variants", "variant_name", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
-    MD_FIELD("quantity", "In Stock", COL_TYPE_NUM),
+    MD_FIELD("quantity_milli", "In Stock", COL_TYPE_NUM),
     MD_STACK("Thresholds",
-        MD_FIELD("min_threshold", "Min Alert", COL_TYPE_NUM),
-        MD_FIELD("max_threshold", "Max Stock", COL_TYPE_NUM)
+        MD_FIELD("min_threshold_milli", "Min Alert", COL_TYPE_NUM),
+        MD_FIELD("max_threshold_milli", "Max Stock", COL_TYPE_NUM)
     ),
 };
 static const size_t md_stocks_columns_count = ARRAY_LEN(md_stocks_columns);
@@ -40,14 +40,14 @@ static bool create_pos_stock(db_t *db, String_View *fields, size_t count) {
     if (count < 6) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO inventory_stocks "
-                         "(org_unit_id, variant_id, quantity, min_threshold, "
-                          "max_threshold, product_id) VALUES (?, ?, ?, ?, ?, ?);",
+                         "(org_unit_id, variant_id, quantity_milli, min_threshold_milli, "
+                          "max_threshold_milli, product_id) VALUES (?, ?, ?, ?, ?, ?);",
         [SQL_MYSQL]    = "INSERT INTO inventory_stocks "
-                         "(org_unit_id, variant_id, quantity, min_threshold, "
-                          "max_threshold, product_id) VALUES (?, ?, ?, ?, ?, ?);",
+                         "(org_unit_id, variant_id, quantity_milli, min_threshold_milli, "
+                          "max_threshold_milli, product_id) VALUES (?, ?, ?, ?, ?, ?);",
         [SQL_POSTGRES] = "INSERT INTO inventory_stocks "
-                         "(org_unit_id, variant_id, quantity, min_threshold, "
-                          "max_threshold, product_id) VALUES ($1, $2, $3, $4, $5, $6);",
+                         "(org_unit_id, variant_id, quantity_milli, min_threshold_milli, "
+                          "max_threshold_milli, product_id) VALUES ($1, $2, $3, $4, $5, $6);",
     };
     sql_stmt stmt = {0};
     bool result = true;
@@ -75,25 +75,25 @@ static bool update_pos_stock(db_t *db, String_View *fields, size_t count,
         [SQL_SQLITE]   = "UPDATE inventory_stocks SET "
                          "org_unit_id = COALESCE(NULLIF(?, ''), org_unit_id), "
                          "variant_id = COALESCE(NULLIF(?, ''), variant_id), "
-                         "quantity = COALESCE(NULLIF(?, ''), quantity), "
-                         "min_threshold = COALESCE(NULLIF(?, ''), min_threshold), "
-                         "max_threshold = COALESCE(NULLIF(?, ''), max_threshold), "
+                         "quantity_milli = COALESCE(NULLIF(?, ''), quantity_milli), "
+                         "min_threshold_milli = COALESCE(NULLIF(?, ''), min_threshold_milli), "
+                         "max_threshold_milli = COALESCE(NULLIF(?, ''), max_threshold_milli), "
                          "product_id = COALESCE(NULLIF(?, ''), product_id) "
                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE inventory_stocks SET "
                          "org_unit_id = COALESCE(NULLIF(?, ''), org_unit_id), "
                          "variant_id = COALESCE(NULLIF(?, ''), variant_id), "
-                         "quantity = COALESCE(NULLIF(?, ''), quantity), "
-                         "min_threshold = COALESCE(NULLIF(?, ''), min_threshold), "
-                         "max_threshold = COALESCE(NULLIF(?, ''), max_threshold), "
+                         "quantity_milli = COALESCE(NULLIF(?, ''), quantity_milli), "
+                         "min_threshold_milli = COALESCE(NULLIF(?, ''), min_threshold_milli), "
+                         "max_threshold_milli = COALESCE(NULLIF(?, ''), max_threshold_milli), "
                          "product_id = COALESCE(NULLIF(?, ''), product_id) "
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE inventory_stocks SET "
                          "org_unit_id = COALESCE(NULLIF($1, ''), org_unit_id), "
                          "variant_id = COALESCE(NULLIF($2, ''), variant_id), "
-                         "quantity = COALESCE(NULLIF($3, ''), quantity), "
-                         "min_threshold = COALESCE(NULLIF($4, ''), min_threshold), "
-                         "max_threshold = COALESCE(NULLIF($5, ''), max_threshold), "
+                         "quantity_milli = COALESCE(NULLIF($3, ''), quantity_milli), "
+                         "min_threshold_milli = COALESCE(NULLIF($4, ''), min_threshold_milli), "
+                         "max_threshold_milli = COALESCE(NULLIF($5, ''), max_threshold_milli), "
                          "product_id = COALESCE(NULLIF($6, ''), product_id) "
                          "WHERE id = $7;",
     };
@@ -159,7 +159,9 @@ void serve_pos_stocks(Serve_Context *sc) {
             .crud_path    = "/pos/ledger",
             .columns      = md_pos_ledger_columns,
             .column_count = md_pos_ledger_columns_count,
-            .soft_delete  = 1,
+            // stock_ledger is append-only history (no deleted_at).
+            .soft_delete  = 0,
+            .no_delete    = 1,
         },
     };
     MD_MasterConfig config = {
@@ -176,9 +178,10 @@ void serve_pos_stocks(Serve_Context *sc) {
     serve_master_child(sc, &config);
 }
 
-static const char *stk_fields[] = { "org_unit_id", "variant_id", "quantity" };
+static const char *stk_fields[] = { "org_unit_id", "variant_id",
+                                      "quantity_milli" };
 static const char *stk_opt_fields[] = {
-    "min_threshold", "max_threshold", "product_id",
+    "min_threshold_milli", "max_threshold_milli", "product_id",
 };
 SERVE_CREATE(pos_stocks, pos_stock, stk_fields, stk_opt_fields)
 SERVE_UPDATE(pos_stocks, pos_stock, stk_fields, stk_opt_fields)

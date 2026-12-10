@@ -38,7 +38,7 @@ static const Audit_Table audit_tables[] = {
     { "pos_role_permissions",     "role_permissions" },
     { "pos_ledger",               "financial_ledgers" },
     { "pos_deliveries",           "deliveries" },
-    { "pos_shifts",               "cash" },
+    { "pos_shifts",               "pos_shifts" },
     { "pos_customers",            "customers" },
     { "pos_i18n",                 "languages" },
     { "pos_categories",           "categories" },

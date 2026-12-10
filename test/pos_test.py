@@ -727,15 +727,16 @@ def main():
     st, _, _ = c.post_urlencoded(
         "/pos/products/create?redirect=/pos/products",
         {"name": "Test Product", "sku": "POS-SKU-1", "barcode": "",
-         "base_price": "12.50", "cost_price": "7", "tax_rate": "10",
+         "base_price_minor": "1250", "cost_price_minor": "700",
+         "tax_rate_bps": "1000",
          "category_id": kid, "product_type_dict_id": ""})
     t.chk("product create", st, 302)
     pid = db_row("SELECT id FROM products WHERE sku = ?",
                  ("POS-SKU-1",))[0]
     t.chk("product prices + category in db",
-          db_row("SELECT base_price, cost_price, tax_rate, category_id "
-                 "FROM products WHERE id = ?", (pid,)),
-          (12.5, 7.0, 10.0, kid))
+          db_row("SELECT base_price_minor, cost_price_minor, tax_rate_bps, "
+                 "category_id FROM products WHERE id = ?", (pid,)),
+          (1250, 700, 1000, kid))
     t.chk("barcode empty + type None -> NULL",
           (db_row("SELECT barcode FROM products WHERE id = ?", (pid,)),
            db_row("SELECT product_type_dict_id FROM products WHERE id = ?",
@@ -768,9 +769,9 @@ def main():
           len(re.findall(r'<span class="text-xs', row.split("</td>")[3])), 3)
     ei = edit_inputs(edit)
     t.chk("edit prefills prices",
-          [float(ei.get(k) or 0) for k in
-           ("base_price", "cost_price", "tax_rate")],
-          [12.5, 7.0, 10.0])
+          [int(ei.get(k) or 0) for k in
+           ("base_price_minor", "cost_price_minor", "tax_rate_bps")],
+          [1250, 700, 1000])
 
     # Phase 21: lookup columns filter via dropdowns (the label is the
     # query value), composite cells query their main part (the
@@ -822,13 +823,14 @@ def main():
     st, _, _ = c.post_urlencoded(
         f"/pos/products/{pid}/update?redirect=/pos/products",
         {"name": "Test Product XL", "sku": "POS-SKU-1", "barcode": "4444",
-         "base_price": "15", "cost_price": "8", "tax_rate": "10",
+         "base_price_minor": "1500", "cost_price_minor": "800",
+         "tax_rate_bps": "1000",
          "category_id": kid, "product_type_dict_id": ""})
     t.chk("product update", st, 302)
     t.chk("product update saved",
-          db_row("SELECT name, barcode, base_price FROM products WHERE id = ?",
-                 (pid,)),
-          ("Test Product XL", "4444", 15.0))
+          db_row("SELECT name, barcode, base_price_minor FROM products "
+                 "WHERE id = ?", (pid,)),
+          ("Test Product XL", "4444", 1500))
     t.chk("empty type stays NULL (COALESCE keeps)",
           db_row("SELECT product_type_dict_id FROM products WHERE id = ?",
                  (pid,)),
@@ -838,7 +840,8 @@ def main():
     st, _, _ = c.post_urlencoded(
         f"/pos/products/{pid}/update?redirect=/pos/products",
         {"name": "Test Product XL", "sku": "POS-SKU-1", "barcode": "4444",
-         "base_price": "15", "cost_price": "8", "tax_rate": "10",
+         "base_price_minor": "1500", "cost_price_minor": "800",
+         "tax_rate_bps": "1000",
          "category_id": kid, "product_type_dict_id": dict_id})
     t.chk("nullable FK set via edit",
           db_row("SELECT product_type_dict_id FROM products WHERE id = ?",
@@ -849,14 +852,14 @@ def main():
     st, _, _ = c.post_urlencoded(
         f"/pos/variants/create?product_id={pid}&redirect=/pos/products",
         {"variant_name": "Large", "sku": "POS-SKU-1-L",
-         "price_delta": "2.5", "attributes": '{"size":"L"}'})
+         "price_delta_minor": "250", "attributes": '{"size":"L"}'})
     t.chk("variant create (child, fk via query)", st, 302)
     vid = db_row("SELECT id FROM product_variants WHERE sku = ?",
                  ("POS-SKU-1-L",))[0]
     t.chk("variant saved with product_id + delta",
-          db_row("SELECT product_id, price_delta FROM product_variants "
+          db_row("SELECT product_id, price_delta_minor FROM product_variants "
                  "WHERE id = ?", (vid,)),
-          (pid, 2.5))
+          (pid, 250))
 
     st, body, _ = c.get("/pos/products")
     html = body.decode()
@@ -870,14 +873,15 @@ def main():
             "VALUES (?, ?, ?)", ("pos-ou-1", "POS-OU-1", "Main Depot"))
     st, _, _ = c.post_urlencoded(
         f"/pos/stocks/create?product_id={pid}&redirect=/pos/products",
-        {"org_unit_id": "pos-ou-1", "variant_id": vid, "quantity": "5"})
+        {"org_unit_id": "pos-ou-1", "variant_id": vid, "quantity_milli": "5000"})
     t.chk("stock create (child, thresholds default 0)", st, 302)
     sid = db_row("SELECT id FROM inventory_stocks WHERE product_id = ?",
                  (pid,))[0]
     t.chk("stock row db (quantity + defaulted thresholds)",
-          db_row("SELECT quantity, min_threshold, max_threshold "
-                 "FROM inventory_stocks WHERE id = ?", (sid,)),
-          (5.0, 0.0, 0.0))
+          db_row("SELECT quantity_milli, min_threshold_milli, "
+                 "max_threshold_milli FROM inventory_stocks "
+                 "WHERE id = ?", (sid,)),
+          (5000, 0, 0))
     st, body, _ = c.get("/pos/products")
     t.chk("stock row in child tab (FK label)",
           "Main Depot" in body.decode(), True)
@@ -999,9 +1003,9 @@ def main():
 
     # ---- pagination window with volume -----------------------------------
     for i in range(25):
-        db_exec("INSERT INTO products (name, sku, category_id, base_price) "
-                "VALUES (?, ?, ?, ?)",
-                (f"Bulk {i}", f"BULK-{i}", kid, 1.0))
+        db_exec("INSERT INTO products (name, sku, category_id, "
+                "base_price_minor) VALUES (?, ?, ?, ?)",
+                (f"Bulk {i}", f"BULK-{i}", kid, 100))
     st, b1html, _ = c.get("/pos/products")
     st, body, _ = c.get("/pos/products?page=2")
     html = body.decode()
@@ -1071,14 +1075,16 @@ def main():
     st, _, _ = c.post_urlencoded(
         "/pos/stocks/create?redirect=/pos/stocks",
         {"product_id": pid, "org_unit_id": "pos-ou-1", "variant_id": "",
-         "quantity": "9", "min_threshold": "2", "max_threshold": "50"})
+         "quantity_milli": "9000", "min_threshold_milli": "2000",
+         "max_threshold_milli": "50000"})
     t.chk("stock create (master form)", st, 302)
     sid2 = db_row("SELECT id FROM inventory_stocks "
                   "WHERE product_id = ? AND variant_id IS NULL", (pid,))[0]
     t.chk("stock row db (master body values)",
-          db_row("SELECT quantity, min_threshold, max_threshold "
-                 "FROM inventory_stocks WHERE id = ?", (sid2,)),
-          (9.0, 2.0, 50.0))
+          db_row("SELECT quantity_milli, min_threshold_milli, "
+                 "max_threshold_milli FROM inventory_stocks "
+                 "WHERE id = ?", (sid2,)),
+          (9000, 2000, 50000))
 
     st, body, _ = c.get("/pos/stocks")
     html = body.decode()
@@ -1086,31 +1092,39 @@ def main():
     t.chk("stock row found", bool(row), True)
     t.chk("stock row FK labels",
           ("Test Product XL" in row and "Main Depot" in row), True)
-    t.chk("edit prefills qty", float(edit_inputs(edit).get("quantity") or 0), 9.0)
+    t.chk("edit prefills qty", int(edit_inputs(edit).get("quantity_milli")
+                              or 0), 9000)
     t.chk("stock child tab (ledger)", 'data-tab="stock_ledger"' in html, True)
+    # Append-only ledger: only the master (inventory_stocks) rows may offer
+    # a delete form - the child carries no /delete route (no deleted_at).
+    t.chk("stocks: ledger child renders no delete form",
+          bool(re.search(r'data-md-scope="stock_ledger"[^>]*'
+                         r'data-md-op="delete"', html, re.S)), False)
 
     st, _, _ = c.post_urlencoded(
         f"/pos/stocks/{sid2}/update?redirect=/pos/stocks",
         {"product_id": pid, "org_unit_id": "pos-ou-1", "variant_id": "",
-         "quantity": "7", "min_threshold": "2", "max_threshold": "50"})
+         "quantity_milli": "7000", "min_threshold_milli": "2000",
+         "max_threshold_milli": "50000"})
     t.chk("stock update", st, 302)
     t.chk("stock update saved",
-          db_row("SELECT quantity FROM inventory_stocks WHERE id = ?", (sid2,)),
-          (7.0,))
+          db_row("SELECT quantity_milli FROM inventory_stocks WHERE id = ?",
+                 (sid2,)),
+          (7000,))
 
     # ledger via child form (stock_id in the query string)
     st, _, _ = c.post_urlencoded(
         f"/pos/ledger/create?stock_id={sid2}&redirect=/pos/stocks",
         {"reference_type": "ADJUST", "reference_id": "",
-         "quantity_change": "5", "balance_after": "5"})
+         "qty_change_milli": "5000", "balance_after_milli": "5000"})
     t.chk("ledger create (child, fk via query)", st, 302)
     lid = db_row("SELECT id FROM stock_ledger "
                  "WHERE stock_id = ? AND reference_type = 'ADJUST'",
                  (sid2,))[0]
     t.chk("ledger row db (change/balance, note default)",
-          db_row("SELECT quantity_change, balance_after, note "
+          db_row("SELECT qty_change_milli, balance_after_milli, note "
                  "FROM stock_ledger WHERE id = ?", (lid,)),
-          (5.0, 5.0, None))
+          (5000, 5000, None))
 
     st, body, _ = c.get("/pos/stocks")
     html = body.decode()
@@ -1145,8 +1159,8 @@ def main():
     # ---- stock pagination window with volume -----------------------------
     for _ in range(25):
         db_exec("INSERT INTO inventory_stocks (org_unit_id, product_id, "
-                "quantity) VALUES (?, ?, ?)",
-                ("pos-ou-1", pid, 1.0))
+                "quantity_milli) VALUES (?, ?, ?)",
+                ("pos-ou-1", pid, 1000))
     st, body, _ = c.get("/pos/stocks?page=2")
     html = body.decode()
     t.chk("stocks ?page=2", st, 200)
@@ -1184,16 +1198,17 @@ def main():
         "/pos/orders/create?redirect=/pos/orders",
         {"order_number": "ORD-POS-1", "org_unit_id": "pos-ou-1",
          "staff_id": "pos-stf-1", "customer_id": "",
-         "order_status_dict_id": "PAID", "subtotal": "100",
-         "discount_amount": "10", "tax_amount": "9", "total_amount": "99"})
+         "order_status_dict_id": "PAID", "subtotal_minor": "100",
+         "discount_minor": "10", "tax_minor": "9",
+         "total_amount_minor": "99"})
     t.chk("order create", st, 302)
     oid = db_row("SELECT id FROM orders WHERE order_number = ?",
                  ("ORD-POS-1",))[0]
     t.chk("order row db (incl. delivery_fee/shift defaults)",
-          db_row("SELECT org_unit_id, staff_id, customer_id, subtotal, "
-                 "total_amount, delivery_fee, shift_id FROM orders WHERE id = ?",
-                 (oid,)),
-          ("pos-ou-1", "pos-stf-1", None, 100.0, 99.0, 0.0, None))
+          db_row("SELECT org_unit_id, staff_id, customer_id, subtotal_minor, "
+                 "total_amount_minor, delivery_fee_minor, shift_id "
+                 "FROM orders WHERE id = ?", (oid,)),
+          ("pos-ou-1", "pos-stf-1", None, 100, 99, 0, None))
 
     st, body, _ = c.get("/pos/orders")
     html = body.decode()
@@ -1212,13 +1227,14 @@ def main():
         f"/pos/orders/{oid}/update?redirect=/pos/orders",
         {"order_number": "ORD-POS-1", "org_unit_id": "pos-ou-1",
          "staff_id": "pos-stf-1", "customer_id": "",
-         "order_status_dict_id": "DELIVERED", "subtotal": "100",
-         "discount_amount": "10", "tax_amount": "9", "total_amount": "105"})
+         "order_status_dict_id": "DELIVERED", "subtotal_minor": "100",
+         "discount_minor": "10", "tax_minor": "9",
+         "total_amount_minor": "105"})
     t.chk("order update", st, 302)
     t.chk("order update saved",
-          db_row("SELECT order_status_dict_id, total_amount FROM orders "
+          db_row("SELECT order_status_dict_id, total_amount_minor FROM orders "
                  "WHERE id = ?", (oid,)),
-          ("DELIVERED", 105.0))
+          ("DELIVERED", 105))
 
     # ---- table search: ?q all columns / ?q_<col> dropdown + scoped -----
     dl_label = db_row("SELECT label FROM dictionaries "
@@ -1277,42 +1293,44 @@ def main():
     # ---- order children: items, payments, deliveries ---------------------
     st, _, _ = c.post_urlencoded(
         f"/pos/order_items/create?order_id={oid}&redirect=/pos/orders",
-        {"product_id": pid, "variant_id": "", "unit_price": "15",
-         "quantity": "2", "total_line": "30"})
+        {"product_id": pid, "variant_id": "", "unit_price_minor": "1500",
+         "qty_milli": "2000", "total_line_minor": "3000"})
     t.chk("order item create (child, fk via query)", st, 302)
     iid = db_row("SELECT id FROM order_items WHERE order_id = ?", (oid,))[0]
     t.chk("order item db (price/qty/total + computed defaults)",
-          db_row("SELECT unit_price, unit_cost, quantity, discount_amount, "
-                 "tax_amount, total_line FROM order_items WHERE id = ?", (iid,)),
-          (15.0, 0.0, 2.0, 0.0, 0.0, 30.0))
+          db_row("SELECT unit_price_minor, qty_milli, discount_minor, "
+                 "tax_minor, total_line_minor, cogs_khr "
+                 "FROM order_items WHERE id = ?", (iid,)),
+          (1500, 2000, 0, 0, 3000, 0))
 
     st, _, _ = c.post_urlencoded(
         f"/pos/payments/create?order_id={oid}&redirect=/pos/orders",
-        {"amount": "99", "payment_status": "", "transaction_ref": "TX-1",
+        {"applied_minor": "99", "payment_status": "", "transaction_ref": "TX-1",
          "payment_method_dict_id": "CASH"})
     t.chk("payment create (blank status -> COMPLETED)", st, 302)
     pay_id = db_row("SELECT id FROM payments WHERE order_id = ?", (oid,))[0]
     t.chk("payment db",
-          db_row("SELECT payment_status, payment_method_dict_id, amount "
-                 "FROM payments WHERE id = ?", (pay_id,)),
-          ("COMPLETED", "CASH", 99.0))
+          db_row("SELECT payment_status, payment_method_dict_id, applied_minor, "
+                 "received_by_staff_id FROM payments WHERE id = ?",
+                 (pay_id,)),
+          ("COMPLETED", "CASH", 99, "pos-stf-1"))
 
     st, _, _ = c.post_urlencoded(
         f"/pos/deliveries/create?order_id={oid}&redirect=/pos/orders",
         {"recipient_name": "Chana", "recipient_phone": "012345678",
          "delivery_address": "St 123", "delivery_status": "delivered",
-         "delivery_cost": "3", "driver_staff_id": ""})
+         "delivery_cost_khr": "3", "driver_staff_id": ""})
     t.chk("delivery create (UNIQUE one per order)", st, 302)
     did = db_row("SELECT id FROM deliveries WHERE order_id = ?", (oid,))[0]
     t.chk("delivery db (driver NULL, status, cost)",
-          db_row("SELECT driver_staff_id, delivery_status, delivery_cost, "
+          db_row("SELECT driver_staff_id, delivery_status, delivery_cost_khr, "
                  "dispatched_at FROM deliveries WHERE id = ?", (did,)),
-          (None, "delivered", 3.0, None))
+          (None, "delivered", 3, None))
     st, _, _ = c.post_urlencoded(
         f"/pos/deliveries/create?order_id={oid}&redirect=/pos/orders",
         {"recipient_name": "Dup", "recipient_phone": "099",
          "delivery_address": "St 1", "delivery_status": "pending",
-         "delivery_cost": "0", "driver_staff_id": ""})
+         "delivery_cost_khr": "0", "driver_staff_id": ""})
     t.chk("second delivery for same order rejected (UNIQUE, 409)", st, 409)
 
     st, body, _ = c.get("/pos/orders")
@@ -1328,32 +1346,33 @@ def main():
         t.chk(f"{tab} child thead = 3 cols + actions",
               child_thead(html, tab), want)
 
-    # ---- cascade: order delete/restore stamps children -------------------
+    # ---- order delete stamps only the order (Phase 1: the soft-delete
+    # cascades to items/deliveries/payments were removed so financial
+    # history is never hidden; payments has no deleted_at at all) ------
     st, _, _ = c.post_urlencoded(
         f"/pos/orders/{oid}/delete?redirect=/pos/orders", {})
     t.chk("order soft delete", st, 302)
-    t.chk("cascade: items/payments/deliveries stamped",
+    t.chk("order delete does not stamp children (cascade triggers gone)",
           (db_row("SELECT deleted_at FROM order_items WHERE id = ?",
-                  (iid,))[0] is not None,
-           db_row("SELECT deleted_at FROM payments WHERE id = ?",
-                  (pay_id,))[0] is not None,
+                  (iid,))[0],
            db_row("SELECT deleted_at FROM deliveries WHERE id = ?",
-                  (did,))[0] is not None),
-          (True, True, True))
+                  (did,))[0],
+           db_row("SELECT COUNT(*) FROM payments WHERE id = ?",
+                  (pay_id,))[0]),
+          (None, None, 1))
     st, body, _ = c.get("/pos/orders?deleted=1")
     html = body.decode()
-    t.chk("trash shows order + child rows",
-          (f'data-row-id="{oid}"' in html and f'data-row-id="{iid}"' in html),
-          True)
+    t.chk("trash shows the order",
+          f'data-row-id="{oid}"' in html, True)
     st, hdrs, _, _ = c.req_full(
         "POST", f"/pos/orders/{oid}/restore?redirect=/pos/orders?deleted=1")
     t.chk("order restore redirects to trash view",
           (st, hdrs.get("Location")), (302, "/pos/orders?deleted=1"))
-    t.chk("cascade: children restored",
+    t.chk("children untouched by order delete/restore",
           (db_row("SELECT deleted_at FROM order_items WHERE id = ?", (iid,)),
-           db_row("SELECT deleted_at FROM payments WHERE id = ?", (pay_id,)),
-           db_row("SELECT deleted_at FROM deliveries WHERE id = ?", (did,))),
-          ((None,), (None,), (None,)))
+           db_row("SELECT deleted_at FROM deliveries WHERE id = ?", (did,)),
+           db_row("SELECT COUNT(*) FROM payments WHERE id = ?", (pay_id,))[0]),
+          ((None,), (None,), 1))
 
     # ---- /pos/shifts (master-only) ---------------------------------------
     st, body, _ = c.get("/pos/shifts")
@@ -1366,16 +1385,16 @@ def main():
     st, _, _ = c.post_urlencoded(
         "/pos/shifts/create?redirect=/pos/shifts",
         {"org_unit_id": "pos-ou-1", "staff_id": "pos-stf-1", "status": "",
-         "opening_cash": "500", "closing_cash": "", "expected_cash": "",
+         "opening_khr": "500", "opening_usd_cents": "",
          "notes": "morning"})
     t.chk("shift create (blank status -> OPEN)", st, 302)
-    shid = db_row("SELECT id FROM cash WHERE notes = 'morning'")[0]
-    t.chk("shift db (status default, cash, opened_at default)",
-          (db_row("SELECT status, opening_cash FROM cash WHERE id = ?",
-                  (shid,)),
-           db_row("SELECT opened_at FROM cash WHERE id = ?",
+    shid = db_row("SELECT id FROM pos_shifts WHERE notes = 'morning'")[0]
+    t.chk("shift db (status default, opening float, opened_at default)",
+          (db_row("SELECT status, opening_khr FROM pos_shifts "
+                  "WHERE id = ?", (shid,)),
+           db_row("SELECT opened_at FROM pos_shifts WHERE id = ?",
                   (shid,))[0] is not None),
-          (("OPEN", 500.0), True))
+          (("OPEN", 500), True))
 
     st, body, _ = c.get("/pos/shifts")
     row, edit = row_and_edit(body.decode(), shid)
@@ -1383,20 +1402,28 @@ def main():
     t.chk("shift row contents (org/staff code/status)",
           ("Main Depot" in row and "POS-STF-1" in row
            and "OPEN" in row), True)
-    t.chk("shift cash cell = 3 parts",
+    t.chk("shift cash cell = 2 parts (opening khr + usd cents)",
           len(re.findall(r'<span class="text-xs',
-                         row.split("</td>")[4])), 3)
+                         row.split("</td>")[4])), 2)
 
     st, _, _ = c.post_urlencoded(
         f"/pos/shifts/{shid}/update?redirect=/pos/shifts",
-        {"org_unit_id": "pos-ou-1", "staff_id": "pos-stf-1", "status": "CLOSED",
-         "opening_cash": "500", "closing_cash": "480", "expected_cash": "490",
+        {"org_unit_id": "pos-ou-1", "staff_id": "pos-stf-1",
+         "status": "SUBMITTED",
+         "opening_khr": "500", "opening_usd_cents": "100",
          "notes": "morning"})
-    t.chk("shift close update", st, 302)
-    t.chk("shift close saved",
-          db_row("SELECT status, closing_cash, expected_cash "
-                 "FROM cash WHERE id = ?", (shid,)),
-          ("CLOSED", 480.0, 490.0))
+    t.chk("shift submit update", st, 302)
+    t.chk("shift submit saved",
+          db_row("SELECT status, opening_khr, opening_usd_cents "
+                 "FROM pos_shifts WHERE id = ?", (shid,)),
+          ("SUBMITTED", 500, 100))
+
+    # Financial history: pos_shifts has no delete route (no deleted_at),
+    # so the page must render no delete form to POST into a 404.
+    st, body, _ = c.get("/pos/shifts")
+    t.chk("shifts: no delete/restore forms (no soft-delete route)",
+          (b'data-md-op="delete"' not in body
+           and b'data-md-op="restore"' not in body), True)
 
     # ---- /pos/finance (read_only) ----------------------------------------
     st, body, _ = c.get("/pos/finance")
@@ -1430,18 +1457,18 @@ def main():
 
     st, _, _ = c.post_urlencoded(
         "/pos/customers/create?redirect=/pos/customers",
-        {"customer_type_dict_id": "TEIR_2", "loyalty_points": "250"})
+        {"customer_type_dict_id": "TIER_2", "loyalty_points": "250"})
     t.chk("customer create", st, 302)
     cid = db_row("SELECT id FROM customers WHERE loyalty_points = 250")[0]
     t.chk("customer row db (tier/points)",
           db_row("SELECT customer_type_dict_id, loyalty_points "
                  "FROM customers WHERE id = ?", (cid,)),
-          ("TEIR_2", 250))
+          ("TIER_2", 250))
 
     st, body, _ = c.get("/pos/customers")
     html = body.decode()
     row, edit = row_and_edit(html, cid)
-    tier_label = db_row("SELECT label FROM dictionaries WHERE id = 'TEIR_2'")[0]
+    tier_label = db_row("SELECT label FROM dictionaries WHERE id = 'TIER_2'")[0]
     t.chk("customer row shows tier label + points",
           (bool(row) and tier_label in row and "250" in row), True)
     t.chk("customer child tabs (users/activity)",
@@ -1558,7 +1585,7 @@ def main():
           ("salary" in sei and 'name="hire_date"' in edit), True)
     t.chk("staff edit row has STAFF_TYPE select",
           'name="staff_type_dict_id"' in edit, True)
-    t.chk("staff child tab (shifts)", 'data-tab="cash"' in html, True)
+    t.chk("staff child tab (shifts)", 'data-tab="pos_shifts"' in html, True)
 
     # ---- fk-backed COL_TYPE_INPUT_SELECT: Org query box ----
     # The query box is a search input whose <datalist> holds the org
@@ -1589,14 +1616,14 @@ def main():
     # shift child under the staff member (staff_id via query)
     st, _, _ = c.post_urlencoded(
         f"/pos/shifts/create?staff_id={stf5d}&redirect=/pos/staff",
-        {"org_unit_id": "pos-ou-1", "status": "", "opening_cash": "300",
-         "closing_cash": "", "expected_cash": "", "notes": "eve"})
+        {"org_unit_id": "pos-ou-1", "status": "", "opening_khr": "300",
+         "opening_usd_cents": "", "notes": "eve"})
     t.chk("shift child create under staff", st, 302)
-    shid5d = db_row("SELECT id FROM cash WHERE notes = 'eve'")[0]
+    shid5d = db_row("SELECT id FROM pos_shifts WHERE notes = 'eve'")[0]
     t.chk("shift child db (staff from query, status default OPEN)",
-          db_row("SELECT staff_id, status, opening_cash FROM cash "
+          db_row("SELECT staff_id, status, opening_khr FROM pos_shifts "
                  "WHERE id = ?", (shid5d,)),
-          (stf5d, "OPEN", 300.0))
+          (stf5d, "OPEN", 300))
 
     # ---- /pos/org ---------------------------------------------------------
     st, body, _ = c.get("/pos/org")
@@ -2014,7 +2041,8 @@ def main():
           True)
     t.chk("low-stock report has rows",
           db_row("SELECT COUNT(*) FROM inventory_stocks "
-                 "WHERE quantity <= min_threshold")[0] >= 1, True)
+                 "WHERE quantity_milli <= min_threshold_milli")[0] >= 1,
+          True)
 
     # PDF: one-step html->Writer/Web honors @page A4
     st, hdr, body, ctype = c.req_full("GET", "/reports/daily_orders.pdf")
@@ -2082,13 +2110,14 @@ def main():
 
     # ---- Phase 10/11/13/14/16: schema completeness (0001..0015 + history) --
     want = sorted((
-        "audit_logs", "cash", "categories", "communes",
+        "audit_logs", "categories", "communes",
         "customer_interaction_kinds", "customer_interactions", "customers",
         "deliveries", "dictionaries",
         "districts", "financial_ledgers", "interaction_kind_dicts",
         "inventory_stocks", "languages",
         "notes", "order_items",
-        "orders", "org_units", "payments", "permissions", "product_images",
+        "orders", "org_units", "payments", "permissions", "pos_shifts",
+        "product_images",
         "product_review_stars", "product_reviews", "product_variants",
         "products", "provinces", "review_likes", "role_permissions", "roles",
         "staff", "stock_ledger", "system_alerts", "system_configs",

@@ -19,19 +19,19 @@ static bool create_delivery(db_t *db, String_View *fields, size_t count) {
         [SQL_SQLITE]   = "INSERT INTO deliveries "
                          "(order_id, driver_staff_id, delivery_status, "
                           "recipient_name, recipient_phone, delivery_address, "
-                          "delivery_cost, dispatched_at, delivered_at, "
+                          "delivery_cost_khr, dispatched_at, delivered_at, "
                           "delivery_metadata) "
                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
         [SQL_MYSQL]    = "INSERT INTO deliveries "
                          "(order_id, driver_staff_id, delivery_status, "
                           "recipient_name, recipient_phone, delivery_address, "
-                          "delivery_cost, dispatched_at, delivered_at, "
+                          "delivery_cost_khr, dispatched_at, delivered_at, "
                           "delivery_metadata) "
                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
         [SQL_POSTGRES] = "INSERT INTO deliveries "
                          "(order_id, driver_staff_id, delivery_status, "
                           "recipient_name, recipient_phone, delivery_address, "
-                          "delivery_cost, dispatched_at, delivered_at, "
+                          "delivery_cost_khr, dispatched_at, delivered_at, "
                           "delivery_metadata) "
                          "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);",
     };
@@ -68,7 +68,7 @@ static bool update_delivery(db_t *db, String_View *fields, size_t count,
                          "recipient_name = COALESCE(NULLIF(?, ''), recipient_name), "
                          "recipient_phone = COALESCE(NULLIF(?, ''), recipient_phone), "
                          "delivery_address = COALESCE(NULLIF(?, ''), delivery_address), "
-                         "delivery_cost = COALESCE(NULLIF(?, ''), delivery_cost) "
+                         "delivery_cost_khr = COALESCE(NULLIF(?, ''), delivery_cost_khr) "
                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE deliveries SET "
                          "driver_staff_id = COALESCE(NULLIF(?, ''), driver_staff_id), "
@@ -76,7 +76,7 @@ static bool update_delivery(db_t *db, String_View *fields, size_t count,
                          "recipient_name = COALESCE(NULLIF(?, ''), recipient_name), "
                          "recipient_phone = COALESCE(NULLIF(?, ''), recipient_phone), "
                          "delivery_address = COALESCE(NULLIF(?, ''), delivery_address), "
-                         "delivery_cost = COALESCE(NULLIF(?, ''), delivery_cost) "
+                         "delivery_cost_khr = COALESCE(NULLIF(?, ''), delivery_cost_khr) "
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE deliveries SET "
                          "driver_staff_id = COALESCE(NULLIF($1, ''), driver_staff_id), "
@@ -84,7 +84,7 @@ static bool update_delivery(db_t *db, String_View *fields, size_t count,
                          "recipient_name = COALESCE(NULLIF($3, ''), recipient_name), "
                          "recipient_phone = COALESCE(NULLIF($4, ''), recipient_phone), "
                          "delivery_address = COALESCE(NULLIF($5, ''), delivery_address), "
-                         "delivery_cost = COALESCE(NULLIF($6, ''), delivery_cost) "
+                         "delivery_cost_khr = COALESCE(NULLIF($6, ''), delivery_cost_khr) "
                          "WHERE id = $7;",
     };
     sql_stmt stmt = {0};
@@ -139,7 +139,7 @@ defer:
 
 static const char *dl_fields[] = {
     "recipient_name", "recipient_phone", "delivery_address",
-    "delivery_status", "delivery_cost", "driver_staff_id",
+    "delivery_status", "delivery_cost_khr", "driver_staff_id",
 };
 static const char *dl_opt_fields[] = {
     "order_id", "delivery_metadata", "dispatched_at", "delivered_at",

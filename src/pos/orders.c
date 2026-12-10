@@ -11,7 +11,7 @@
 // =========================================================================
 // /pos/orders: order_number + org/staff/customer/status FKs + 4-part
 // amounts cell. Children: order_items, payments, deliveries.
-// shift_id/order_metadata/delivery_fee are not form columns (populated
+// shift_id/order_metadata/delivery_fee_minor are not form columns (populated
 // by seeds or left on their defaults).
 // =========================================================================
 
@@ -23,11 +23,11 @@ MD_Column md_orders_columns[] = {
     MD_FK("order_status_dict_id", "Status", "dictionaries", "label", COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
           .fk_where = "category = 'ORDER_STATUS'"),
     MD_STACK("Amounts",
-        MD_FIELD("subtotal", "Subtotal", COL_TYPE_NUM),
-        MD_FIELD("discount_amount", "Discount", COL_TYPE_NUM),
-        MD_FIELD("tax_amount", "Tax", COL_TYPE_NUM),
-        MD_FIELD("delivery_fee", "Delivery Fee", COL_TYPE_NUM),
-        MD_FIELD("total_amount", "Total", COL_TYPE_NUM)
+        MD_FIELD("subtotal_minor", "Subtotal", COL_TYPE_NUM),
+        MD_FIELD("discount_minor", "Discount", COL_TYPE_NUM),
+        MD_FIELD("tax_minor", "Tax", COL_TYPE_NUM),
+        MD_FIELD("delivery_fee_minor", "Delivery Fee", COL_TYPE_NUM),
+        MD_FIELD("total_amount_minor", "Total", COL_TYPE_NUM)
     ),
 };
 const size_t md_orders_columns_count = ARRAY_LEN(md_orders_columns);
@@ -40,9 +40,9 @@ static MD_Column md_pos_order_item_columns[] = {
  .fk_table = "product_variants",
       .fk_label = "variant_name" },
     MD_STACK("Line",
-        MD_FIELD("unit_price", "Unit", COL_TYPE_NUM),
-        MD_FIELD("quantity", "Qty", COL_TYPE_NUM),
-        MD_FIELD("total_line", "Total", COL_TYPE_NUM)
+        MD_FIELD("unit_price_minor", "Unit", COL_TYPE_NUM),
+        MD_FIELD("qty_milli", "Qty", COL_TYPE_NUM),
+        MD_FIELD("total_line_minor", "Total", COL_TYPE_NUM)
     ),
 };
 static const size_t md_pos_order_item_columns_count =
@@ -54,7 +54,7 @@ static MD_Column md_pos_payment_columns[] = {
       .fk_table = "dictionaries", .fk_label = "label",
       .fk_where = "category = 'PAYMENT_METHOD'" },
     MD_STACK("Payment",
-        MD_FIELD("amount", "Amount", COL_TYPE_NUM),
+        MD_FIELD("applied_minor", "Amount", COL_TYPE_NUM),
         MD_FIELD("payment_status", "Status", COL_TYPE_TEXT)
     ),
     { .name = "transaction_ref", .label = "Ref", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
@@ -75,36 +75,42 @@ static MD_Column md_pos_delivery_columns[] = {
     ),
     MD_STACK("Delivery",
         MD_FIELD("delivery_status", "Status", COL_TYPE_TEXT),
-        MD_FIELD("delivery_cost", "Cost", COL_TYPE_NUM)
+        MD_FIELD("delivery_cost_khr", "Cost", COL_TYPE_NUM)
     ),
 };
 static const size_t md_pos_delivery_columns_count =
     ARRAY_LEN(md_pos_delivery_columns);
 
 // DB mutations only -- list loading lives in the master_child engine.
-// shift_id, delivery_fee and order_metadata are not form columns: they
-// come in as missing opts (-> NULL/0) and are never UPDATEd.
+// shift_id/order_metadata/delivery_fee_minor are not form columns (they come in
+// as missing opts -> NULL/0) and are never UPDATEd. The form has no
+// currency box: created orders take the schema defaults (KHR, fx 100),
+// so base_total_khr = total_amount_minor (riels are already base).
 static bool create_order(db_t *db, String_View *fields, size_t count) {
     if (count < 12) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO orders "
                          "(order_number, org_unit_id, staff_id, customer_id, "
-                          "order_status_dict_id, subtotal, discount_amount, "
-                          "tax_amount, delivery_fee, total_amount, shift_id, "
+                          "order_status_dict_id, subtotal_minor, "
+                          "discount_minor, tax_minor, delivery_fee_minor, "
+                          "total_amount_minor, base_total_khr, shift_id, "
                           "order_metadata) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
         [SQL_MYSQL]    = "INSERT INTO orders "
                          "(order_number, org_unit_id, staff_id, customer_id, "
-                          "order_status_dict_id, subtotal, discount_amount, "
-                          "tax_amount, delivery_fee, total_amount, shift_id, "
+                          "order_status_dict_id, subtotal_minor, "
+                          "discount_minor, tax_minor, delivery_fee_minor, "
+                          "total_amount_minor, base_total_khr, shift_id, "
                           "order_metadata) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
         [SQL_POSTGRES] = "INSERT INTO orders "
                          "(order_number, org_unit_id, staff_id, customer_id, "
-                          "order_status_dict_id, subtotal, discount_amount, "
-                          "tax_amount, delivery_fee, total_amount, shift_id, "
+                          "order_status_dict_id, subtotal_minor, "
+                          "discount_minor, tax_minor, delivery_fee_minor, "
+                          "total_amount_minor, base_total_khr, shift_id, "
                           "order_metadata) "
-                         "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);",
+                         "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, "
+                                 "$11, $12, $13);",
     };
     sql_stmt stmt = {0};
     bool result = true;
@@ -119,15 +125,16 @@ static bool create_order(db_t *db, String_View *fields, size_t count) {
     if (!sql_bind(&stmt, 8,  sql_num(fields[7])))   return_defer(false); // tax
     if (!sql_bind(&stmt, 9,  sql_num(fields[10])))  return_defer(false); // delivery
     if (!sql_bind(&stmt, 10, sql_num(fields[8])))   return_defer(false); // total
-    if (!sql_bind(&stmt, 11, sql_fgsv(fields[9])))  return_defer(false); // shift
-    if (!sql_bind(&stmt, 12, sql_fgsv(fields[11]))) return_defer(false); // metadata
+    if (!sql_bind(&stmt, 11, sql_num(fields[8])))   return_defer(false); // base (KHR)
+    if (!sql_bind(&stmt, 12, sql_fgsv(fields[9])))  return_defer(false); // shift
+    if (!sql_bind(&stmt, 13, sql_fgsv(fields[11]))) return_defer(false); // metadata
     if (!sql_final_step(&stmt))                     return_defer(false);
 defer:
     sql_finalize(&stmt);
     return result;
 }
 
-// shift_id/order_metadata/delivery_fee are intentionally not UPDATEd:
+// shift_id/order_metadata/delivery_fee_minor are intentionally not UPDATEd:
 // they are not form columns, so a bind could only ever keep them.
 static bool update_order(db_t *db, String_View *fields, size_t count,
                          String_View id)
@@ -141,10 +148,13 @@ static bool update_order(db_t *db, String_View *fields, size_t count,
                          "customer_id = COALESCE(NULLIF(?, ''), customer_id), "
                          "order_status_dict_id = COALESCE(NULLIF(?, ''), "
                          "order_status_dict_id), "
-                         "subtotal = COALESCE(NULLIF(?, ''), subtotal), "
-                         "discount_amount = COALESCE(NULLIF(?, ''), discount_amount), "
-                         "tax_amount = COALESCE(NULLIF(?, ''), tax_amount), "
-                         "total_amount = COALESCE(NULLIF(?, ''), total_amount) "
+                         "subtotal_minor = COALESCE(NULLIF(?, ''), "
+                         "subtotal_minor), "
+                         "discount_minor = COALESCE(NULLIF(?, ''), "
+                         "discount_minor), "
+                         "tax_minor = COALESCE(NULLIF(?, ''), tax_minor), "
+                         "total_amount_minor = COALESCE(NULLIF(?, ''), "
+                         "total_amount_minor) "
                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE orders SET "
                          "order_number = COALESCE(NULLIF(?, ''), order_number), "
@@ -153,10 +163,13 @@ static bool update_order(db_t *db, String_View *fields, size_t count,
                          "customer_id = COALESCE(NULLIF(?, ''), customer_id), "
                          "order_status_dict_id = COALESCE(NULLIF(?, ''), "
                          "order_status_dict_id), "
-                         "subtotal = COALESCE(NULLIF(?, ''), subtotal), "
-                         "discount_amount = COALESCE(NULLIF(?, ''), discount_amount), "
-                         "tax_amount = COALESCE(NULLIF(?, ''), tax_amount), "
-                         "total_amount = COALESCE(NULLIF(?, ''), total_amount) "
+                         "subtotal_minor = COALESCE(NULLIF(?, ''), "
+                         "subtotal_minor), "
+                         "discount_minor = COALESCE(NULLIF(?, ''), "
+                         "discount_minor), "
+                         "tax_minor = COALESCE(NULLIF(?, ''), tax_minor), "
+                         "total_amount_minor = COALESCE(NULLIF(?, ''), "
+                         "total_amount_minor) "
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE orders SET "
                          "order_number = COALESCE(NULLIF($1, ''), order_number), "
@@ -165,10 +178,13 @@ static bool update_order(db_t *db, String_View *fields, size_t count,
                          "customer_id = COALESCE(NULLIF($4, ''), customer_id), "
                          "order_status_dict_id = COALESCE(NULLIF($5, ''), "
                          "order_status_dict_id), "
-                         "subtotal = COALESCE(NULLIF($6, ''), subtotal), "
-                         "discount_amount = COALESCE(NULLIF($7, ''), discount_amount), "
-                         "tax_amount = COALESCE(NULLIF($8, ''), tax_amount), "
-                         "total_amount = COALESCE(NULLIF($9, ''), total_amount) "
+                         "subtotal_minor = COALESCE(NULLIF($6, ''), "
+                         "subtotal_minor), "
+                         "discount_minor = COALESCE(NULLIF($7, ''), "
+                         "discount_minor), "
+                         "tax_minor = COALESCE(NULLIF($8, ''), tax_minor), "
+                         "total_amount_minor = COALESCE(NULLIF($9, ''), "
+                         "total_amount_minor) "
                          "WHERE id = $10;",
     };
     sql_stmt stmt = {0};
@@ -179,6 +195,33 @@ static bool update_order(db_t *db, String_View *fields, size_t count,
     }
     if (!sql_bind(&stmt, 10, SQL_SV(id))) return_defer(false);
     if (!sql_final_step(&stmt))           return_defer(false);
+
+    // A changed total keeps the KHR base in step (the form only writes
+    // KHR orders: fx 100, riels are already base).
+    if (fields[8].count) {
+        sql_finalize(&stmt);
+        stmt = (sql_stmt) {0};
+        static const char *const bq[SQL_LANG_COUNT] = {
+            [SQL_SQLITE] = "UPDATE orders SET base_total_khr = "
+                           "CASE WHEN currency_code = 'USD' "
+                           "THEN (total_amount_minor * fx_rate_x100 + 5000) "
+                                "/ 10000 ELSE total_amount_minor END "
+                           "WHERE id = ?;",
+            [SQL_MYSQL]  = "UPDATE orders SET base_total_khr = "
+                           "CASE WHEN currency_code = 'USD' "
+                           "THEN (total_amount_minor * fx_rate_x100 + 5000) "
+                                "DIV 10000 ELSE total_amount_minor END "
+                           "WHERE id = ?;",
+            [SQL_POSTGRES] = "UPDATE orders SET base_total_khr = "
+                           "CASE WHEN currency_code = 'USD' "
+                           "THEN (total_amount_minor * fx_rate_x100 + 5000) "
+                                "/ 10000 ELSE total_amount_minor END "
+                           "WHERE id = $1;",
+        };
+        if (!sql_prepare(db, bq[db->lang], &stmt)) return_defer(false);
+        if (!sql_bind(&stmt, 1, SQL_SV(id)))       return_defer(false);
+        if (!sql_final_step(&stmt))                return_defer(false);
+    }
 defer:
     sql_finalize(&stmt);
     return result;
@@ -238,7 +281,9 @@ void serve_pos_orders(Serve_Context *sc) {
             .crud_path    = "/pos/payments",
             .columns      = md_pos_payment_columns,
             .column_count = md_pos_payment_columns_count,
-            .soft_delete  = 1,
+            // Payments are financial history (no deleted_at): no trash.
+            .soft_delete  = 0,
+            .no_delete    = 1,
         },
         {
             .table        = "deliveries",
@@ -272,11 +317,11 @@ void serve_pos_orders(Serve_Context *sc) {
 
 static const char *ord_fields[] = {
     "order_number", "org_unit_id", "staff_id", "customer_id",
-    "order_status_dict_id", "subtotal", "discount_amount", "tax_amount",
-    "total_amount",
+    "order_status_dict_id", "subtotal_minor", "discount_minor", "tax_minor",
+    "total_amount_minor",
 };
 static const char *ord_opt_fields[] = {
-    "shift_id", "delivery_fee", "order_metadata",
+    "shift_id", "delivery_fee_minor", "order_metadata",
 };
 SERVE_CREATE(pos_orders, order, ord_fields, ord_opt_fields)
 SERVE_UPDATE(pos_orders, order, ord_fields, ord_opt_fields)

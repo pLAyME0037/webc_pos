@@ -73,7 +73,11 @@ const Report_Def report_registry[] = {
         .khmer_title = "របាយការណ៍លក់និងដឹកជញ្ជូន",
         .sql =
             "SELECT order_number, order_date, branch_name, customer_name, "
-            "cashier_name, total_amount, total_paid, delivery_status "
+            "cashier_name, "
+            "CASE WHEN currency_code = 'USD' "
+            "THEN total_amount_minor / 100.0 "
+            "ELSE total_amount_minor END AS total_amount, "
+            "total_paid_khr AS total_paid, delivery_status "
             "FROM v_pos_sales_delivery_report ORDER BY order_date;",
         .headers = h_sales_summary,
         .header_count = ARRAY_LEN(h_sales_summary),
@@ -88,7 +92,10 @@ const Report_Def report_registry[] = {
         .id = "daily_orders",
         .khmer_title = "របាយការណ៍បញ្ជាទិញប្រចាំថ្ងៃ",
         .sql =
-            "SELECT o.order_number, o.created_at, o.total_amount, "
+            "SELECT o.order_number, o.created_at, "
+            "CASE WHEN o.currency_code = 'USD' "
+            "THEN o.total_amount_minor / 100.0 "
+            "ELSE o.total_amount_minor END AS total_amount, "
             "COALESCE(d.label, '') "
             "FROM orders o LEFT JOIN dictionaries d "
             "ON o.order_status_dict_id = d.id "
@@ -106,12 +113,14 @@ const Report_Def report_registry[] = {
         .id = "low_stock",
         .khmer_title = "របាយការណ៍ស្តុកទាប",
         .sql =
-            "SELECT p.name, v.sku, s.quantity, s.min_threshold, s.max_threshold "
+            "SELECT p.name, v.sku, s.quantity_milli / 1000.0, "
+            "s.min_threshold_milli / 1000.0, s.max_threshold_milli / 1000.0 "
             "FROM inventory_stocks s "
             "JOIN products p ON s.product_id = p.id "
             "LEFT JOIN product_variants v ON s.variant_id = v.id "
             "WHERE s.deleted_at IS NULL AND p.deleted_at IS NULL "
-            "AND s.quantity <= s.min_threshold ORDER BY s.quantity;",
+            "AND s.quantity_milli <= s.min_threshold_milli "
+            "ORDER BY s.quantity_milli;",
         .headers = h_low_stock,
         .header_count = ARRAY_LEN(h_low_stock),
         .col_types = t_low_stock,
@@ -125,7 +134,8 @@ const Report_Def report_registry[] = {
         .id = "product_ranking",
         .khmer_title = "ចំណាត់ថ្នាក់កំពូលផលិតផល",
         .sql =
-            "SELECT p.name, SUM(oi.quantity), SUM(oi.total_line) "
+            "SELECT p.name, SUM(oi.qty_milli) / 1000.0, "
+            "SUM(oi.total_line_minor) "
             "FROM order_items oi JOIN products p ON oi.product_id = p.id "
             "WHERE oi.deleted_at IS NULL AND p.deleted_at IS NULL "
             "GROUP BY p.id, p.name ORDER BY 2 DESC;",

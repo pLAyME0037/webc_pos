@@ -10,7 +10,8 @@
  * quantity and adds a line; the server builds the whole order - staff/org
  * from the signed-in session, customer NULL, status PAID, auto id + order
  * number, delivery fee 0 - and computes every money figure from
- * products.base_price (+ variant price_delta) x quantity. A CASH payment is
+ * products.base_price_minor (+ variant price_delta_minor) x quantity as
+ * integer minor units. A CASH payment is
  * written for the total and stock is decremented, all in one transaction.
  * The online / e-shop checkout path is untouched. */
 void serve_pos_sale(Serve_Context *sc);      // GET  /pos/sale
