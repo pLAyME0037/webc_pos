@@ -380,7 +380,7 @@ def main():
         r'<tr class="detail-panel-row"[^>]*data-master-id="sd-user-8"'
         r'[^>]*>(.*?)</tr>', html, re.S)
     t.chk("child tab button carries relation id",
-          bool(panel_top) and "user_id: sd-user-8" in panel_top.group(1), True)
+          bool(panel_top) and "Roles: sd-user-8" in panel_top.group(1), True)
     rel_spans = re.findall(r'<span class="md-child-rel[^>]*>',
                            panel_top.group(1)) if panel_top else []
     t.chk("relation id visible on active tab only",
@@ -1429,10 +1429,10 @@ def main():
     st, body, _ = c.get("/pos/finance")
     html = body.decode()
     t.chk("finance page (read_only)", st, 200)
-    t.chk("finance th = org+type+account+amounts+description+actions",
+    t.chk("finance th = org+entry+source+date+description+actions",
           th_count(html), 7)
-    t.chk("finance seeded rows (0004 seed)",
-          html.count('data-row-id="sd-led-') >= 1, True)
+    t.chk("finance seeded rows (0016 seed)",
+          html.count('data-row-id="sd-je-') >= 1, True)
     t.chk("finance read_only: no write UI",
           ('data-md-op="create"' not in html
            and "master-edit-btn" not in html
@@ -1442,6 +1442,192 @@ def main():
           c.req("POST", "/pos/finance/create",
                 b"a=b", {"Content-Type": "application/x-www-form-urlencoded"})[0],
           404)
+
+    # ---- Phase 2 Stage C: FIFO lots + journal posting + SoD (0016) -------
+    # Two dedicated products (ids sort after sd-*, so the shop's product
+    # picker never takes them) with their own stock rows.
+    cat = db_row("SELECT id FROM categories WHERE deleted_at IS NULL "
+                 "ORDER BY id LIMIT 1")[0]
+    db_exec("INSERT INTO products (id, category_id, sku, name, "
+            "base_currency, base_price_minor, cost_price_minor) "
+            "VALUES (?, ?, 'T-FIFO-001', 'FIFO test product', "
+            "'KHR', 5000, 1000)", ("t-prod-fifo", cat))
+    db_exec("INSERT INTO inventory_stocks (id, org_unit_id, product_id, "
+            "quantity_milli) VALUES ('t-stock-fifo', 'sd-ou-phm', "
+            "'t-prod-fifo', 20000)")
+    # Two cost lots: 3 units @ 1000 KHR, then 3 units @ 2000 KHR.
+    db_exec("INSERT INTO stock_cost_lots (id, org_unit_id, product_id, "
+            "source_type, qty_received_milli, qty_remaining_milli, "
+            "unit_cost_khr) VALUES ('t-lot-a', 'sd-ou-phm', 't-prod-fifo', "
+            "'OPENING', 3000, 3000, 1000)")
+    db_exec("INSERT INTO stock_cost_lots (id, org_unit_id, product_id, "
+            "source_type, qty_received_milli, qty_remaining_milli, "
+            "unit_cost_khr) VALUES ('t-lot-b', 'sd-ou-phm', 't-prod-fifo', "
+            "'OPENING', 3000, 3000, 2000)")
+
+    # Selling 5 units spans both lots: 3 @ 1000 + 2 @ 2000 = 7000 KHR.
+    st, _, _ = c.post_urlencoded("/pos/sale",
+                                 {"line0_item": "t-prod-fifo",
+                                  "line0_qty": "5"})
+    t.chk("FIFO sale accepted", st, 303)
+    frow = db_row("SELECT o.id, o.total_amount_minor, oi.cogs_khr "
+                  "FROM order_items oi JOIN orders o ON o.id = oi.order_id "
+                  "WHERE oi.product_id = 't-prod-fifo' "
+                  "ORDER BY oi.id DESC LIMIT 1")
+    fifo_oid, fifo_total, line_cogs = frow
+    t.chk("FIFO line cogs = 3x1000 + 2x2000", line_cogs, 7000)
+    t.chk("FIFO lots split 3000/2000 across two allocations",
+          db_row("SELECT COUNT(*), COALESCE(SUM(a.qty_milli), 0), "
+                 "COALESCE(SUM(a.total_cost_khr), 0) "
+                 "FROM stock_lot_allocations a "
+                 "JOIN stock_ledger l ON l.id = a.stock_ledger_id "
+                 "WHERE l.reference_id = ?", (fifo_oid,)),
+          (2, 5000, 7000))
+    t.chk("lot A fully consumed",
+          db_row("SELECT qty_remaining_milli FROM stock_cost_lots "
+                 "WHERE id = 't-lot-a'")[0], 0)
+    t.chk("lot B keeps 1 unit",
+          db_row("SELECT qty_remaining_milli FROM stock_cost_lots "
+                 "WHERE id = 't-lot-b'")[0], 1000)
+    t.chk("stock row down by 5 units",
+          db_row("SELECT quantity_milli FROM inventory_stocks "
+                 "WHERE id = 't-stock-fifo'")[0], 15000)
+    t.chk("ledger COGS total -7000",
+          db_row("SELECT COALESCE(SUM(total_cost_khr), 0) "
+                 "FROM stock_ledger WHERE reference_id = ? "
+                 "AND reference_type = 'ORDER'", (fifo_oid,))[0], -7000)
+
+    # The sale posts one balanced POS_SALE journal entry in the same txn.
+    je = db_row("SELECT id, status, period_id, entry_no "
+                "FROM journal_entries WHERE source_id = ?", (fifo_oid,))
+    t.chk("sale journal entry exists", je is not None, True)
+    t.chk("sale journal POSTED", je[1], "POSTED")
+    t.chk("sale journal in OPEN period FP-2026-12", je[2], "FP-2026-12")
+    t.chk("entry_no JE-YYYY-NNNN", bool(re.match(r"JE-2026-\d{4}$", je[3])),
+          True)
+    jsum = db_row("SELECT "
+                  "COALESCE(SUM(CASE WHEN entry_type = 'DEBIT' "
+                  "THEN base_amount_khr ELSE 0 END), 0), "
+                  "COALESCE(SUM(CASE WHEN entry_type = 'CREDIT' "
+                  "THEN base_amount_khr ELSE 0 END), 0), COUNT(*) "
+                  "FROM journal_lines WHERE journal_entry_id = ?", (je[0],))
+    t.chk("journal debits == credits > 0",
+          (jsum[0] == jsum[1] and jsum[0] > 0), True)
+    t.chk("journal has 4 lines (cash, revenue, COGS, inventory)",
+          jsum[2], 4)
+    t.chk("journal cash debit = order total",
+          db_row("SELECT base_amount_khr FROM journal_lines "
+                 "WHERE journal_entry_id = ? AND account_id = 'COA_1010' "
+                 "AND entry_type = 'DEBIT'", (je[0],))[0], fifo_total)
+    t.chk("journal FIFO COGS debit = 7000",
+          db_row("SELECT base_amount_khr FROM journal_lines "
+                 "WHERE journal_entry_id = ? AND account_id = 'COA_5010'",
+                 (je[0],))[0], 7000)
+    t.chk("journal inventory credit = 7000",
+          db_row("SELECT base_amount_khr FROM journal_lines "
+                 "WHERE journal_entry_id = ? AND account_id = 'COA_1200' "
+                 "AND entry_type = 'CREDIT'", (je[0],))[0], 7000)
+
+    # USD->KHR rounding: 3 cents x 400000 + 5000, / 10000 = 120 KHR.
+    db_exec("INSERT INTO products (id, category_id, sku, name, "
+            "base_currency, base_price_minor, cost_price_minor) "
+            "VALUES (?, ?, 'T-USD-001', 'USD test product', "
+            "'USD', 3, 0)", ("t-prod-usd", cat))
+    db_exec("INSERT INTO inventory_stocks (id, org_unit_id, product_id, "
+            "quantity_milli) VALUES ('t-stock-usd', 'sd-ou-phm', "
+            "'t-prod-usd', 5000)")
+    st, _, _ = c.post_urlencoded("/pos/sale",
+                                 {"line0_item": "t-prod-usd",
+                                  "line0_qty": "1"})
+    t.chk("USD sale accepted", st, 303)
+    urow = db_row("SELECT o.id, o.base_total_khr, o.fx_rate_x100 "
+                  "FROM order_items oi JOIN orders o ON o.id = oi.order_id "
+                  "WHERE oi.product_id = 't-prod-usd' "
+                  "ORDER BY oi.id DESC LIMIT 1")
+    t.chk("USD base_total_khr = (3*400000+5000)/10000 = 120",
+          urow[1], 120)
+    t.chk("USD order fx_rate_x100 = 400000", urow[2], 400000)
+    t.chk("USD payment base_amount_khr = 120",
+          db_row("SELECT base_amount_khr FROM payments WHERE order_id = ?",
+                 (urow[0],))[0], 120)
+    uje = db_row("SELECT status FROM journal_entries WHERE source_id = ?",
+                 (urow[0],))
+    t.chk("USD sale journal POSTED", uje[0] if uje else None, "POSTED")
+
+    # SoD (trg_pos_shifts_sod + the C mirror): the reviewer cannot be the
+    # shift's own cashier.
+    st, _, _ = c.post_urlencoded(
+        "/pos/shifts/sd-shift-1/update?redirect=/pos/shifts",
+        {"org_unit_id": "sd-ou-phm", "status": "APPROVED"})
+    t.chk("SoD: self-approval rejected", st, 500)
+    t.chk("SoD: own shift untouched",
+          db_row("SELECT status, reviewed_by_staff_id "
+                 "FROM pos_shifts WHERE id = 'sd-shift-1'"),
+          ("LOCKED", None))
+    st, _, _ = c.post_urlencoded(
+        "/pos/shifts/sd-shift-2/update?redirect=/pos/shifts",
+        {"org_unit_id": "sd-ou-phm", "status": "APPROVED"})
+    t.chk("SoD: approving another cashier's shift passes", st, 302)
+    t.chk("SoD: reviewer stamped on approval",
+          db_row("SELECT status, reviewed_by_staff_id "
+                 "FROM pos_shifts WHERE id = 'sd-shift-2'"),
+          ("APPROVED", "sd-stf-1"))
+    db_exec("UPDATE pos_shifts SET status = 'OPEN', "
+            "reviewed_by_staff_id = NULL WHERE id = 'sd-shift-2'")
+
+    # trg_je_validate_before_post: an unbalanced entry cannot post.
+    today = datetime.date.today().isoformat()
+    db_exec("INSERT INTO journal_entries (id, entry_no, org_unit_id, "
+            "period_id, entry_date, source_type, description, status, "
+            "created_by) VALUES ('t-je-unbal', 'JE-2026-9001', "
+            "'sd-ou-phm', 'FP-2026-12', ?, 'MANUAL_ADJ', "
+            "'unbalanced test', 'DRAFT', 'sd-user-1')", (today,))
+    db_exec("INSERT INTO journal_lines (id, journal_entry_id, line_no, "
+            "account_id, entry_type, currency_code, amount_minor, "
+            "fx_rate_x100, base_amount_khr) VALUES "
+            "('t-jl-u1', 't-je-unbal', 1, 'COA_1010', 'DEBIT', "
+            "'KHR', 1000, 100, 1000), "
+            "('t-jl-u2', 't-je-unbal', 2, 'COA_4010', 'CREDIT', "
+            "'KHR', 999, 100, 999)")
+    unbal_err = ""
+    try:
+        db_exec("UPDATE journal_entries SET status = 'POSTED', "
+                "posted_by = 'sd-user-1' WHERE id = 't-je-unbal'")
+    except sqlite3.Error as e:
+        unbal_err = str(e)
+    t.chk("unbalanced journal post aborts", "balance" in unbal_err, True)
+    db_exec("DELETE FROM journal_lines WHERE journal_entry_id = "
+            "'t-je-unbal'")
+    db_exec("DELETE FROM journal_entries WHERE id = 't-je-unbal'")
+
+    # Locked fiscal period: the entry is written as DRAFT while the period
+    # is still open, then posting must abort once the period locks.
+    db_exec("UPDATE fiscal_periods SET status = 'LOCKED', "
+            "locked_by = 'sd-user-1' WHERE id = 'FP-2026-11'")
+    db_exec("INSERT INTO journal_entries (id, entry_no, org_unit_id, "
+            "period_id, entry_date, source_type, description, status, "
+            "created_by) VALUES ('t-je-lock', 'JE-2026-9002', "
+            "'sd-ou-phm', 'FP-2026-11', '2026-11-15', 'MANUAL_ADJ', "
+            "'locked period test', 'DRAFT', 'sd-user-1')")
+    db_exec("INSERT INTO journal_lines (id, journal_entry_id, line_no, "
+            "account_id, entry_type, currency_code, amount_minor, "
+            "fx_rate_x100, base_amount_khr) VALUES "
+            "('t-jl-l1', 't-je-lock', 1, 'COA_1010', 'DEBIT', "
+            "'KHR', 500, 100, 500), "
+            "('t-jl-l2', 't-je-lock', 2, 'COA_4010', 'CREDIT', "
+            "'KHR', 500, 100, 500)")
+    lock_err = ""
+    try:
+        db_exec("UPDATE journal_entries SET status = 'POSTED', "
+                "posted_by = 'sd-user-1' WHERE id = 't-je-lock'")
+    except sqlite3.Error as e:
+        lock_err = str(e)
+    t.chk("locked-period journal post aborts",
+          "non-OPEN fiscal period" in lock_err, True)
+    db_exec("DELETE FROM journal_lines WHERE journal_entry_id = 't-je-lock'")
+    db_exec("DELETE FROM journal_entries WHERE id = 't-je-lock'")
+    db_exec("UPDATE fiscal_periods SET status = 'OPEN', locked_by = NULL "
+            "WHERE id = 'FP-2026-11'")
 
     # ---- Phase 5d: PARTY (/pos/customers, /pos/users+, /pos/staff, /pos/org)
     st, body, _ = c.get("/pos/customers")
@@ -2108,26 +2294,42 @@ def main():
     t.chk("created_at cell = local wall-clock time (UTC +7)",
           want in body.decode(), True)
 
-    # ---- Phase 10/11/13/14/16: schema completeness (0001..0015 + history) --
+    # ---- Phase 10/11/13/14/16 + finance: schema completeness (0001..0016) --
     want = sorted((
-        "audit_logs", "categories", "communes",
-        "customer_interaction_kinds", "customer_interactions", "customers",
-        "deliveries", "dictionaries",
-        "districts", "financial_ledgers", "interaction_kind_dicts",
-        "inventory_stocks", "languages",
-        "notes", "order_items",
-        "orders", "org_units", "payments", "permissions", "pos_shifts",
-        "product_images",
-        "product_review_stars", "product_reviews", "product_variants",
-        "products", "provinces", "review_likes", "role_permissions", "roles",
-        "staff", "stock_ledger", "system_alerts", "system_configs",
-        "translations", "user_roles", "users", "user_sessions", "villages",
-        "Migrations",
+        "Migrations", "approval_logs", "approval_rules", "ar_invoices",
+        "ar_receipt_allocations", "ar_receipts", "asset_depreciation_runs",
+        "audit_logs", "bank_accounts", "bank_statement_lines",
+        "bank_statements", "budgets", "capital_deployments", "categories",
+        "chart_of_accounts", "communes", "cost_centers", "currencies",
+        "customer_credit_accounts", "customer_interaction_kinds",
+        "customer_interactions", "customers", "deliveries", "dictionaries",
+        "districts", "dividend_payouts", "dividends", "equity_investments",
+        "exchange_rates", "expense_requests", "financing_loans",
+        "fiscal_periods", "fixed_assets", "goods_receipt_items",
+        "goods_receipts", "interaction_kind_dicts", "inventory_stocks",
+        "journal_entries", "journal_lines", "languages", "loan_payments",
+        "loan_schedules", "notes", "nssf_insurance_rules", "order_items",
+        "orders", "org_units", "payments", "payroll_component_types",
+        "payroll_run_component_lines", "payroll_run_items", "payroll_runs",
+        "permissions", "pos_cash_movements", "pos_shift_counts",
+        "pos_shifts", "product_images", "product_review_stars",
+        "product_reviews", "product_variants", "products", "provinces",
+        "purchase_order_items", "purchase_orders",
+        "purchase_requisition_items", "purchase_requisitions",
+        "review_likes", "role_permissions", "roles", "staff",
+        "staff_payroll_profiles", "stakeholders", "stock_cost_lots",
+        "stock_ledger", "stock_lot_allocations", "system_alerts",
+        "system_configs", "tax_bracket_rules", "translations", "user_roles",
+        "user_sessions", "users", "vendor_bill_items", "vendor_bills",
+        "vendor_payment_allocations", "vendor_payments", "vendors",
+        "villages",
     ))
     got = sorted(db_row(
         "SELECT GROUP_CONCAT(name) FROM sqlite_master "
         "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")[0].split(","))
-    t.chk("all 40 tables exist after migrations 0001-0015", got, want)
+    t.chk("all 88 tables exist after migrations 0001-0016", got, want)
+    t.chk("financial_ledgers dropped (replaced by the journal)",
+          "financial_ledgers" in got, False)
 
     ok = t.summary()
     sys.exit(0 if ok else 1)

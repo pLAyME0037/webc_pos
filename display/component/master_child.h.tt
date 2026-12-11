@@ -83,12 +83,12 @@
             <c> ESCAPED(tr("Add", "Add")); </c> <c> ESCAPED(tr(config->title, config->title)); </c>
         </h3>
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <c> for (size_t fi = 0; fi < form_cols.count; ++fi) {
-                const MD_Column *fw = form_cols.items[fi].col;
+            <c> for (size_t cfrom_col = 0; cfrom_col < form_cols.count; ++cfrom_col) {
+                const MD_Column *fw = form_cols.items[cfrom_col].col;
                 const char *fw_val  = NULL;
                 const char *fw_disp = NULL;
-                MD_Option *fw_opt   = form_cols.items[fi].items;
-                size_t fw_opt_count = form_cols.items[fi].count;
+                MD_Option *fw_opt   = form_cols.items[cfrom_col].items;
+                size_t fw_opt_count = form_cols.items[cfrom_col].count;
                 int fw_fallback     = 0;
                 int fw_always_none  = 1;
 
@@ -100,8 +100,10 @@
                 <c> if (md_col_composite(fw)) { </c>
                 <div class="flex flex-col gap-2">
                     <c>
-                    for (size_t pi = 0; pi < form_cols.items[fi].col->subcol_count; ++pi) {
-                        fw = &form_cols.items[fi].col->subcols[pi];
+                    for (size_t cparent_child = 0;
+                         cparent_child < form_cols.items[cfrom_col].col->subcol_count;
+                         ++cparent_child) {
+                        fw = &form_cols.items[cfrom_col].col->subcols[cparent_child];
                         fw_opt = fw->opt;
                         fw_opt_count = fw->opt_count;
                         fw_always_none = 0;
@@ -182,7 +184,7 @@
         <thead class="bg-slate-100 dark:bg-slate-900 dark:text-white text-slate-800">
             <tr class="border-b border-gray-200 dark:border-gray-700">
                 <th class="py-1 pl-3 font-semibold">
-                    &numero; 
+                    &numero;
                 </th>
                 <c> for (size_t i = 0; i < config->column_count; ++i) { </c>
                     <c> if (md_col_form_only(&config->columns[i])) continue; </c>
@@ -209,45 +211,46 @@
                 </td>
             </tr>
             <c> } else { </c>
-                <c> for (size_t ri = 0; ri < rows->count; ++ri) { </c>
+                <c> for (size_t rc = 0; rc < rows->count; ++rc) { </c>
                 <tr class="<c> if (show_deleted) { </c>hover:bg-red-100 dark:hover:bg-red-800 bg-red-50 dark:bg-red-900<c> } else { </c>hover:bg-gray-100 dark:hover:bg-gray-700<c> } </c>"
-                    data-row-id="<c> STR(rows->items[ri].id); </c>">
+                    data-row-id="<c> STR(rows->items[rc].id); </c>">
                     <td class="pl-3 py-1 text-gray-700 dark:text-gray-200 align-top">
-                        <c> INT(page_info.offset + ri + 1); </c>
+                        <c> INT(page_info.offset + rc + 1); </c>
                     </td>
-                    <c> for (size_t ci = 0; ci < config->column_count; ++ci) { </c>
-                    <c> if (md_col_form_only(&config->columns[ci])) continue; </c>
-                    <td class="pl-3 py-1 text-gray-700 dark:text-gray-200">
-                        <c>
-                        switch (md_cell_kind(&config->columns[ci])) {
-                        case MDC_COMPOSITE: {
-                        #include "./md_cell_composite.h"
-                        } break;
-                        case MDC_CASCADE: {
-                        #include "./md_cell_cascade.h"
-                        } break;
-                        case MDC_FK: {
-                        #include "./md_cell_fk.h"
-                        } break;
-                        case MDC_PLAIN:
-                        default: {
-                        #include "./md_cell_plain.h"
-                        } break;
-                        } </c>
-                    </td>
-                    <c> } </c><td class="pl-3 py-1 whitespace-nowrap">
+                    <c> for (size_t cfg_colc = 0; cfg_colc < config->column_count; ++cfg_colc) { </c>
+                        <c> if (md_col_form_only(&config->columns[cfg_colc])) continue; </c>
+                        <td class="pl-3 py-1 text-gray-700 dark:text-gray-200">
+                            <c>
+                            switch (md_cell_kind(&config->columns[cfg_colc])) {
+                            case MDC_COMPOSITE: {
+                            #include "./md_cell_composite.h"
+                            } break;
+                            case MDC_CASCADE: {
+                            #include "./md_cell_cascade.h"
+                            } break;
+                            case MDC_FK: {
+                            #include "./md_cell_fk.h"
+                            } break;
+                            case MDC_PLAIN:
+                            default: {
+                            #include "./md_cell_plain.h"
+                            } break;
+                            } </c>
+                        </td>
+                        <c> } </c>
+                    <td class="pl-3 py-1 whitespace-nowrap">
                         <div class="flex items-center gap-1">
                             <c> if (!config->read_only   &&
                                     !config->create_only &&
                                      config->soft_delete &&
                                     show_deleted) { </c>
                             <form method="POST"
-                                  action="<c> STR(config->crud_path); </c>/<c> STR(rows->items[ri].id); </c>/restore?redirect=<c> STR(md_path); </c>?deleted=1"
+                                  action="<c> STR(config->crud_path); </c>/<c> STR(rows->items[rc].id); </c>/restore?redirect=<c> STR(md_path); </c>?deleted=1"
                                   data-md-kind="master"
                                   data-md-scope="<c> STR(config->table); </c>"
                                   data-md-op="restore"
-                                  data-md-master="<c> STR(rows->items[ri].id); </c>"
-                                  data-md-target="<c> STR(rows->items[ri].id); </c>"
+                                  data-md-master="<c> STR(rows->items[rc].id); </c>"
+                                  data-md-target="<c> STR(rows->items[rc].id); </c>"
                                   class="inline">
                                 <button type="submit"
                                         title="<c> ESCAPED(tr("Restore", "Restore")); </c>"
@@ -269,7 +272,7 @@
                                     class="master-edit-btn p-1 text-amber-600 hover:bg-amber-100 dark:hover:bg-amber-900/30"
                                     title="<c> ESCAPED(tr("Edit", "Edit")); </c>"
                                     aria-label="<c> ESCAPED(tr("Edit", "Edit")); </c>"
-                                    data-master-id="<c> STR(rows->items[ri].id); </c>">
+                                    data-master-id="<c> STR(rows->items[rc].id); </c>">
                                 <svg class="w-4 h-4"
                                     fill="none"
                                     stroke="currentColor"
@@ -284,7 +287,7 @@
                             <button
                                 type="button"
                                 class="expand-btn p-1 text-sm hover:bg-indigo-900/30 text-indigo-600"
-                                data-master-id="<c> STR(rows->items[ri].id); </c>"
+                                data-master-id="<c> STR(rows->items[rc].id); </c>"
                                 aria-expanded="false">
                                 <svg xmlns="http://www.w3.org/2000/svg"
                                     width="24"
@@ -302,12 +305,12 @@
                             <c> } </c>
                             <c> if (!config->read_only && !config->create_only && !config->no_delete) { </c>
                             <form method="POST"
-                                  action="<c> STR(config->crud_path); </c>/<c> STR(rows->items[ri].id); </c>/delete?redirect=<c> STR(md_path); </c>"
+                                  action="<c> STR(config->crud_path); </c>/<c> STR(rows->items[rc].id); </c>/delete?redirect=<c> STR(md_path); </c>"
                                   data-md-kind="master"
                                   data-md-scope="<c> STR(config->table); </c>"
                                   data-md-op="delete"
-                                  data-md-master="<c> STR(rows->items[ri].id); </c>"
-                                  data-md-target="<c> STR(rows->items[ri].id); </c>"
+                                  data-md-master="<c> STR(rows->items[rc].id); </c>"
+                                  data-md-target="<c> STR(rows->items[rc].id); </c>"
                                   class="inline">
                                 <button type="submit"
                                         title="<c> ESCAPED(tr("Delete", "Delete")); </c>"
@@ -331,18 +334,18 @@
             <c> if (!config->read_only && !config->create_only) { </c>
             <tr class="md-master-edit-row hidden">
                 <td colspan="<c> INT(md_display_count(config) + 2); </c>" class="pl-3 py-1 bg-amber-50 dark:bg-gray-900">
-                    <form id="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[ri].id); </c>"
+                    <form id="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[rc].id); </c>"
                           method="POST"
-                          action="<c> STR(config->crud_path); </c>/<c> STR(rows->items[ri].id); </c>/update?redirect=<c> STR(md_path); </c>"
+                          action="<c> STR(config->crud_path); </c>/<c> STR(rows->items[rc].id); </c>/update?redirect=<c> STR(md_path); </c>"
                           data-md-kind="master"
                           data-md-scope="<c> STR(config->table); </c>"
                           data-md-op="update"
-                          data-md-master="<c> STR(rows->items[ri].id); </c>"
-                          data-md-target="<c> STR(rows->items[ri].id); </c>"
+                          data-md-master="<c> STR(rows->items[rc].id); </c>"
+                          data-md-target="<c> STR(rows->items[rc].id); </c>"
                           class="flex flex-wrap gap-3 items-end">
-                    <c> for (size_t ci = 0; ci < config->column_count; ++ci) {
-                        const MD_Column *fw = &config->columns[ci];
-                        size_t val_idx      = md_col_slot(config->columns, ci);
+                    <c> for (size_t cfg_colc = 0; cfg_colc < config->column_count; ++cfg_colc) {
+                        const MD_Column *fw = &config->columns[cfg_colc];
+                        size_t val_idx      = md_col_slot(config->columns, cfg_colc);
                         const char *raw     = NULL;
                         const char *fw_val  = NULL;
                         const char *fw_disp = NULL;
@@ -350,76 +353,78 @@
                         size_t fw_opt_count = fw->opt_count;
                         int fw_fallback     = 1;
                         int fw_always_none  = 0;
-                        const char *fw_form = temp_sprintf("md-m-%s-%s", config->table, rows->items[ri].id);
+                        const char *fw_form = temp_sprintf("md-m-%s-%s", config->table, rows->items[rc].id);
 
                         const char *fw_cls      = "px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white";
                         const char *fw_imglabel = "inline-flex items-center gap-1 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 cursor-pointer";
                     </c>
-                    <c> if (md_col_computed(fw)) { </c>
-                        // NOTE: Diagnostic
-                    <c> } else if (md_col_composite(fw)) { </c>
-                    <div class="flex flex-col gap-1 min-w-35">
+                        <c> if (md_col_computed(fw)) { </c>
+                            // NOTE: Diagnostic
+                        <c> } else if (md_col_composite(fw)) { </c>
+                        <div class="flex flex-col gap-1 min-w-35">
+                            <c>
+                            for (size_t ccfg_subcol = 0;
+                                 ccfg_subcol < config->columns[cfg_colc].subcol_count;
+                                 ++ccfg_subcol) {
+                                fw           = &config->columns[cfg_colc].subcols[ccfg_subcol];
+                                raw          = rows->items[rc].values[val_idx + ccfg_subcol];
+                                fw_val       = raw ? raw : "";
+                                fw_disp      = NULL;
+                                fw_opt       = fw->opt;
+                                fw_opt_count = fw->opt_count;
+                                fw_fallback  = 0;
+                            </c>
+                            <label class="text-sm text-gray-500 dark:text-gray-400">
+                                <c> ESCAPED(tr(fw->label, fw->label)); </c>
+                            </label>
+                                <c> 
+                                switch (md_widget_kind(fw)) {
+                                case MDW_IMG: {
+                                #include "./md_w_img.h"
+                                } break;
+                                case MDW_FK: {
+                                #include "./md_w_fk.h"
+                                } break;
+                                case MDW_CHOICES: {
+                                #include "./md_w_choices.h"
+                                } break;
+                                case MDW_TEXTAREA:
+                                case MDW_INPUT:
+                                default: {
+                                #include "./md_w_input.h"
+                                } break;
+                                } </c>
+                            <c> } </c>
+                        </div>
+                        <c> } else { </c>
+                        <div class="flex flex-col gap-1 min-w-35">
+                            <c>
+                            raw     = rows->items[rc].values[val_idx];
+                            fw_val  = raw ? raw : "";
+                            fw_disp = rows->items[rc].disp[val_idx];
+                            </c>
+                            <label class="text-sm text-gray-500 dark:text-gray-400">
+                                <c> ESCAPED(tr(fw->label, fw->label)); </c>
+                            </label>
+                                <c> 
+                                switch (md_widget_kind(fw)) {
+                                case MDW_IMG: {
+                                #include "./md_w_img.h"
+                                } break;
+                                case MDW_FK: {
+                                #include "./md_w_fk.h"
+                                } break;
+                                case MDW_CHOICES:
+                                case MDW_TEXTAREA:
+                                case MDW_INPUT:
+                                default: {
+                                #include "./md_w_input.h"
+                                } break;
+                                } </c>
+                        </div>
                         <c>
-                        for (size_t pi = 0; pi < config->columns[ci].subcol_count; ++pi) {
-                            fw           = &config->columns[ci].subcols[pi];
-                            raw          = rows->items[ri].values[val_idx + pi];
-                            fw_val       = raw ? raw : "";
-                            fw_disp      = NULL;
-                            fw_opt       = fw->opt;
-                            fw_opt_count = fw->opt_count;
-                            fw_fallback  = 0;
-                        </c>
-                        <label class="text-sm text-gray-500 dark:text-gray-400">
-                            <c> ESCAPED(tr(fw->label, fw->label)); </c>
-                        </label>
-                            <c> 
-                            switch (md_widget_kind(fw)) {
-                            case MDW_IMG: {
-                            #include "./md_w_img.h"
-                            } break;
-                            case MDW_FK: {
-                            #include "./md_w_fk.h"
-                            } break;
-                            case MDW_CHOICES: {
-                            #include "./md_w_choices.h"
-                            } break;
-                            case MDW_TEXTAREA:
-                            case MDW_INPUT:
-                            default: {
-                            #include "./md_w_input.h"
-                            } break;
-                            } </c>
-                        <c> } </c>
-                    </div>
-                    <c> } else { </c>
-                    <div class="flex flex-col gap-1 min-w-35">
-                        <c>
-                        raw     = rows->items[ri].values[val_idx];
-                        fw_val  = raw ? raw : "";
-                        fw_disp = rows->items[ri].disp[val_idx];
-                        </c>
-                        <label class="text-sm text-gray-500 dark:text-gray-400">
-                            <c> ESCAPED(tr(fw->label, fw->label)); </c>
-                        </label>
-                            <c> 
-                            switch (md_widget_kind(fw)) {
-                            case MDW_IMG: {
-                            #include "./md_w_img.h"
-                            } break;
-                            case MDW_FK: {
-                            #include "./md_w_fk.h"
-                            } break;
-                            case MDW_CHOICES:
-                            case MDW_TEXTAREA:
-                            case MDW_INPUT:
-                            default: {
-                            #include "./md_w_input.h"
-                            } break;
-                            } </c>
-                    </div>
-                    <c> }
-                    }
-                    </c>
+                        }
+                    } </c>
                         <button type="submit" title="Confirm" aria-label="Confirm"
                                 class="p-1 text-green-600 hover:bg-green-100 dark:hover:bg-green-900/40">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
@@ -433,7 +438,7 @@
             </tr>
         <c> } </c>
             <tr class="detail-panel-row" 
-                data-master-id="<c> STR(rows->items[ri].id); </c>" 
+                data-master-id="<c> STR(rows->items[rc].id); </c>" 
                 style="display: none;">
                 <td colspan="<c> INT(md_display_count(config) + 2); </c>" 
                     class="px-0 py-0">
@@ -450,7 +455,7 @@
                                       config->children[ti].fk_column[0] != '\0') { </c>
                                 <span class="md-child-rel ml-1.5 <c> if (ti != 0) { </c>hidden<c> } </c>"
                                       data-md-field="<c> STR(config->children[ti].fk_column); </c>">
-                                    <c> ESCAPED(config->children[ti].fk_column); </c>: <c> ESCAPED(rows->items[ri].id); </c>
+                                    <c> ESCAPED(config->children[ti].title); </c>: <c> ESCAPED(rows->items[rc].id); </c>
                                 </span>
                                 <c> } </c>
                             </button>
@@ -462,7 +467,14 @@
                                         aria-label="Add"
                                         data-tab="<c> STR(config->children[ti].table); </c>"
                                         class="add-child-btn ml-auto flex items-center gap-1 p-1 text-xs text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/40 <c> if (ti != 0) { </c>hidden<c> } </c>">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                                    <svg class="w-4 h-4"
+                                        fill="none"
+                                        stroke="currentColor" 
+                                        stroke-width="2" 
+                                        viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" 
+                                            stroke-linejoin="round" 
+                                            d="M12 4v16m8-8H4"/></svg>
                                 </button>
                                 <c> } </c>
                             <c> } </c>

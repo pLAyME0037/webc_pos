@@ -365,40 +365,10 @@ FROM n
 JOIN orders o ON o.id = 'sd-ord-' || printf('%03d', k);
 
 -- ---------------------------------------------------------------------------
--- 15. Ledger: one CREDIT row per completed payment with a running balance,
---     plus a handful of EXPENSE debits. financial_ledgers itself stays on
---     its legacy REAL dollars until 0010 replaces it with journal_lines;
---     the payment source is integer cents, divided back to dollars here.
+-- 15. (removed) financial_ledgers seeds: the legacy ledger is dropped by
+--     0016_finance_core, which replaces it with journal_entries /
+--     journal_lines (seeded there).
 -- ---------------------------------------------------------------------------
-INSERT OR IGNORE INTO financial_ledgers (id, org_unit_id, reference_type, reference_id,
-                                         account_code, entry_type, amount, balance,
-                                         description, created_at)
-SELECT 'sd-led-' || substr(p.id, 8),
-       'sd-ou-phm', 'ORDER_PAYMENT', p.id,
-       'CASH', 'CREDIT', p.applied_minor / 100.0,
-       SUM(p.applied_minor) OVER (ORDER BY p.created_at, p.id) / 100.0,
-       'ប្រាក់ចំណូលពីកម្មង់ ' ||
-           (SELECT o.order_number FROM orders o WHERE o.id = p.order_id),
-       p.created_at
-FROM payments p
-WHERE p.payment_status = 'COMPLETED';
-
-INSERT OR IGNORE INTO financial_ledgers (id, org_unit_id, reference_type, reference_id,
-                                         account_code, entry_type, amount, balance,
-                                         description, created_at)
-VALUES
-    ('sd-led-exp-1', 'sd-ou-phm', 'EXPENSE', NULL, 'CASH', 'DEBIT', 45.0, -45.0,
-     'ថ្នែបផ្ទាល់ខ្លួន', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-12 days', '+9 hours')),
-    ('sd-led-exp-2', 'sd-ou-phm', 'EXPENSE', NULL, 'CASH', 'DEBIT', 18.75, -18.75,
-     'ទឹក និងភេសជ្ជៈ', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-10 days', '+11 hours')),
-    ('sd-led-exp-3', 'sd-ou-phm', 'EXPENSE', NULL, 'CASH', 'DEBIT', 120.0, -120.0,
-     'ថ្លែផ្គត់ផ្គង់ការិយាល័យ', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-8 days', '+15 hours')),
-    ('sd-led-exp-4', 'sd-ou-phm', 'EXPENSE', NULL, 'CASH', 'DEBIT', 65.0, -65.0,
-     'ថ្លែដឹកជញ្ជូន', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-6 days', '+10 hours')),
-    ('sd-led-exp-5', 'sd-ou-phm', 'EXPENSE', NULL, 'CASH', 'DEBIT', 30.0, -30.0,
-     'សាប៊ូ និងការសម្អាត', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-4 days', '+14 hours')),
-    ('sd-led-exp-6', 'sd-ou-phm', 'EXPENSE', NULL, 'CASH', 'DEBIT', 88.2, -88.2,
-     'ជួសជុលឧបករណ៍', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 days', '+16 hours'));
 
 -- ---------------------------------------------------------------------------
 -- 16. Sample alerts (mixed seen/sent flags)

@@ -1,13 +1,15 @@
-<c> const char *cd = rows->items[ri].disp[md_col_slot(config->columns, ci)]; </c>
+<c> const char *cd = rows->items[rc].disp[md_col_slot(config->columns, cfg_colc)]; </c>
 <span class="flex flex-col leading-tight">
     <c> bool any = false;
-        for (size_t di = 0; di < rows->items[ri].implode_count; ++di) {
-            const MD_ImplodeLine *dl = &rows->items[ri].implode[di];
+        for (size_t di = 0; di < rows->items[rc].implode_count; ++di) {
+            const MD_ImplodeLine *dl = &rows->items[rc].implode[di];
             if (dl->field == NULL ||
-                strcmp(dl->field, config->columns[ci].name) != 0) continue;
+                strcmp(dl->field, config->columns[cfg_colc].name) != 0) continue;
             any = true; </c>
     <span class="flex items-baseline gap-1">
-        <span class="text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500"><c> ESCAPED(tr(dl->label, dl->label)); </c></span>
+        <span class="text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500">
+            <c> ESCAPED(tr(dl->label, dl->label)); </c>
+        </span>
         <span><c> ESCAPED(dl->value); </c></span>
     </span>
     <c> }

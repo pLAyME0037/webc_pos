@@ -343,40 +343,10 @@ FROM n
 JOIN orders o ON o.id = 'sd-ord-' || LPAD(k, 3, '0');
 
 -- ---------------------------------------------------------------------------
--- 15. Ledger: one CREDIT row per completed payment with a running balance,
---     plus a handful of EXPENSE debits. financial_ledgers itself stays on
---     its legacy REAL dollars until 0010 replaces it with journal_lines,
---     the payment source is integer cents, divided back to dollars here.
+-- 15. (removed) financial_ledgers seeds: the legacy ledger is dropped by
+--     0016_finance_core, which replaces it with journal_entries /
+--     journal_lines (seeded there).
 -- ---------------------------------------------------------------------------
-INSERT IGNORE INTO financial_ledgers (id, org_unit_id, reference_type, reference_id,
-                                         account_code, entry_type, amount, balance,
-                                         description, created_at)
-SELECT 'sd-led-' || substr(p.id, 8),
-       'sd-ou-phm', 'ORDER_PAYMENT', p.id,
-       'CASH', 'CREDIT', p.applied_minor / 100.0,
-       SUM(p.applied_minor) OVER (ORDER BY p.created_at, p.id) / 100.0,
-       'ប្រាក់ចំណូលពីកម្មង់ ' ||
-           (SELECT o.order_number FROM orders o WHERE o.id = p.order_id),
-       p.created_at
-FROM payments p
-WHERE p.payment_status = 'COMPLETED';
-
-INSERT IGNORE INTO financial_ledgers (id, org_unit_id, reference_type, reference_id,
-                                         account_code, entry_type, amount, balance,
-                                         description, created_at)
-VALUES
-    ('sd-led-exp-1', 'sd-ou-phm', 'EXPENSE', NULL, 'CASH', 'DEBIT', 45.0, -45.0,
-     'ថ្នែបផ្ទាល់ខ្លួន', DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 12 DAY), INTERVAL 9 HOUR)),
-    ('sd-led-exp-2', 'sd-ou-phm', 'EXPENSE', NULL, 'CASH', 'DEBIT', 18.75, -18.75,
-     'ទឹក និងភេសជ្ជៈ', DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 DAY), INTERVAL 11 HOUR)),
-    ('sd-led-exp-3', 'sd-ou-phm', 'EXPENSE', NULL, 'CASH', 'DEBIT', 120.0, -120.0,
-     'ថ្លែផ្គត់ផ្គង់ការិយាល័យ', DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 8 DAY), INTERVAL 15 HOUR)),
-    ('sd-led-exp-4', 'sd-ou-phm', 'EXPENSE', NULL, 'CASH', 'DEBIT', 65.0, -65.0,
-     'ថ្លែដឹកជញ្ជូន', DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 6 DAY), INTERVAL 10 HOUR)),
-    ('sd-led-exp-5', 'sd-ou-phm', 'EXPENSE', NULL, 'CASH', 'DEBIT', 30.0, -30.0,
-     'សាប៊ូ និងការសម្អាត', DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 4 DAY), INTERVAL 14 HOUR)),
-    ('sd-led-exp-6', 'sd-ou-phm', 'EXPENSE', NULL, 'CASH', 'DEBIT', 88.2, -88.2,
-     'ជួសជុលឧបករណ៍', DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 DAY), INTERVAL 16 HOUR));
 
 -- ---------------------------------------------------------------------------
 -- 16. Sample alerts (mixed seen/sent flags)

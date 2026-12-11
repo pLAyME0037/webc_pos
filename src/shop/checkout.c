@@ -8,6 +8,11 @@
 #include "src/i18n/i18n.h"
 #include "src/db/db.h"
 #include "src/shop/activity.h"
+#include "src/pos/fifo.h"
+#include "src/pos/journal.h"
+#include "src/core/audit.h"
+
+#include "third_party/nob/nob.h"
 
 // Guest checkout - the ONLY customer-facing order path (Phase 11):
 //   * every price/total is computed from the DB cart, posted amounts are
@@ -147,6 +152,7 @@ void serve_shop_checkout_post(Serve_Context *sc) {
     const char *fail = NULL;
     char order_id[40] = {0};
     const char *order_number = NULL;
+    long long cogs_total = 0; // KHR, summed over the posted lines
     long long subtotal = cart.subtotal_minor;
     const char *currency = cart_currency(&cart);
     if (!currency[0]) {
@@ -465,6 +471,18 @@ void serve_shop_checkout_post(Serve_Context *sc) {
                  "created_by, note) "
                 "VALUES ($1, 'ORDER', $2, $3, $4, $5, $6, $7, $8);",
         };
+        static const char alloc_sql[] =
+            "INSERT INTO stock_lot_allocations "
+            "(id, stock_ledger_id, lot_id, qty_milli, unit_cost_khr, "
+             "total_cost_khr) VALUES (?, ?, ?, ?, ?, ?);";
+        static const char alloc_pg[] =
+            "INSERT INTO stock_lot_allocations "
+            "(id, stock_ledger_id, lot_id, qty_milli, unit_cost_khr, "
+             "total_cost_khr) VALUES ($1, $2, $3, $4, $5, $6);";
+        static const char *const alloc_q[SQL_LANG_COUNT] = {
+            [SQL_SQLITE] = alloc_sql, [SQL_MYSQL] = alloc_sql,
+            [SQL_POSTGRES] = alloc_pg,
+        };
 
         for (size_t i = 0; i < cart.count && !fail; ++i) {
             const Shop_Cart_Item *it = &cart.items[i];
@@ -472,34 +490,18 @@ void serve_shop_checkout_post(Serve_Context *sc) {
 
             long long qty_milli = (long long) it->qty * 1000;
             long long line_minor = it->price_minor * it->qty;
-            long long cogs_khr = checkout_minor_to_khr(
+            // Legacy COGS from the cart's product cost: the figure used
+            // when the org's cost lots do not fully cover the line.
+            long long legacy_cogs_khr = checkout_minor_to_khr(
                 it->cost_minor * it->qty, usd);
-            const char *unit = temp_sprintf("%lld", it->price_minor);
-            const char *qty = temp_sprintf("%lld", qty_milli);
-            const char *line = temp_sprintf("%lld", line_minor);
-            const char *cogs = temp_sprintf("%lld", cogs_khr);
-            sql_stmt stmt = {0};
-            if (sql_prepare(db, iq[db->lang], &stmt)
-                && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(order_id)))
-                && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(it->id)))
-                && sql_bind(&stmt, 3, SQL_SV(sv_from_cstr(unit)))
-                && sql_bind(&stmt, 4, SQL_SV(sv_from_cstr(qty)))
-                && sql_bind(&stmt, 5, SQL_SV(sv_from_cstr(line)))
-                && sql_bind(&stmt, 6, SQL_SV(sv_from_cstr(cogs)))
-                && sql_final_step(&stmt)) {
-                // line stored
-            } else {
-                fail = tr("checkout.err_save_line",
-                          "មិនអាចរក្សាទុកខ្សែទំនិញបានទេ");
-            }
-            sql_finalize(&stmt);
-            if (fail) break;
 
-            // Stock: prefer this org's rows, walk them greedily.
+            // Stock: prefer this org's rows, walk them greedily. The walk
+            // runs before the order_items insert because the FIFO lots
+            // decide this line's real COGS (0016_finance_core).
             Stock_Row rows[CHECKOUT_MAX_STOCK_ROWS];
             size_t n_rows = 0;
             long long available = 0;
-            stmt = (sql_stmt) {0};
+            sql_stmt stmt = {0};
             if (sql_prepare(db, stock_q[db->lang], &stmt)
                 && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(it->id)))
                 && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(org_id)))) {
@@ -527,6 +529,11 @@ void serve_shop_checkout_post(Serve_Context *sc) {
                 break;
             }
 
+            // FIFO only when the lots fully cover the line; otherwise the
+            // legacy figure stands and the lots are left untouched.
+            bool fifo_mode = qty_milli > 0
+                && fifo_available_milli(db, org_id, it->id) >= qty_milli;
+            long long line_cogs_khr = fifo_mode ? 0 : legacy_cogs_khr;
             long long need = qty_milli;
             long long unit_cost_khr =
                 checkout_minor_to_khr(it->cost_minor, usd);
@@ -535,12 +542,33 @@ void serve_shop_checkout_post(Serve_Context *sc) {
                     ? rows[r].milli : need;
                 if (take <= 0) continue;
                 long long balance = rows[r].milli - take;
+                Fifo_Segment segs[FIFO_MAX_SEGMENTS];
+                size_t nseg = 0;
+                long long take_cost = 0;
+                if (fifo_mode) {
+                    char ferr[160] = {0};
+                    take_cost = fifo_take(db, org_id, it->id, take,
+                                          segs, &nseg, ferr, sizeof ferr);
+                    if (take_cost < 0) {
+                        fail = tr("checkout.err_fifo",
+                                  "មិនអាចប្រើថ្លៃដើម FIFO បានទេ");
+                        break;
+                    }
+                    line_cogs_khr += take_cost;
+                }
+                long long uc_val, tco_val;
+                if (fifo_mode) {
+                    uc_val = take > 0 ? (take_cost * 1000) / take : 0;
+                    tco_val = -take_cost;
+                } else {
+                    uc_val = unit_cost_khr;
+                    tco_val = -((unit_cost_khr * take + 500) / 1000);
+                }
                 const char *take_s = temp_sprintf("%lld", take);
                 const char *chg_s = temp_sprintf("%lld", -take);
                 const char *bal_s = temp_sprintf("%lld", balance);
-                const char *uc_s = temp_sprintf("%lld", unit_cost_khr);
-                const char *tco_s = temp_sprintf(
-                    "%lld", -((unit_cost_khr * take + 500) / 1000));
+                const char *uc_s = temp_sprintf("%lld", uc_val);
+                const char *tco_s = temp_sprintf("%lld", tco_val);
 
                 stmt = (sql_stmt) {0};
                 if (sql_prepare(db, dec_q[db->lang], &stmt)
@@ -573,8 +601,77 @@ void serve_shop_checkout_post(Serve_Context *sc) {
                               "មិនអាចកត់ត្រាបញ្ជីស្តុកបានទេ");
                 }
                 sql_finalize(&stmt);
+                if (fail) break;
+
+                // FIFO: link the consumed lots to this ledger row (the
+                // ledger is append-only, so the cost was taken before it).
+                if (fifo_mode && nseg > 0) {
+                    char *ledger_id = audit_last_insert_id(db, "stock_ledger");
+                    if (!ledger_id) {
+                        fail = tr("checkout.err_ledger",
+                                  "មិនអាចកត់ត្រាបញ្ជីស្តុកបានទេ");
+                        break;
+                    }
+                    for (size_t s = 0; s < nseg; ++s) {
+                        char alloc_id[37];
+                        const char *aq = temp_sprintf("%lld",
+                                                      segs[s].qty_milli);
+                        const char *au2 = temp_sprintf("%lld",
+                                                       segs[s].unit_cost_khr);
+                        const char *at = temp_sprintf("%lld",
+                                                      segs[s].total_cost_khr);
+                        if (!webc_uuid(alloc_id)) {
+                            fail = tr("checkout.err_ledger",
+                                      "មិនអាចកត់ត្រាបញ្ជីស្តុកបានទេ");
+                            break;
+                        }
+                        stmt = (sql_stmt) {0};
+                        if (sql_prepare(db, alloc_q[db->lang], &stmt)
+                            && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(alloc_id)))
+                            && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(ledger_id)))
+                            && sql_bind(&stmt, 3, SQL_SV(sv_from_cstr(
+                                    segs[s].lot_id)))
+                            && sql_bind(&stmt, 4, SQL_SV(sv_from_cstr(aq)))
+                            && sql_bind(&stmt, 5, SQL_SV(sv_from_cstr(au2)))
+                            && sql_bind(&stmt, 6, SQL_SV(sv_from_cstr(at)))
+                            && sql_final_step(&stmt)) {
+                            // allocation row
+                        } else {
+                            fail = tr("checkout.err_ledger",
+                                      "មិនអាចកត់ត្រាបញ្ជីស្តុកបានទេ");
+                        }
+                        sql_finalize(&stmt);
+                        if (fail) break;
+                    }
+                    if (fail) break;
+                }
                 need -= take;
             }
+            if (fail) break;
+
+            // The line row: cogs_khr is the FIFO sum (or the legacy
+            // figure) the ledger above already recorded.
+            const char *unit = temp_sprintf("%lld", it->price_minor);
+            const char *qty = temp_sprintf("%lld", qty_milli);
+            const char *line = temp_sprintf("%lld", line_minor);
+            const char *cogs = temp_sprintf("%lld", line_cogs_khr);
+            stmt = (sql_stmt) {0};
+            if (sql_prepare(db, iq[db->lang], &stmt)
+                && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(order_id)))
+                && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(it->id)))
+                && sql_bind(&stmt, 3, SQL_SV(sv_from_cstr(unit)))
+                && sql_bind(&stmt, 4, SQL_SV(sv_from_cstr(qty)))
+                && sql_bind(&stmt, 5, SQL_SV(sv_from_cstr(line)))
+                && sql_bind(&stmt, 6, SQL_SV(sv_from_cstr(cogs)))
+                && sql_final_step(&stmt)) {
+                // line stored
+            } else {
+                fail = tr("checkout.err_save_line",
+                          "មិនអាចរក្សាទុកខ្សែទំនិញបានទេ");
+            }
+            sql_finalize(&stmt);
+            if (fail) break;
+            cogs_total += line_cogs_khr;
         }
     }
 
@@ -604,6 +701,45 @@ void serve_shop_checkout_post(Serve_Context *sc) {
                       "មិនអាចកំណត់ការដឹកជញ្ជូនបានទេ");
         }
         sql_finalize(&stmt);
+    }
+
+    // Journal: one balanced POS_SALE entry in the same transaction
+    // (0016_finance_core section 3: order + stock + FIFO lots + journal
+    // are a single atomic event). Cash drawer debit (per currency
+    // account), revenue credit, plus the FIFO COGS pair.
+    if (!fail) {
+        char jerr[192] = {0};
+        char today[12] = {0};
+        {
+            time_t now = time(NULL);
+            struct tm tmv;
+            localtime_r(&now, &tmv);
+            strftime(today, sizeof today, "%Y-%m-%d", &tmv);
+        }
+        Journal_Line jl[4];
+        size_t nj = 0;
+        jl[nj++] = (Journal_Line){ usd ? "COA_1011" : "COA_1010", 1,
+                                   currency, subtotal, fx_x100,
+                                   base_total_khr };
+        jl[nj++] = (Journal_Line){ "COA_4010", 0, currency, subtotal,
+                                   fx_x100, base_total_khr };
+        if (cogs_total > 0) {
+            jl[nj++] = (Journal_Line){ "COA_5010", 1, "KHR",
+                                       cogs_total, 100, cogs_total };
+            jl[nj++] = (Journal_Line){ "COA_1200", 0, "KHR",
+                                       cogs_total, 100, cogs_total };
+        }
+        Journal_Result jr = journal_post(db, org_id, today, "POS_SALE",
+                                         order_id, order_number, actor_id,
+                                         jl, nj, jerr, sizeof jerr);
+        if (jr == JOURNAL_VIOLATION) {
+            fail = tr("checkout.err_journal",
+                      "មិនអាចកត់ត្រាការលក់ក្នុងបញ្ជីរួមបានទេ");
+        } else if (jr == JOURNAL_NO_PERIOD) {
+            nob_log(NOB_WARNING,
+                    "checkout %s: no fiscal period covers %s, journal skipped",
+                    order_number, today);
+        }
     }
 
     if (fail) {

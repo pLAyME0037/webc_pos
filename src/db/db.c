@@ -127,6 +127,11 @@ static const Migration migrations[] = {
         [SQL_MYSQL]    = "migrations/0015_activity_blame/mysql.sql",
         [SQL_POSTGRES] = "migrations/0015_activity_blame/postgres.sql",
     }},
+    { "0016_finance_core", {
+        [SQL_SQLITE]   = "migrations/0016_finance_core/sqlite3.sql",
+        [SQL_MYSQL]    = "migrations/0016_finance_core/mysql.sql",
+        [SQL_POSTGRES] = "migrations/0016_finance_core/postgres.sql",
+    }},
 };
 
 /* Bootstrap table recording which migrations are already applied. It must

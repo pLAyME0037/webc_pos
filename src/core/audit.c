@@ -36,7 +36,7 @@ static const Audit_Table audit_tables[] = {
     { "pos_roles",                "roles" },
     { "pos_permissions",          "permissions" },
     { "pos_role_permissions",     "role_permissions" },
-    { "pos_ledger",               "financial_ledgers" },
+    { "pos_ledger",               "journal_entries" },
     { "pos_deliveries",           "deliveries" },
     { "pos_shifts",               "pos_shifts" },
     { "pos_customers",            "customers" },
@@ -214,7 +214,7 @@ const char *audit_severity_for(const char *table, const char *action) {
             || strcmp(table, "staff") == 0
             || strcmp(table, "payments") == 0
             || strcmp(table, "orders") == 0
-            || strcmp(table, "financial_ledgers") == 0
+            || strcmp(table, "journal_entries") == 0
             || strcmp(table, "inventory_stocks") == 0
             || strcmp(table, "products") == 0
             || strcmp(table, "product_reviews") == 0);
