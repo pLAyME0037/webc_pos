@@ -1,5 +1,5 @@
-<c> const char *cv = rows->items[ri].values[md_col_slot(config->columns, ci)];
-    const char *cd = rows->items[ri].disp[md_col_slot(config->columns, ci)]; </c>
+<c> const char *cv = rows->items[rc].values[md_col_slot(config->columns, cfg_colc)];
+    const char *cd = rows->items[rc].disp[md_col_slot(config->columns, cfg_colc)]; </c>
 <span class="flex flex-col leading-tight">
     <span><c> ESCAPED(cd); </c></span>
     <c> if (cv != NULL && cv[0] != '\0' &&

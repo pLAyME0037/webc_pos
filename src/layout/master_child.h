@@ -376,15 +376,15 @@ typedef struct {
 } MD_ImplodeLine;
 
 typedef struct {
-    const char    *id;
-    char         **values;
-    char         **disp;
-    size_t         value_count;
+    const char     *id;
+    char          **values;
+    char          **disp;
+    size_t          value_count;
     MD_ImplodeLine *implode;
-    size_t         implode_count;
-    size_t         implode_capacity;
-    MD_ChildRows  *children;
-    size_t         children_count;
+    size_t          implode_count;
+    size_t          implode_capacity;
+    MD_ChildRows   *children;
+    size_t          children_count;
 } MD_MasterRow;
 
 typedef struct {

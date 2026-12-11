@@ -37,6 +37,9 @@ static bool sqlite_drv_open(db_t *db, const char *dsn) {
     //   cache_size (-2000 = 2000 KB): memory cap for the page cache
     //   temp_store=1 (FILE): temp tables/indices go to disk, not RAM
     //   mmap_size=0: no memory-mapped I/O (avoids SIGBUS on sparse files)
+    //   busy_timeout 5000ms: wait instead of failing a write that briefly
+    //   collides with another connection's transaction (BEGIN IMMEDIATE
+    //   takes the write lock up front - wiki/finance.md section 3)
     if (sqlite3_exec(conn, "PRAGMA journal_mode = WAL;", NULL, NULL, NULL)
             != SQLITE_OK
         || sqlite3_exec(conn, "PRAGMA synchronous = NORMAL;", NULL, NULL, NULL)
@@ -48,7 +51,8 @@ static bool sqlite_drv_open(db_t *db, const char *dsn) {
         || sqlite3_exec(conn, "PRAGMA temp_store = 1;", NULL, NULL, NULL)
             != SQLITE_OK
         || sqlite3_exec(conn, "PRAGMA mmap_size = 0;", NULL, NULL, NULL)
-            != SQLITE_OK) {
+            != SQLITE_OK
+        || sqlite3_busy_timeout(conn, 5000) != SQLITE_OK) {
         snprintf(db->err, sizeof(db->err), "%s", sqlite3_errmsg(conn));
         sqlite3_close(conn);
         db->conn = NULL;
@@ -152,8 +156,11 @@ static bool sqlite_drv_exec_script(db_t *db, const char *script) {
 }
 
 static bool sqlite_drv_txn_begin(db_t *db) {
-    return sqlite3_exec((sqlite3 *) db->conn, "BEGIN;", NULL, NULL, NULL)
-           == SQLITE_OK;
+    // IMMEDIATE (wiki/finance.md section 3): a business event - checkout,
+    // POS sale, journal posting - takes the write lock at BEGIN so it can
+    // never fail mid-transaction on an SQLITE_BUSY upgrade.
+    return sqlite3_exec((sqlite3 *) db->conn, "BEGIN IMMEDIATE;", NULL,
+                        NULL, NULL) == SQLITE_OK;
 }
 
 static bool sqlite_drv_txn_commit(db_t *db) {

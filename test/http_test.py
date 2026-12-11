@@ -352,7 +352,7 @@ def main():
     st, body, _ = c.get("/people")
     html = body.decode()
     t.chk("md child row shown", "md_child_note" in html, "True")
-    t.chk("master row child relation chip", "user_id: 7" in html, "True")
+    t.chk("master row child relation chip", "Notes: 7" in html, "True")
     t.chk("separate detail grid removed", "md-detail-field" not in html, "True")
 
     # reveal contract: swap root, per-row ids (locate exact new row after

@@ -6,37 +6,37 @@
 #include "src/http/utils.h"
 
 // =========================================================================
-// /pos/finance: financial_ledgers, read_only (mirrors /pos/dictionaries).
-// Account and amounts are stack cells; no create form, edit/delete or
-// restore buttons render and no write routes are registered.
+// /pos/finance: journal_entries headers, read_only (mirrors
+// /pos/dictionaries). 0016_finance_core dropped financial_ledgers (legacy
+// REAL dollars); the double-entry journal replaces it. entry_no/source are
+// stack cells; no create form, edit/delete or restore buttons render and
+// no write routes are registered.
 // =========================================================================
 
 static MD_Column md_finance_columns[] = {
     { .name = "org_unit_id", .label = "Org", .flags = COL_TYPE_FK_SELECT,
       .fk_table = "org_units", .fk_label = "ou_name" },
-    { .name = "reference_type", .label = "Type", .flags = COL_TYPE_TEXT },   // ORDER_PAYMENT | EXPENSE | CASH_IN | CASH_OUT
-    MD_STACK("Account",
-        MD_FIELD("account_code", "Account", COL_TYPE_TEXT),
-        MD_FIELD("entry_type", "Entry", COL_TYPE_TEXT)
+    { .name = "entry_no", .label = "Entry", .flags = COL_TYPE_TEXT },
+    MD_STACK("Source",
+        MD_FIELD("source_type", "Type", COL_TYPE_TEXT),  // POS_SALE | VENDOR_BILL | MANUAL_ADJ | ...
+        MD_FIELD("status", "Status", COL_TYPE_TEXT)      // DRAFT | POSTED | REVERSED
     ),
-    MD_STACK("Amounts",
-        MD_FIELD("amount", "Amount", COL_TYPE_NUM),
-        MD_FIELD("balance", "Balance", COL_TYPE_NUM)
-    ),
+    { .name = "entry_date", .label = "Date", .flags = COL_TYPE_TEXT },
     { .name = "description", .label = "Description", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
 };
 static const size_t md_finance_columns_count = ARRAY_LEN(md_finance_columns);
 
 void serve_pos_finance(Serve_Context *sc) {
     MD_MasterConfig config = {
-        .table          = "financial_ledgers",
+        .table          = "journal_entries",
         .title          = "Finance",
         .id_column      = "id",
         .crud_path      = "/pos/finance",
         .columns        = md_finance_columns,
         .column_count   = md_finance_columns_count,
         .read_only      = 1,
-        .soft_delete    = 1,
+        .soft_delete    = 0,
+        .no_delete      = 1,
     };
     serve_master_child(sc, &config);
 }

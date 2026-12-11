@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "src/auth/auth.h"
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
@@ -86,6 +87,51 @@ static bool update_cash_shift(db_t *db, String_View *fields, size_t count,
                               String_View id)
 {
     if (count < 6) return false;
+
+    // C-side Segregation of Duties (trg_pos_shifts_sod mirrored here: the
+    // mysql/postgres dialects carry no triggers). Approving or locking a
+    // shift needs the reviewer's own staff row, and the reviewer can never
+    // be the shift's own cashier - the form carries no reviewed_by column,
+    // so the signed-in staff member is stamped as the reviewer below.
+    String_View new_status = fields[1];
+    bool approving = (new_status.count == 8
+                      && memcmp(new_status.data, "APPROVED", 8) == 0)
+                  || (new_status.count == 6
+                      && memcmp(new_status.data, "LOCKED", 6) == 0);
+    String_View reviewer = sv_from_cstr("");
+    if (approving) {
+        const Auth_User *au = auth_current_user();
+        if (!au || !au->staff_id || !au->staff_id[0]) return false;
+        reviewer = sv_from_cstr(au->staff_id);
+        // The cashier under review: the form's staff_id when it changes,
+        // otherwise the stored row.
+        String_View cashier = fields[2];
+        if (!cashier.count) {
+            static const char *const own_q[SQL_LANG_COUNT] = {
+                [SQL_SQLITE]   = "SELECT staff_id FROM pos_shifts "
+                                 "WHERE id = ?;",
+                [SQL_MYSQL]    = "SELECT staff_id FROM pos_shifts "
+                                 "WHERE id = ?;",
+                [SQL_POSTGRES] = "SELECT staff_id FROM pos_shifts "
+                                 "WHERE id = $1;",
+            };
+            sql_stmt st = {0};
+            bool got = false;
+            if (sql_prepare(db, own_q[db->lang], &st)
+                && sql_bind(&st, 1, SQL_SV(id))
+                && sql_step(&st) == SQL_ROW) {
+                const char *s = sql_col_text(&st, 0);
+                if (s) cashier = sv_from_cstr(s);
+                got = true;
+            }
+            sql_finalize(&st);
+            if (!got) return false;
+        }
+        if (cashier.count == reviewer.count
+            && memcmp(cashier.data, reviewer.data, reviewer.count) == 0) {
+            return false; // SoD: cannot approve your own shift
+        }
+    }
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE pos_shifts SET "
                          "org_unit_id = COALESCE(NULLIF(?, ''), org_unit_id), "
@@ -95,7 +141,9 @@ static bool update_cash_shift(db_t *db, String_View *fields, size_t count,
                          "opening_khr = COALESCE(NULLIF(?, ''), opening_khr), "
                          "opening_usd_cents = COALESCE(NULLIF(?, ''), "
                          "opening_usd_cents), "
-                         "notes = COALESCE(NULLIF(?, ''), notes) "
+                         "notes = COALESCE(NULLIF(?, ''), notes), "
+                         "reviewed_by_staff_id = COALESCE(NULLIF(?, ''), "
+                         "reviewed_by_staff_id) "
                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE pos_shifts SET "
                          "org_unit_id = COALESCE(NULLIF(?, ''), org_unit_id), "
@@ -105,7 +153,9 @@ static bool update_cash_shift(db_t *db, String_View *fields, size_t count,
                          "opening_khr = COALESCE(NULLIF(?, ''), opening_khr), "
                          "opening_usd_cents = COALESCE(NULLIF(?, ''), "
                          "opening_usd_cents), "
-                         "notes = COALESCE(NULLIF(?, ''), notes) "
+                         "notes = COALESCE(NULLIF(?, ''), notes), "
+                         "reviewed_by_staff_id = COALESCE(NULLIF(?, ''), "
+                         "reviewed_by_staff_id) "
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE pos_shifts SET "
                          "org_unit_id = COALESCE(NULLIF($1, ''), org_unit_id), "
@@ -115,8 +165,10 @@ static bool update_cash_shift(db_t *db, String_View *fields, size_t count,
                          "opening_khr = COALESCE(NULLIF($5, ''), opening_khr), "
                          "opening_usd_cents = COALESCE(NULLIF($6, ''), "
                          "opening_usd_cents), "
-                         "notes = COALESCE(NULLIF($7, ''), notes) "
-                         "WHERE id = $8;",
+                         "notes = COALESCE(NULLIF($7, ''), notes), "
+                         "reviewed_by_staff_id = COALESCE(NULLIF($8, ''), "
+                         "reviewed_by_staff_id) "
+                         "WHERE id = $9;",
     };
     sql_stmt stmt = {0};
     bool result = true;
@@ -128,8 +180,11 @@ static bool update_cash_shift(db_t *db, String_View *fields, size_t count,
     if (!sql_bind(&stmt, 5, SQL_SV(fields[4]))) return_defer(false);  // opening khr
     if (!sql_bind(&stmt, 6, SQL_SV(fields[5]))) return_defer(false);  // opening usd
     if (!sql_bind(&stmt, 7, SQL_SV(fields[6]))) return_defer(false);  // notes
-    if (!sql_bind(&stmt, 8, SQL_SV(id)))        return_defer(false);
-    if (!sql_final_step(&stmt))                 return_defer(false);
+    // "" keeps the stored reviewer (see the SoD check above); a passing
+    // approval stamps the signed-in staff member.
+    if (!sql_bind(&stmt, 8, SQL_SV(reviewer))) return_defer(false);
+    if (!sql_bind(&stmt, 9, SQL_SV(id)))       return_defer(false);
+    if (!sql_final_step(&stmt))                return_defer(false);
 defer:
     sql_finalize(&stmt);
     return result;

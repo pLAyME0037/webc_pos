@@ -1,14 +1,14 @@
 <c>
-Page_Info page_info = rows->items[ri].children[ti].page_info;
+Page_Info page_info = rows->items[rc].children[ti].page_info;
 const char *page_container = temp_sprintf("mc-tbody-%s-%s",
                                           config->children[ti].table,
-                                          rows->items[ri].id);
+                                          rows->items[rc].id);
 const char *page_base = md_path;
 String_View page_query = sc->query_string;
 </c>
 <div class="tab-content <c> if (ti == 0) { </c><c> } else { </c>hidden<c> } </c>"
      data-tab="<c> STR(config->children[ti].table); </c>"
-     data-master-id="<c> STR(rows->items[ri].id); </c>">
+     data-master-id="<c> STR(rows->items[rc].id); </c>">
     <table class="w-full text-left border-collapse text-sm">
         <thead class="bg-slate-100 dark:bg-slate-900 dark:text-white text-slate-800">
             <tr class="border-b border-gray-200 dark:border-gray-700">
@@ -25,7 +25,7 @@ String_View page_query = sc->query_string;
         </thead>
         <tbody id="<c> STR(page_container); </c>">
             <c> #include "./md_child_add_row.h" </c>
-            <c> if (rows->items[ri].children[ti].count == 0) { </c>
+            <c> if (rows->items[rc].children[ti].count == 0) { </c>
                 <tr>
                     <td colspan="<c> INT(config->children[ti].column_count + 1); </c>"
                         class="px-3 py-1.5 text-sm text-gray-400 text-center">
@@ -33,7 +33,7 @@ String_View page_query = sc->query_string;
                     </td>
                 </tr>
             <c> } else { </c>
-                <c> for (size_t ci = 0; ci < rows->items[ri].children[ti].count; ++ci) { </c>
+                <c> for (size_t ci = 0; ci < rows->items[rc].children[ti].count; ++ci) { </c>
                     <c> #include "./md_child_rows.h" </c>
                 <c> } </c>
             <c> } </c>
@@ -43,14 +43,14 @@ String_View page_query = sc->query_string;
     <c> #include "./pagination.h" </c>
 
     <c> if (!config->read_only && !show_deleted) { </c>
-    <form id="mdf-a-<c> STR(config->children[ti].table); </c>-<c> STR(rows->items[ri].id); </c>"
+    <form id="mdf-a-<c> STR(config->children[ti].table); </c>-<c> STR(rows->items[rc].id); </c>"
           method="POST"
-          action="<c> STR(config->children[ti].crud_path); </c>/create?<c> STR(config->children[ti].fk_column); </c>=<c> STR(rows->items[ri].id); </c>&amp;redirect=<c> STR(md_path); </c>"
+          action="<c> STR(config->children[ti].crud_path); </c>/create?<c> STR(config->children[ti].fk_column); </c>=<c> STR(rows->items[rc].id); </c>&amp;redirect=<c> STR(md_path); </c>"
           enctype="multipart/form-data"
           data-md-kind="child"
           data-md-scope="<c> STR(config->children[ti].table); </c>"
           data-md-op="create"
-          data-md-master="<c> STR(rows->items[ri].id); </c>"
+          data-md-master="<c> STR(rows->items[rc].id); </c>"
           class="hidden">
     </form>
     <c> } </c>

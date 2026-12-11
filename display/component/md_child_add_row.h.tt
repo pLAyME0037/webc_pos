@@ -2,7 +2,7 @@
     <c>
     const char *fw_form = temp_sprintf("mdf-a-%s-%s",
                                        config->children[ti].table,
-                                       rows->items[ri].id);
+                                       rows->items[rc].id);
     const char *fw_cls = "w-full px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white";
     const char *fw_imglabel = "relative inline-flex items-center gap-1 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 cursor-pointer";
     for (size_t cci = 0; cci < config->children[ti].column_count; ++cci) {
@@ -75,7 +75,7 @@
     <c> } </c>
     <td class="p-1">
         <div class="flex flex-col gap-1 items-start">
-            <button type="submit" form="mdf-a-<c> STR(config->children[ti].table); </c>-<c> STR(rows->items[ri].id); </c>"
+            <button type="submit" form="mdf-a-<c> STR(config->children[ti].table); </c>-<c> STR(rows->items[rc].id); </c>"
                     title="Confirm" aria-label="Confirm"
                     class="p-1 text-green-600 hover:bg-green-100 dark:hover:bg-green-900/40">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>

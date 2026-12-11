@@ -10,6 +10,8 @@
 #include "src/db/db.h"
 #include "src/http/utils.h"
 #include "src/pos/pos_util.h"
+#include "src/pos/fifo.h"
+#include "src/pos/journal.h"
 #include "src/core/audit.h"
 #include "src/layout/header.h"
 #include "src/layout/footer.h"
@@ -258,6 +260,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
     } Res;
     Res res[SALE_MAX_LINES];
     long long subtotal = 0;
+    long long cogs_total = 0; // KHR, summed over the posted lines
     bool usd = false;
     bool cur_set = false;
     static const char price_sql[] =
@@ -282,21 +285,25 @@ void serve_pos_sale_post(Serve_Context *sc) {
         long long base = 0, cost = 0, delta = 0;
         const char *cur = NULL;
         bool got = false;
+        char curbuf[8] = {0};
         if (sql_prepare(db, price_q[db->lang], &st)
             && sql_bind(&st, 1, sql_fgsv(sv_from_cstr(posted[i].vid)))
             && sql_bind(&st, 2, SQL_SV(sv_from_cstr(posted[i].pid)))
             && sql_step(&st) == SQL_ROW) {
             const char *b = sql_col_text(&st, 0);
             const char *c = sql_col_text(&st, 1);
-            cur = sql_col_text(&st, 2);
+            const char *cu = sql_col_text(&st, 2);
             const char *d = sql_col_text(&st, 3);
             base  = b ? atoll(b) : 0;
             cost  = c ? atoll(c) : 0;
             delta = d ? atoll(d) : 0;
+            // sql_col_text points into the statement: copy before finalize.
+            snprintf(curbuf, sizeof curbuf, "%s", cu ? cu : "");
             got = true;
         }
         sql_finalize(&st);
         if (!got) { fail = "Unknown product in the sale."; break; }
+        cur = curbuf;
         if (!cur_set) {
             snprintf(res[i].cur, sizeof res[i].cur, "%s",
                      (cur && cur[0]) ? cur : "KHR");
@@ -432,36 +439,31 @@ void serve_pos_sale_post(Serve_Context *sc) {
             [SQL_SQLITE] = led_sql, [SQL_MYSQL] = led_sql,
             [SQL_POSTGRES] = led_pg,
         };
+        static const char alloc_sql[] =
+            "INSERT INTO stock_lot_allocations "
+            "(id, stock_ledger_id, lot_id, qty_milli, unit_cost_khr, "
+             "total_cost_khr) VALUES (?, ?, ?, ?, ?, ?);";
+        static const char alloc_pg[] =
+            "INSERT INTO stock_lot_allocations "
+            "(id, stock_ledger_id, lot_id, qty_milli, unit_cost_khr, "
+             "total_cost_khr) VALUES ($1, $2, $3, $4, $5, $6);";
+        static const char *const alloc_q[SQL_LANG_COUNT] = {
+            [SQL_SQLITE] = alloc_sql, [SQL_MYSQL] = alloc_sql,
+            [SQL_POSTGRES] = alloc_pg,
+        };
         for (size_t i = 0; i < n && !fail; ++i) {
-            const char *unit = temp_sprintf("%lld", res[i].unit_price_minor);
-            const char *qty  = temp_sprintf("%lld", res[i].qty_milli);
-            const char *line = temp_sprintf("%lld", res[i].line_minor);
-            const char *cogs = temp_sprintf(
-                "%lld", minor_to_khr(
-                    (res[i].unit_cost_minor * res[i].qty_milli + 500) / 1000,
-                    usd));
-            sql_stmt st = {0};
-            if (sql_prepare(db, iq[db->lang], &st)
-                && sql_bind(&st, 1, SQL_SV(sv_from_cstr(order_id)))
-                && sql_bind(&st, 2, SQL_SV(sv_from_cstr(res[i].pid)))
-                && sql_bind(&st, 3, sql_fgsv(sv_from_cstr(res[i].vid)))
-                && sql_bind(&st, 4, SQL_SV(sv_from_cstr(unit)))
-                && sql_bind(&st, 5, SQL_SV(sv_from_cstr(qty)))
-                && sql_bind(&st, 6, SQL_SV(sv_from_cstr(line)))
-                && sql_bind(&st, 7, SQL_SV(sv_from_cstr(cogs)))
-                && sql_final_step(&st)) {
-                // stored
-            } else {
-                fail = "Could not save a sale line.";
-            }
-            sql_finalize(&st);
-            if (fail) break;
+            // Legacy COGS from products.cost_price_minor: the figure used
+            // when the org's cost lots do not fully cover the line.
+            long long legacy_cogs_khr = minor_to_khr(
+                (res[i].unit_cost_minor * res[i].qty_milli + 500) / 1000, usd);
 
             // Stock movement (skip products with no tracked stock rows).
+            // It runs before the order_items insert because the FIFO walk
+            // decides this line's real COGS (0016_finance_core).
             Stock_Row rows[SALE_MAX_STOCK_ROWS];
             size_t nr = 0;
             long long avail = 0;
-            st = (sql_stmt) {0};
+            sql_stmt st = {0};
             if (sql_prepare(db, stock_q[db->lang], &st)
                 && sql_bind(&st, 1, SQL_SV(sv_from_cstr(res[i].pid)))
                 && sql_bind(&st, 2, SQL_SV(sv_from_cstr(au->org_unit_id)))) {
@@ -480,6 +482,13 @@ void serve_pos_sale_post(Serve_Context *sc) {
                 fail = "Not enough stock for a sale line.";
                 break;
             }
+
+            // FIFO only when the lots fully cover the line; otherwise the
+            // legacy figure stands and the lots are left untouched.
+            bool fifo_mode = res[i].qty_milli > 0
+                && fifo_available_milli(db, au->org_unit_id, res[i].pid)
+                   >= res[i].qty_milli;
+            long long line_cogs_khr = fifo_mode ? 0 : legacy_cogs_khr;
             long long need = res[i].qty_milli;
             long long unit_cost_khr =
                 minor_to_khr(res[i].unit_cost_minor, usd);
@@ -487,12 +496,33 @@ void serve_pos_sale_post(Serve_Context *sc) {
                 long long take = rows[r].milli < need ? rows[r].milli : need;
                 if (take <= 0) continue;
                 long long bal = rows[r].milli - take;
+                Fifo_Segment segs[FIFO_MAX_SEGMENTS];
+                size_t nseg = 0;
+                long long take_cost = 0;
+                if (fifo_mode) {
+                    char ferr[160] = {0};
+                    take_cost = fifo_take(db, au->org_unit_id, res[i].pid,
+                                          take, segs, &nseg,
+                                          ferr, sizeof ferr);
+                    if (take_cost < 0) {
+                        fail = "Could not consume FIFO cost lots.";
+                        break;
+                    }
+                    line_cogs_khr += take_cost;
+                }
+                long long uc_val, tco_val;
+                if (fifo_mode) {
+                    uc_val = take > 0 ? (take_cost * 1000) / take : 0;
+                    tco_val = -take_cost;
+                } else {
+                    uc_val = unit_cost_khr;
+                    tco_val = -((unit_cost_khr * take + 500) / 1000);
+                }
                 const char *take_s = temp_sprintf("%lld", take);
                 const char *chg_s  = temp_sprintf("%lld", -take);
                 const char *bal_s  = temp_sprintf("%lld", bal);
-                const char *tco_s  = temp_sprintf(
-                    "%lld", -((unit_cost_khr * take + 500) / 1000));
-                const char *uc_s   = temp_sprintf("%lld", unit_cost_khr);
+                const char *tco_s  = temp_sprintf("%lld", tco_val);
+                const char *uc_s   = temp_sprintf("%lld", uc_val);
                 const char *note   = temp_sprintf("POS %s", order_number);
                 st = (sql_stmt) {0};
                 if (sql_prepare(db, dec_q[db->lang], &st)
@@ -521,8 +551,73 @@ void serve_pos_sale_post(Serve_Context *sc) {
                     fail = "Could not record the stock ledger.";
                 }
                 sql_finalize(&st);
+                if (fail) break;
+
+                // FIFO: link the consumed lots to this ledger row (the
+                // ledger is append-only, so the cost was taken before it).
+                if (fifo_mode && nseg > 0) {
+                    char *ledger_id = audit_last_insert_id(db, "stock_ledger");
+                    if (!ledger_id) {
+                        fail = "Could not record the stock ledger.";
+                        break;
+                    }
+                    for (size_t s = 0; s < nseg; ++s) {
+                        char alloc_id[37];
+                        const char *aq = temp_sprintf("%lld", segs[s].qty_milli);
+                        const char *au2 = temp_sprintf("%lld",
+                                                       segs[s].unit_cost_khr);
+                        const char *at = temp_sprintf("%lld",
+                                                      segs[s].total_cost_khr);
+                        if (!webc_uuid(alloc_id)) {
+                            fail = "Could not record the stock ledger.";
+                            break;
+                        }
+                        st = (sql_stmt) {0};
+                        if (sql_prepare(db, alloc_q[db->lang], &st)
+                            && sql_bind(&st, 1, SQL_SV(sv_from_cstr(alloc_id)))
+                            && sql_bind(&st, 2, SQL_SV(sv_from_cstr(ledger_id)))
+                            && sql_bind(&st, 3, SQL_SV(sv_from_cstr(
+                                    segs[s].lot_id)))
+                            && sql_bind(&st, 4, SQL_SV(sv_from_cstr(aq)))
+                            && sql_bind(&st, 5, SQL_SV(sv_from_cstr(au2)))
+                            && sql_bind(&st, 6, SQL_SV(sv_from_cstr(at)))
+                            && sql_final_step(&st)) {
+                            // allocation row
+                        } else {
+                            fail = "Could not record the stock ledger.";
+                        }
+                        sql_finalize(&st);
+                        if (fail) break;
+                    }
+                    if (fail) break;
+                }
                 need -= take;
             }
+            if (fail) break;
+
+            // The line row: cogs_khr is the FIFO sum (or the legacy
+            // figure) the ledger above already recorded.
+            const char *unit = temp_sprintf("%lld", res[i].unit_price_minor);
+            const char *qty  = temp_sprintf("%lld", res[i].qty_milli);
+            const char *line = temp_sprintf("%lld", res[i].line_minor);
+            const char *cogs = temp_sprintf("%lld", line_cogs_khr);
+            st = (sql_stmt) {0};
+            if (sql_prepare(db, iq[db->lang], &st)
+                && sql_bind(&st, 1, SQL_SV(sv_from_cstr(order_id)))
+                && sql_bind(&st, 2, SQL_SV(sv_from_cstr(res[i].pid)))
+                && sql_bind(&st, 3, sql_fgsv(sv_from_cstr(res[i].vid)))
+                && sql_bind(&st, 4, SQL_SV(sv_from_cstr(unit)))
+                && sql_bind(&st, 5, SQL_SV(sv_from_cstr(qty)))
+                && sql_bind(&st, 6, SQL_SV(sv_from_cstr(line)))
+                && sql_bind(&st, 7, SQL_SV(sv_from_cstr(cogs)))
+                && sql_final_step(&st)) {
+                // stored
+            } else {
+                fail = "Could not save a sale line.";
+            }
+            sql_finalize(&st);
+            if (fail) break;
+            cogs_total += line_cogs_khr;
         }
     }
 
@@ -585,6 +680,45 @@ void serve_pos_sale_post(Serve_Context *sc) {
             order_id, subtotal);
         if (!audit_log(db, sc, "payments", order_id, "INSERT", NULL, newv, NULL)) {
             fail = "Could not write the audit row.";
+        }
+    }
+
+    // Journal: one balanced POS_SALE entry for the whole sale, posted in
+    // the same transaction (0016_finance_core section 3: order + stock +
+    // FIFO lots + journal are a single atomic event). Cash drawer debit
+    // (per currency account), revenue credit, plus the FIFO COGS pair.
+    if (!fail) {
+        char jerr[192] = {0};
+        char today[12] = {0};
+        {
+            time_t now = time(NULL);
+            struct tm tmv;
+            localtime_r(&now, &tmv);
+            strftime(today, sizeof today, "%Y-%m-%d", &tmv);
+        }
+        long long rev_khr = minor_to_khr(subtotal, usd);
+        Journal_Line jl[4];
+        size_t nj = 0;
+        jl[nj++] = (Journal_Line){ usd ? "COA_1011" : "COA_1010", 1,
+                                   res[0].cur, subtotal, fx_x100, rev_khr };
+        jl[nj++] = (Journal_Line){ "COA_4010", 0, res[0].cur,
+                                   subtotal, fx_x100, rev_khr };
+        if (cogs_total > 0) {
+            jl[nj++] = (Journal_Line){ "COA_5010", 1, "KHR",
+                                       cogs_total, 100, cogs_total };
+            jl[nj++] = (Journal_Line){ "COA_1200", 0, "KHR",
+                                       cogs_total, 100, cogs_total };
+        }
+        Journal_Result jr = journal_post(db, au->org_unit_id, today,
+                                         "POS_SALE", order_id, order_number,
+                                         au->id, jl, nj, jerr, sizeof jerr);
+        if (jr == JOURNAL_VIOLATION) {
+            fail = temp_sprintf(
+                "Could not post the sale to the journal: %s", jerr);
+        } else if (jr == JOURNAL_NO_PERIOD) {
+            nob_log(NOB_WARNING,
+                    "sale %s: no fiscal period covers %s, journal skipped",
+                    order_number, today);
         }
     }
 

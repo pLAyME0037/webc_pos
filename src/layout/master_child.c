@@ -845,10 +845,15 @@ static bool md_count_masters(db_t *db, const MD_MasterConfig *config,
 // cell is submit + clear only -- no box. Inputs post into the empty
 // #md-query-form anchor (form attribute) as ?q_<col>=<text>, one ANDed
 // term per filled box (md_where).
-static void md_query_row(String_Builder *sb, const MD_MasterConfig *config,
-                         const MD_FormCols *form_cols, const char *md_path,
-                         String_View query, const char *q_text,
-                         const char *qcol_name, bool search_active) {
+static void md_query_row(String_Builder        *sb,
+                         const MD_MasterConfig *config,
+                         const MD_FormCols     *form_cols,
+                         const char            *md_path,
+                         String_View            query,
+                         const char            *q_text,
+                         const char            *qcol_name,
+                         bool                   search_active)
+{
 #include "build/h_to_html/component/md_child_query_row.h"
 }
 
@@ -936,9 +941,9 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
 
     MD_MasterRows *rows = md_master_rows_new();
     MD_FormCols form_cols = {0};
-    bool ok = md_load_master_with_children(db, config, rows,
-            &page_info, child_pages, show_deleted, &search)
-        && md_form_cols_load(db, config, lazy_cascade, &form_cols);
+    bool ok = md_load_master_with_children(db, config, rows, &page_info,
+                                           child_pages, show_deleted, &search)
+              && md_form_cols_load(db, config, lazy_cascade, &form_cols);
     if (ok) {
         for (size_t i = 0; i < config->column_count; ++i) {
             md_col_load_options(db, &config->columns[i],
