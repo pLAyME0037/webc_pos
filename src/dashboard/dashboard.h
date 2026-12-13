@@ -5,10 +5,12 @@
 
 // Phase 14 enterprise role workspaces: /dashboard loads one Dashboard_Data
 // and the template renders the center matching the signed-in role -
-// kind 0 = manager (KPI strip + attention line + 7-day bars + recent
-// orders), kind 1 = counter (my shift + my numbers + my recent orders),
-// kind 2 = driver (assigned deliveries run), kind 3 = generic welcome
-// (no role, or nobody signed in - no queries run).
+// kind 0 = manager (KPI strip + attention queue + 7-day bars + stock
+// widgets + recent orders), kind 1 = counter (my shift + my numbers +
+// my recent orders), kind 2 = driver (assigned deliveries run),
+// kind 3 = generic welcome (no role, or nobody signed in - no queries
+// run), kind 4 = Finance/Owner workspace (wiki/finance.md 4.4: cash
+// position, DRAFT entries, balance chip, AP/AR due, period + budget burn).
 // Every string is preformatted for the template; labels, chip classes and
 // tones are literal pointers (tailwind scans this file's literals).
 
@@ -18,7 +20,19 @@ typedef struct {
     char        delta[64]; // "" + delta_show 0 = hidden
     int         delta_tone; // 0 red, 1 green, 2 neutral
     int         delta_show;
+    const char *href;      // NULL = plain card, else the KPI's destination
 } Dash_Kpi;
+
+// One attention-queue row (manager + Finance/Owner): a count that
+// matches direct SQL and a deep link to the pre-filtered page. Rows the
+// signed-in role lacks the permission for are dropped at load time, so
+// every rendered href answers 200 for this role.
+typedef struct {
+    char        label[64];
+    char        count[16];
+    const char *href;      // literal deep link (?status=..., ?below_min=1)
+    const char *tone_cls;  // literal border/bg/text classes
+} Dash_Queue;
 
 typedef struct {
     char        number[64];
@@ -44,14 +58,40 @@ typedef struct {
     char        role_label[128]; // Khmer role_name, "No role" fallback
     char        workspace[40];   // "Manager workspace" / ... (display text)
     const char *role_cls;        // literal chip classes
-    int         kind;            // 0 manager, 1 counter, 2 driver, 3 generic
+    int         kind;            // 0 manager, 1 counter, 2 driver,
+                                 // 3 generic, 4 Finance/Owner
 
     Dash_Kpi    kpis[6];
     int         kpi_count;
 
+    // Attention queue (kind 0 manager, kind 4 Finance/Owner): the old
+    // single attention line, one row per risk with its deep link.
+    Dash_Queue  queue[6];
+    int         queue_count;
+
     char        attention[200];
     const char *attention_href;  // "" = plain text, no link
     const char *attention_cls;   // literal border/bg/text classes
+
+    // manager stock widgets (wiki/finance.md 4.4) - links into the 4.1
+    // reports; values preformatted, KHR by design (lot costs are riel).
+    char        fifo_value[40];
+    char        shrinkage[40];
+    int         reorder_count;
+
+    // Finance/Owner workspace (kind 4)
+    char        cash_khr[40];
+    char        cash_usd[40];
+    char        ar_due[40];
+    char        ap_due[40];
+    char        balance_chip[48];  // "Balanced" / "Off by N KHR"
+    char        period_code[16];   // "2026-12"
+    char        period_status[16]; // "OPEN" / "LOCKED" / "none"
+    const char *period_tone;       // literal chip classes for the status
+    int         burn_pct;          // 0..100 (clamped)
+    int         burn_has;          // 0 = no budgets seeded for the period
+    char        burn_spent[40];
+    char        burn_cap[40];
 
     struct {
         char day[8];             // "dd/mm"

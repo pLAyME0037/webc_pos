@@ -14,6 +14,7 @@
 #include "src/pos/variants.h"
 #include "src/pos/product_images.h"
 #include "src/pos/stocks.h"
+#include "src/pos/stock_csv.h"
 #include "src/pos/ledger.h"
 #include "src/pos/orders.h"
 #include "src/pos/sale.h"
@@ -22,6 +23,7 @@
 #include "src/pos/order_items.h"
 #include "src/pos/payments.h"
 #include "src/pos/deliveries.h"
+#include "src/pos/receive.h"
 #include "src/pos/customers.h"
 #include "src/pos/staff.h"
 #include "src/pos/org.h"
@@ -285,6 +287,11 @@ void route_initialize(void) {
     route_new(&routes, "/pos/stocks", "/update",  "POST", ROUTE_ID_ACTION, serve_pos_stocks_update);
     route_new(&routes, "/pos/stocks", "/delete",  "POST", ROUTE_ID_ACTION, serve_pos_stocks_soft_delete);
     route_new(&routes, "/pos/stocks", "/restore", "POST", ROUTE_ID_ACTION, serve_pos_stocks_restore);
+    // CSV in/out (wiki/finance.md 4.1): same /pos/stocks prefix, so
+    // auth_gate gates them with SD.STOCK.ADJUST like the page itself.
+    route_new(&routes, "/pos/stocks/export.csv",   NULL, "GET",  ROUTE_EXACT, serve_pos_stocks_export_csv);
+    route_new(&routes, "/pos/stocks/movements.csv", NULL, "GET",  ROUTE_EXACT, serve_pos_stocks_movements_csv);
+    route_new(&routes, "/pos/stocks/import",        NULL, "POST", ROUTE_EXACT, serve_pos_stocks_import);
 
     route_new(&routes, "/pos/ledger/create", NULL, "POST", ROUTE_EXACT,    serve_pos_ledger_create);
     route_new(&routes, "/pos/ledger", "/update",  "POST", ROUTE_ID_ACTION, serve_pos_ledger_update);
@@ -304,8 +311,11 @@ void route_initialize(void) {
     route_new(&routes, "/pos/shifts/create", NULL, "POST", ROUTE_EXACT,    serve_pos_shifts_create);
     route_new(&routes, "/pos/shifts", "/update",  "POST", ROUTE_ID_ACTION, serve_pos_shifts_update);
 
-    // read_only view: GET only
+    // read_only view: GET only (the workspace toolbar links out to
+    // statements + the Stage 5 fiscal period lock page below)
     route_new(&routes, "/pos/finance", NULL, "GET", ROUTE_EXACT, serve_pos_finance);
+    route_new(&routes, "/pos/finance/periods", NULL, "GET", ROUTE_EXACT, serve_pos_finance_periods);
+    route_new(&routes, "/pos/finance/periods", "/lock", "POST", ROUTE_ID_ACTION, serve_pos_finance_lock);
 
     // order children: write routes only
     route_new(&routes, "/pos/order_items/create", NULL, "POST", ROUTE_EXACT,    serve_pos_order_items_create);
@@ -316,6 +326,14 @@ void route_initialize(void) {
     route_new(&routes, "/pos/payments/create", NULL, "POST", ROUTE_EXACT,    serve_pos_payments_create);
     route_new(&routes, "/pos/payments", "/update",  "POST", ROUTE_ID_ACTION, serve_pos_payments_update);
 
+    route_new(&routes, "/pos/deliveries", NULL,       "GET",  ROUTE_EXACT,     serve_pos_deliveries);
+    // GRN receiving ships dev-env only (wiki/finance.md Stage 7): both
+    // routes register only when WEBC_DEV is set, so production 404s here
+    // and the sidebar entry (gated the same way) never exists either.
+    if (webc_dev_mode()) {
+        route_new(&routes, "/pos/receive", NULL,       "GET",  ROUTE_EXACT,     serve_pos_receive);
+        route_new(&routes, "/pos/receive", "/confirm", "POST", ROUTE_ID_ACTION, serve_pos_receive_confirm);
+    }
     route_new(&routes, "/pos/deliveries/create", NULL, "POST", ROUTE_EXACT,    serve_pos_deliveries_create);
     route_new(&routes, "/pos/deliveries", "/update",  "POST", ROUTE_ID_ACTION, serve_pos_deliveries_update);
     route_new(&routes, "/pos/deliveries", "/delete",  "POST", ROUTE_ID_ACTION, serve_pos_deliveries_soft_delete);

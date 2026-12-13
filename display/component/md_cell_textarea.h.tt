@@ -1,0 +1,18 @@
+<c>
+const char *tv = rows->items[rc].disp[md_col_slot(config->columns, cfg_colc)];
+const char *tvs = (tv != NULL) ? tv : "";
+const char *tvb = tvs;
+while (*tvb == ' ' || *tvb == '\n' || *tvb == '\t' || *tvb == '\r') ++tvb;
+const int t_json = (*tvb == '{' || *tvb == '[');
+const int t_keys = t_json ? md_json_top_entries(tvs) : 0;
+</c>
+<c> if (t_json) { </c>
+<div class="flex items-baseline gap-1 min-w-0 max-w-[32rem]"
+     title="<c> ESCAPED(tvs); </c>">
+    <span class="shrink-0 px-1 rounded bg-surface1 text-subtext0 text-[10px] font-mono"><c> if (*tvb == '[') { </c>[&hellip;]<c> } else { </c>{&hellip;}<c> } </c> <c> INT(t_keys); </c></span>
+    <span class="truncate font-mono text-[11px]"><c> ESCAPED(tvs); </c></span>
+</div>
+<c> } else { </c>
+<div class="line-clamp-2 whitespace-pre-wrap break-words max-w-[32rem] text-[11px] font-mono"
+     title="<c> ESCAPED(tvs); </c>"><c> ESCAPED(tvs); </c></div>
+<c> } </c>

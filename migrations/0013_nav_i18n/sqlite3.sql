@@ -2,8 +2,9 @@
 -- 0013_nav_i18n -- sidebar nav group + label translations.
 -- Keys are namespaced (nav.<English label>) so they cannot collide with the
 -- page-title / empty-state tr() literals that reuse words like Products or
--- Provinces. The template falls back to "None" so a nav row added without a
--- seed row is obvious on the page; every key used today is seeded for km+en.
+-- Provinces. The template falls back to the raw English name so a nav row
+-- added without a seed row still reads sensibly (and stands out untranslated
+-- on a Khmer page); every key used today is seeded for km+en.
 -- NOTE: no semicolons inside comments (the runner splits on the semicolon).
 -- ============================================================================
 
@@ -25,6 +26,7 @@ INSERT OR IGNORE INTO translations (language_id, trans_key, trans_value) VALUES
     ('lang_km', 'nav.Orders', 'ការបញ្ជាទិញ'),
     ('lang_km', 'nav.Shifts', 'វេន'),
     ('lang_km', 'nav.Finance', 'ហិរញ្ញវត្ថុ'),
+    ('lang_km', 'nav.Periods', 'រយៈពេល'),
     ('lang_km', 'nav.Customers', 'អតិថិជន'),
     ('lang_km', 'nav.Users', 'អ្នកប្រើ'),
     ('lang_km', 'nav.Staff', 'បុគ្គលិក'),
@@ -64,6 +66,7 @@ INSERT OR IGNORE INTO translations (language_id, trans_key, trans_value) VALUES
     ('lang_en', 'nav.Orders', 'Orders'),
     ('lang_en', 'nav.Shifts', 'Shifts'),
     ('lang_en', 'nav.Finance', 'Finance'),
+    ('lang_en', 'nav.Periods', 'Periods'),
     ('lang_en', 'nav.Customers', 'Customers'),
     ('lang_en', 'nav.Users', 'Users'),
     ('lang_en', 'nav.Staff', 'Staff'),

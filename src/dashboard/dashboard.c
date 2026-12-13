@@ -54,6 +54,12 @@ static void money(char *buf, size_t n, double v) {
     snprintf(buf, n, "%.2f $", v);
 }
 
+// Riel (no decimals) - lot costs, drawer cash and ledger balances are
+// integer minor units of KHR, never dollars.
+static void khr(char *buf, size_t n, double v) {
+    snprintf(buf, n, "%.0f KHR", v);
+}
+
 static double col_double(sql_stmt *stmt, int col) {
     const char *v = sql_col_text(stmt, col);
     return v ? strtod(v, NULL) : 0.0;
@@ -63,6 +69,23 @@ static Dash_Kpi *next_kpi(Dashboard_Data *ws) {
     Dash_Kpi *k = &ws->kpis[ws->kpi_count++];
     memset(k, 0, sizeof(*k));
     return k;
+}
+
+// One attention-queue row. `prem` gates the row on a permission (NULL =
+// everyone) so every rendered href answers 200 for THIS role - the DRAFT
+// row needs SD.FINANCE, which §4.3 moved off the manager. `hot` tones a
+// non-zero count, `cool` a zero one.
+static void queue_add(Dashboard_Data *ws, const char *prem,
+                      const char *label, long n, const char *href,
+                      const char *hot, const char *cool) {
+    if (prem != NULL && !auth_has_perm(prem)) return;
+    if (ws->queue_count >= (int) (sizeof(ws->queue) / sizeof(ws->queue[0])))
+        return;
+    Dash_Queue *q = &ws->queue[ws->queue_count++];
+    snprintf(q->label, sizeof(q->label), "%s", label);
+    snprintf(q->count, sizeof(q->count), "%ld", n);
+    q->href = href;
+    q->tone_cls = n > 0 ? hot : cool;
 }
 
 static void delta_pct(Dash_Kpi *k, double cur, double prev) {
@@ -138,8 +161,10 @@ static const char *const q_days[SQL_LANG_COUNT] = {
     ),
 };
 
-// Live ops counters for the attention line: low stock, out of stock, open
-// shifts, stale open shifts, pending orders. One row of scalar subqueries.
+// Live ops counters for the attention line + queue: low stock, out of
+// stock, open shifts, stale open shifts, pending orders, unapproved
+// shifts, pending deliveries, unseen alerts, DRAFT journal entries. One
+// row of scalar subqueries (the queue reads all nine).
 static const char *const q_counts[SQL_LANG_COUNT] = {
     Q_DIA(
         "SELECT "
@@ -153,7 +178,13 @@ static const char *const q_counts[SQL_LANG_COUNT] = {
           "WHERE closed_at IS NULL "
            "AND substr(opened_at, 1, 10) < ?), "
         "(SELECT COUNT(*) FROM orders "
-          "WHERE deleted_at IS NULL AND order_status_dict_id = 'PENDING');",
+          "WHERE deleted_at IS NULL AND order_status_dict_id = 'PENDING'), "
+        "(SELECT COUNT(*) FROM pos_shifts WHERE status = 'SUBMITTED'), "
+        "(SELECT COUNT(*) FROM deliveries "
+          "WHERE deleted_at IS NULL AND delivery_status = 'pending'), "
+        "(SELECT COUNT(*) FROM system_alerts "
+          "WHERE deleted_at IS NULL AND is_seen = 0), "
+        "(SELECT COUNT(*) FROM journal_entries WHERE status = 'DRAFT');",
         "SELECT "
         "(SELECT COUNT(*) FROM inventory_stocks "
           "WHERE deleted_at IS NULL AND quantity_milli <= min_threshold_milli), "
@@ -165,7 +196,13 @@ static const char *const q_counts[SQL_LANG_COUNT] = {
           "WHERE closed_at IS NULL "
            "AND substr(opened_at, 1, 10) < $1), "
         "(SELECT COUNT(*) FROM orders "
-          "WHERE deleted_at IS NULL AND order_status_dict_id = 'PENDING');"
+          "WHERE deleted_at IS NULL AND order_status_dict_id = 'PENDING'), "
+        "(SELECT COUNT(*) FROM pos_shifts WHERE status = 'SUBMITTED'), "
+        "(SELECT COUNT(*) FROM deliveries "
+          "WHERE deleted_at IS NULL AND delivery_status = 'pending'), "
+        "(SELECT COUNT(*) FROM system_alerts "
+          "WHERE deleted_at IS NULL AND is_seen = 0), "
+        "(SELECT COUNT(*) FROM journal_entries WHERE status = 'DRAFT');"
     ),
 };
 
@@ -221,6 +258,132 @@ static const char *const q_open_shifts[SQL_LANG_COUNT] = {
     ),
 };
 
+// ---- Finance/Owner workspace (kind 4, wiki/finance.md 4.4) ---------------
+
+// Cash position: signed balance of each drawer account in its OWN
+// currency (amount_minor), POSTED lines only - COA_1010 riel,
+// COA_1011 USD cents.
+static const char *const q_cash[SQL_LANG_COUNT] = {
+    Q_DIA(
+        "SELECT l.account_id, l.currency_code, "
+               "SUM(CASE WHEN l.entry_type = 'DEBIT' "
+                   "THEN l.amount_minor ELSE -l.amount_minor END) "
+        "FROM journal_lines l "
+        "JOIN journal_entries e ON e.id = l.journal_entry_id "
+        "WHERE e.status = 'POSTED' "
+          "AND l.account_id IN ('COA_1010', 'COA_1011') "
+        "GROUP BY l.account_id, l.currency_code;",
+        "SELECT l.account_id, l.currency_code, "
+               "SUM(CASE WHEN l.entry_type = 'DEBIT' "
+                   "THEN l.amount_minor ELSE -l.amount_minor END) "
+        "FROM journal_lines l "
+        "JOIN journal_entries e ON e.id = l.journal_entry_id "
+        "WHERE e.status = 'POSTED' "
+          "AND l.account_id IN ('COA_1010', 'COA_1011') "
+        "GROUP BY l.account_id, l.currency_code;"
+    ),
+};
+
+// Balanced chip: the signed KHR sum over every POSTED line - 0 means
+// debits == credits across the whole ledger.
+static const char *const q_balance[SQL_LANG_COUNT] = {
+    Q_DIA(
+        "SELECT COALESCE(SUM(CASE WHEN l.entry_type = 'DEBIT' "
+                   "THEN l.base_amount_khr ELSE -l.base_amount_khr END), 0) "
+        "FROM journal_lines l "
+        "JOIN journal_entries e ON e.id = l.journal_entry_id "
+        "WHERE e.status = 'POSTED';",
+        "SELECT COALESCE(SUM(CASE WHEN l.entry_type = 'DEBIT' "
+                   "THEN l.base_amount_khr ELSE -l.base_amount_khr END), 0) "
+        "FROM journal_lines l "
+        "JOIN journal_entries e ON e.id = l.journal_entry_id "
+        "WHERE e.status = 'POSTED';"
+    ),
+};
+
+// AP/AR falling due inside the next 7 days (today..today+7 inclusive),
+// open money only - the same base-KHR arithmetic the aging reports use.
+static const char *const q_ar_due[SQL_LANG_COUNT] = {
+    Q_DIA(
+        "SELECT COALESCE(SUM(base_total_khr - collected_khr), 0) "
+        "FROM ar_invoices "
+        "WHERE status IN ('OPEN', 'PARTIAL') "
+          "AND due_date >= ? AND due_date <= ?;",
+        "SELECT COALESCE(SUM(base_total_khr - collected_khr), 0) "
+        "FROM ar_invoices "
+        "WHERE status IN ('OPEN', 'PARTIAL') "
+          "AND due_date >= $1 AND due_date <= $2;"
+    ),
+};
+
+static const char *const q_ap_due[SQL_LANG_COUNT] = {
+    Q_DIA(
+        "SELECT COALESCE(SUM(base_total_khr - paid_khr), 0) "
+        "FROM vendor_bills "
+        "WHERE status IN ('APPROVED', 'PARTIAL') "
+          "AND due_date >= ? AND due_date <= ?;",
+        "SELECT COALESCE(SUM(base_total_khr - paid_khr), 0) "
+        "FROM vendor_bills "
+        "WHERE status IN ('APPROVED', 'PARTIAL') "
+          "AND due_date >= $1 AND due_date <= $2;"
+    ),
+};
+
+// Current fiscal period (id feeds the burn query, status the chip).
+static const char *const q_period[SQL_LANG_COUNT] = {
+    Q_DIA(
+        "SELECT id, status FROM fiscal_periods WHERE period_code = ?;",
+        "SELECT id, status FROM fiscal_periods WHERE period_code = $1;"
+    ),
+};
+
+// Budget burn: the current period's caps vs POSTED expense debits booked
+// into it. No seeded budgets -> cap 0, the template says "no budget".
+static const char *const q_burn[SQL_LANG_COUNT] = {
+    Q_DIA(
+        "SELECT COALESCE((SELECT SUM(b.cap_khr) FROM budgets b "
+                         "WHERE b.period_id = ?), 0), "
+               "COALESCE((SELECT SUM(l.base_amount_khr) "
+                         "FROM journal_lines l "
+                         "JOIN journal_entries e "
+                              "ON e.id = l.journal_entry_id "
+                         "JOIN chart_of_accounts a ON a.id = l.account_id "
+                         "WHERE e.period_id = ? AND e.status = 'POSTED' "
+                           "AND a.account_type = 'EXPENSE' "
+                           "AND l.entry_type = 'DEBIT'), 0);",
+        "SELECT COALESCE((SELECT SUM(b.cap_khr) FROM budgets b "
+                         "WHERE b.period_id = $1), 0), "
+               "COALESCE((SELECT SUM(l.base_amount_khr) "
+                         "FROM journal_lines l "
+                         "JOIN journal_entries e "
+                              "ON e.id = l.journal_entry_id "
+                         "JOIN chart_of_accounts a ON a.id = l.account_id "
+                         "WHERE e.period_id = $2 AND e.status = 'POSTED' "
+                           "AND a.account_type = 'EXPENSE' "
+                           "AND l.entry_type = 'DEBIT'), 0);"
+    ),
+};
+
+// Manager stock widgets (links into the 4.1 reports): live FIFO lot
+// value in riel, and this month's explicit SHRINKAGE cost.
+static const char *const q_fifo[SQL_LANG_COUNT] = {
+    Q_DIA(
+        "SELECT COALESCE(SUM(qty_remaining_milli * unit_cost_khr), 0) "
+        "FROM stock_cost_lots WHERE qty_remaining_milli > 0;",
+        "SELECT COALESCE(SUM(qty_remaining_milli * unit_cost_khr), 0) "
+        "FROM stock_cost_lots WHERE qty_remaining_milli > 0;"
+    ),
+};
+
+static const char *const q_shrink[SQL_LANG_COUNT] = {
+    Q_DIA(
+        "SELECT COALESCE(SUM(total_cost_khr), 0) FROM stock_ledger "
+        "WHERE reference_type = 'SHRINKAGE' AND created_at >= ?;",
+        "SELECT COALESCE(SUM(total_cost_khr), 0) FROM stock_ledger "
+        "WHERE reference_type = 'SHRINKAGE' AND created_at >= $1;"
+    ),
+};
+
 // Driver run: status counts + the assignment queue (pending first).
 static const char *const q_del_counts[SQL_LANG_COUNT] = {
     Q_DIA(
@@ -269,6 +432,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
     ws->role_cls = "bg-surface1 text-subtext0 border-surface0";
     ws->attention_href = "";
     ws->attention_cls = "border-green bg-green/10 text-green";
+    ws->period_tone = "bg-surface1 text-subtext0";
     snprintf(ws->attention, sizeof(ws->attention),
              "All clear - nothing needs attention");
 
@@ -301,6 +465,14 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         ws->kind = 2;
         ws->role_cls = "bg-peach/15 text-peach border-peach/40";
         snprintf(ws->workspace, sizeof(ws->workspace), "Delivery workspace");
+    } else if (!strcmp(rc, "SD-FINANCE") || !strcmp(rc, "SD-OWNER")) {
+        // wiki/finance.md 4.4: one kind for both bookkeeping roles - the
+        // owner adds SD.AUDIT on top, which only widens the queue rows.
+        ws->kind = 4;
+        ws->role_cls = "bg-green/15 text-green border-green/40";
+        snprintf(ws->workspace, sizeof(ws->workspace), "%s",
+                 !strcmp(rc, "SD-OWNER") ? "Owner workspace"
+                                         : "Finance workspace");
     } else {
         ws->kind = 3;
         return;
@@ -310,6 +482,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
     if (!db) return;  // struct stays valid: empty but well-formed center
 
     long low = 0, out0 = 0, stale = 0, pending = 0;
+    long submitted = 0, pend_deliv = 0, unread = 0, drafts = 0;
     if (ws->kind != 2) {
         sql_stmt stmt = {0};
         if (sql_prepare(db, q_counts[db->lang], &stmt)
@@ -319,6 +492,10 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
                 out0   = sql_col_int64(&stmt, 1);
                 stale  = sql_col_int64(&stmt, 3);
                 pending = sql_col_int64(&stmt, 4);
+                submitted  = sql_col_int64(&stmt, 5);
+                pend_deliv = sql_col_int64(&stmt, 6);
+                unread     = sql_col_int64(&stmt, 7);
+                drafts     = sql_col_int64(&stmt, 8);
             }
         }
         sql_finalize(&stmt);
@@ -414,21 +591,26 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
     }
 
     // ---- KPI strip --------------------------------------------------------
+    // Every KPI carries an href (wiki/finance.md 4.4: no KPI without a
+    // destination) - each link answers 200 for this role.
     if (ws->kind == 0) {
         Dash_Kpi *k = next_kpi(ws);
         k->label = "Net sales (7d)";
         money(k->value, sizeof(k->value), s7);
         delta_pct(k, s7, p7);
+        k->href = "/reports/sales_summary.html";
 
         k = next_kpi(ws);
         k->label = "Transactions (7d)";
         snprintf(k->value, sizeof(k->value), "%ld", n7);
         delta_pct(k, (double) n7, (double) pn7);
+        k->href = "/reports/daily_orders.html";
 
         k = next_kpi(ws);
         k->label = "Avg basket (7d)";
         money(k->value, sizeof(k->value), n7 > 0 ? s7 / n7 : 0);
         delta_pct(k, n7 > 0 ? s7 / n7 : 0, pn7 > 0 ? p7 / pn7 : 0);
+        k->href = "/reports/sales_summary.html";
 
         k = next_kpi(ws);
         k->label = "Sales today";
@@ -436,6 +618,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         k->delta_show = 1;
         k->delta_tone = 2;
         snprintf(k->delta, sizeof(k->delta), "%ld orders", n_today);
+        k->href = "/reports/daily_orders.html";
 
         k = next_kpi(ws);
         k->label = "Low stock";
@@ -443,6 +626,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         k->delta_show = 1;
         k->delta_tone = 2;
         snprintf(k->delta, sizeof(k->delta), "at or below minimum");
+        k->href = "/pos/stocks?below_min=1";
 
         k = next_kpi(ws);
         k->label = "Open shifts";
@@ -463,6 +647,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
                      "%ld open since an earlier day", stale);
         else
             snprintf(k->delta, sizeof(k->delta), "all opened today");
+        k->href = "/pos/shifts";
     } else if (ws->kind == 1) {
         Dash_Kpi *k = next_kpi(ws);
         k->label = "My sales (7d)";
@@ -470,10 +655,12 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         k->delta_show = 1;
         k->delta_tone = 2;
         snprintf(k->delta, sizeof(k->delta), "%ld orders", mn7);
+        k->href = "/reports/sales_summary.html";
 
         k = next_kpi(ws);
         k->label = "My avg basket (7d)";
         money(k->value, sizeof(k->value), mn7 > 0 ? mine7 / mn7 : 0);
+        k->href = "/reports/sales_summary.html";
 
         k = next_kpi(ws);
         k->label = "Team sales today";
@@ -481,6 +668,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         k->delta_show = 1;
         k->delta_tone = 2;
         snprintf(k->delta, sizeof(k->delta), "%ld orders", n_today);
+        k->href = "/reports/daily_orders.html";
 
         k = next_kpi(ws);
         k->label = "Out of stock";
@@ -488,6 +676,9 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         k->delta_show = 1;
         k->delta_tone = 2;
         snprintf(k->delta, sizeof(k->delta), "products unavailable");
+        // the counter cannot open /pos/stocks (no SD.STOCK.ADJUST):
+        // the report is their200 destination.
+        k->href = "/reports/low_stock.html";
     } else if (ws->kind == 2) {
         Dash_Kpi *k = next_kpi(ws);
         k->label = "Pending";
@@ -495,6 +686,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         k->delta_show = 1;
         k->delta_tone = 2;
         snprintf(k->delta, sizeof(k->delta), "awaiting pickup");
+        k->href = "/pos/deliveries";
 
         k = next_kpi(ws);
         k->label = "In transit";
@@ -502,6 +694,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         k->delta_show = 1;
         k->delta_tone = 2;
         snprintf(k->delta, sizeof(k->delta), "on the road");
+        k->href = "/pos/deliveries?status=in_transit";
 
         k = next_kpi(ws);
         k->label = "Delivered";
@@ -509,6 +702,147 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         k->delta_show = 1;
         k->delta_tone = 2;
         snprintf(k->delta, sizeof(k->delta), "completed");
+        k->href = "/pos/deliveries?status=delivered";
+    } else if (ws->kind == 4) {
+        // Finance/Owner workspace KPIs (wiki/finance.md 4.4): cash in
+        // both drawer currencies, the DRAFT backlog, money falling due
+        // this week, and whether the posted ledger ties.
+        char next7[11];
+        iso_day(next7, now + 7 * DAY_SECS);
+        double cash_k = 0, cash_u = 0, off = 0, ar = 0, ap = 0;
+        sql_stmt stmt = {0};
+
+        if (sql_prepare(db, q_cash[db->lang], &stmt)) {
+            while (sql_step(&stmt) == SQL_ROW) {
+                const char *acct = sql_col_text(&stmt, 0);
+                if (acct && !strcmp(acct, "COA_1010"))
+                    cash_k = col_double(&stmt, 2);
+                else if (acct && !strcmp(acct, "COA_1011"))
+                    cash_u = col_double(&stmt, 2);
+            }
+        }
+        sql_finalize(&stmt);
+        khr(ws->cash_khr, sizeof(ws->cash_khr), cash_k);
+        money(ws->cash_usd, sizeof(ws->cash_usd), cash_u / 100.0);
+
+        if (sql_prepare(db, q_balance[db->lang], &stmt)
+            && sql_step(&stmt) == SQL_ROW) {
+            off = col_double(&stmt, 0);
+        }
+        sql_finalize(&stmt);
+        if (off == 0)
+            snprintf(ws->balance_chip, sizeof(ws->balance_chip), "Balanced");
+        else
+            snprintf(ws->balance_chip, sizeof(ws->balance_chip),
+                     "Off by %.0f KHR", off);
+
+        if (sql_prepare(db, q_ar_due[db->lang], &stmt)
+            && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(today)))
+            && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(next7)))
+            && sql_step(&stmt) == SQL_ROW) {
+            ar = col_double(&stmt, 0);
+        }
+        sql_finalize(&stmt);
+        khr(ws->ar_due, sizeof(ws->ar_due), ar);
+
+        if (sql_prepare(db, q_ap_due[db->lang], &stmt)
+            && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(today)))
+            && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(next7)))
+            && sql_step(&stmt) == SQL_ROW) {
+            ap = col_double(&stmt, 0);
+        }
+        sql_finalize(&stmt);
+        khr(ws->ap_due, sizeof(ws->ap_due), ap);
+
+        Dash_Kpi *k = next_kpi(ws);
+        k->label = "Cash (KHR)";
+        snprintf(k->value, sizeof(k->value), "%s", ws->cash_khr);
+        k->delta_show = 1;
+        k->delta_tone = 2;
+        snprintf(k->delta, sizeof(k->delta), "drawer balance");
+        k->href = "/reports/balance_sheet.html";
+
+        k = next_kpi(ws);
+        k->label = "Cash (USD)";
+        snprintf(k->value, sizeof(k->value), "%s", ws->cash_usd);
+        k->delta_show = 1;
+        k->delta_tone = 2;
+        snprintf(k->delta, sizeof(k->delta), "drawer balance");
+        k->href = "/reports/balance_sheet.html";
+
+        k = next_kpi(ws);
+        k->label = "DRAFT entries";
+        snprintf(k->value, sizeof(k->value), "%ld", drafts);
+        k->delta_show = 1;
+        k->delta_tone = drafts > 0 ? 0 : 1;
+        snprintf(k->delta, sizeof(k->delta),
+                 drafts > 0 ? "waiting to post" : "nothing pending");
+        k->href = "/pos/finance?status=DRAFT";
+
+        k = next_kpi(ws);
+        k->label = "AR due (7d)";
+        snprintf(k->value, sizeof(k->value), "%s", ws->ar_due);
+        k->delta_show = 1;
+        k->delta_tone = 2;
+        snprintf(k->delta, sizeof(k->delta), "invoices due this week");
+        k->href = "/reports/ar_aging.html";
+
+        k = next_kpi(ws);
+        k->label = "AP due (7d)";
+        snprintf(k->value, sizeof(k->value), "%s", ws->ap_due);
+        k->delta_show = 1;
+        k->delta_tone = 2;
+        snprintf(k->delta, sizeof(k->delta), "bills due this week");
+        k->href = "/reports/ap_aging.html";
+
+        k = next_kpi(ws);
+        k->label = "Trial balance";
+        snprintf(k->value, sizeof(k->value), "%.39s", ws->balance_chip);
+        k->delta_show = 1;
+        k->delta_tone = off == 0 ? 1 : 0;
+        snprintf(k->delta, sizeof(k->delta),
+                 off == 0 ? "debits == credits" : "ledger does not tie");
+        k->href = "/reports/trial_balance.html";
+
+        // Current period chip + budget burn bar feed the widget row.
+        snprintf(ws->period_code, sizeof(ws->period_code), "%.7s", today);
+        char pid_buf[48] = "";
+        if (sql_prepare(db, q_period[db->lang], &stmt)
+            && sql_bind(&stmt, 1,
+                        SQL_SV(sv_from_cstr(ws->period_code)))
+            && sql_step(&stmt) == SQL_ROW) {
+            const char *v0 = sql_col_text(&stmt, 0);
+            const char *v1 = sql_col_text(&stmt, 1);
+            snprintf(pid_buf, sizeof(pid_buf), "%s", v0 ? v0 : "");
+            snprintf(ws->period_status, sizeof(ws->period_status),
+                     "%s", v1 ? v1 : "none");
+        }
+        sql_finalize(&stmt);
+        if (!ws->period_status[0])
+            snprintf(ws->period_status, sizeof(ws->period_status), "none");
+        if (!strcmp(ws->period_status, "OPEN"))
+            ws->period_tone = "bg-green/15 text-green";
+        else if (!strcmp(ws->period_status, "LOCKED"))
+            ws->period_tone = "bg-yellow/15 text-yellow";
+
+        if (pid_buf[0]) {
+            double cap = 0, spent = 0;
+            if (sql_prepare(db, q_burn[db->lang], &stmt)
+                && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(pid_buf)))
+                && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(pid_buf)))
+                && sql_step(&stmt) == SQL_ROW) {
+                cap = col_double(&stmt, 0);
+                spent = col_double(&stmt, 1);
+            }
+            sql_finalize(&stmt);
+            khr(ws->burn_cap, sizeof(ws->burn_cap), cap);
+            khr(ws->burn_spent, sizeof(ws->burn_spent), spent);
+            ws->burn_has = cap > 0;
+            if (cap > 0) {
+                int pct = (int) (spent / cap * 100.0);
+                ws->burn_pct = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+            }
+        }
     }
 
     // ---- 7-day bars (manager) --------------------------------------------
@@ -540,26 +874,57 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         money(ws->bars_sum, sizeof(ws->bars_sum), s7);
     }
 
-    // ---- attention line (priority: stock risk > stale shift > queue) ------
+    // ---- attention queue (manager + Finance/Owner; wiki/finance.md 4.4)
+    // The manager's single attention line becomes this list: one row per
+    // risk, each a deep link to the pre-filtered page, each gated on the
+    // permission that opens that page (so every rendered href answers
+    // 200 for THIS role - the DRAFT row needs SD.FINANCE, which 4.3
+    // moved off the manager).
+    if (ws->kind == 0 || ws->kind == 4) {
+        const char *red = "border-red bg-red/10 text-red";
+        const char *yel = "border-yellow bg-yellow/10 text-yellow";
+        const char *blu = "border-blue bg-blue/10 text-blue";
+        const char *grn = "border-green bg-green/10 text-green";
+        queue_add(ws, "SD.STOCK.ADJUST", "Products at/below minimum", low,
+                  "/pos/stocks?below_min=1", red, grn);
+        queue_add(ws, "SD.STOCK.ADJUST", "Products out of stock", out0,
+                  "/pos/stocks?out=1", red, grn);
+        queue_add(ws, "SD.SELL", "Shifts awaiting approval", submitted,
+                  "/pos/shifts?status=SUBMITTED", yel, grn);
+        queue_add(ws, "SD.SELL", "Deliveries pending", pend_deliv,
+                  "/pos/deliveries?status=pending", yel, grn);
+        queue_add(ws, "SD.AUDIT", "Alerts unseen", unread,
+                  "/pos/alerts?unread=1", yel, grn);
+        queue_add(ws, "SD.FINANCE", "Journal entries in DRAFT", drafts,
+                  "/pos/finance?status=DRAFT", blu, grn);
+    }
+
+    // ---- manager stock widgets (links into the 4.1 reports) -----------
     if (ws->kind == 0) {
-        if (low > 0) {
-            ws->attention_cls = "border-red bg-red/10 text-red";
-            ws->attention_href = "/pos/stocks";
-            snprintf(ws->attention, sizeof(ws->attention),
-                     "%ld products at or below minimum stock", low);
-        } else if (stale > 0) {
-            ws->attention_cls = "border-yellow bg-yellow/10 text-yellow";
-            ws->attention_href = "/pos/shifts";
-            snprintf(ws->attention, sizeof(ws->attention),
-                     "%ld shift%s open since an earlier day", stale,
-                     stale == 1 ? "" : "s");
-        } else if (pending > 0) {
-            ws->attention_cls = "border-yellow bg-yellow/10 text-yellow";
-            ws->attention_href = "/pos/orders";
-            snprintf(ws->attention, sizeof(ws->attention),
-                     "%ld orders pending - start fulfilling", pending);
+        sql_stmt stmt = {0};
+        double fifo = 0, shr = 0;
+        if (sql_prepare(db, q_fifo[db->lang], &stmt)
+            && sql_step(&stmt) == SQL_ROW) {
+            fifo = col_double(&stmt, 0);
         }
-    } else if (ws->kind == 1) {
+        sql_finalize(&stmt);
+        char mstart[12];
+        snprintf(mstart, sizeof(mstart), "%.7s-01", today);
+        if (sql_prepare(db, q_shrink[db->lang], &stmt)
+            && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(mstart)))
+            && sql_step(&stmt) == SQL_ROW) {
+            shr = col_double(&stmt, 0);
+        }
+        sql_finalize(&stmt);
+        khr(ws->fifo_value, sizeof(ws->fifo_value), fifo);
+        // shrinkage rows carry a negative cost: show the magnitude.
+        khr(ws->shrinkage, sizeof(ws->shrinkage), shr < 0 ? -shr : shr);
+        ws->reorder_count = (int) low;
+    }
+
+    // ---- attention line (counter + driver only; the manager and the
+    // Finance/Owner rows above replaced the manager's single line) ------
+    if (ws->kind == 1) {
         if (out0 > 0) {
             ws->attention_cls = "border-yellow bg-yellow/10 text-yellow";
             snprintf(ws->attention, sizeof(ws->attention),

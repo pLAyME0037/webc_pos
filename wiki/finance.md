@@ -1664,3 +1664,70 @@ Wrap POS checkout, FIFO stock_cost_lots deduction, stock_lot_allocations insert,
 Enforce RBAC permissions (PERM_*) and SoD checks in request handlers before hitting DB triggers.
 Wiki (wiki/dev-log.md): Document 0003 integer migration, pos_shifts rename, financial_ledgers removal, and 0010_finance_core architecture.
 Tests: Add automated tests verifying FIFO multi-lot split COGS, trg_je_validate_before_post unbalanced abort, locked-period abort, SoD self-approval block, and USD-to-KHR (usd_cents * rate_x100 + 5000) / 10000 rounding.
+
+
+# 4. Operations expansion: stock flow, finance population, dashboard (decided 2026-12-11)
+
+Build order: (1) stock write funnel -> (2) role/permission cleanup -> (3) CSV import/export -> (4) report date/period params -> (5) F1 finance workspace -> (6) dashboard -> (7) GRN UI (dev env only). Money stays integer minor units with per-row currency; all three dialects edited in lockstep.
+
+## 4.1 Stock lifecycle: one write funnel
+- Every quantity change runs one helper: UPDATE inventory_stocks + INSERT stock_ledger + mutate stock_cost_lots (GRN/OPENING/ADJUST_IN create lots; ORDER/SHRINKAGE consume) + journal when money moves - all inside the caller's BEGIN IMMEDIATE transaction.
+- /pos/stocks edit becomes an adjustment (delta + reason + actor), never a raw quantity overwrite; the stock_ledger child tab routes through the same helper, so ledger and quantity can never disagree.
+- CSV import: upload -> per-row validation with a line-numbered error report (unknown SKU, bad qty, duplicate) -> applied in one transaction per batch; negative/zero rows are rejected, never silently clamped.
+- CSV export: /pos/stocks/export.csv (sku, name, qty, min/max, FIFO value) plus a stock movement export with a date range.
+- Error numbers: adjustment refuses a negative result unless SD.STOCK.ADJUST + reason SHRINKAGE; qty <= min_threshold inserts a system_alerts row; the reconciliation report compares SUM(stock_ledger.balance_after) with inventory_stocks.quantity_milli per stock row.
+- Periodic reports: stock_flow (day|week|month|year), stock_value, low_stock, stock_reconciliation over v_finance_stock_flow_daily; the report registry gains the date/period parameter this requires.
+
+## 4.2 Finance population: process, people, place
+| When | Who | Where | What |
+|---|---|---|---|
+| Every sale | system | POS + shop (done) | journal auto-posts POS_SALE |
+| Every receiving | stock clerk | /pos/receive (dev env) | GRN -> lots -> DR Inventory / CR GRN Clearing |
+| Every bill | finance | /pos/finance/bills | 3-way match PO/GRN/bill -> DR GRN Clearing / CR AP |
+| Payment | finance | same | clears AP to cash/bank; FX gain/loss when the rate differs |
+| Daily close | cashier -> manager | /pos/shifts (SoD done) | blind count into pos_shift_counts -> variance -> approve |
+| Monthly | finance | /pos/finance/periods | review trial balance -> lock period (trigger enforces) |
+| Errors | finance | manual journal | append-only: fix with reversals, never edit posted rows |
+
+- /pos/finance grows from a read-only header list into a workspace: journal lines drill-down, period list + lock button, statements over the existing 0016 views.
+- /reports gains trial_balance, income_statement, balance_sheet, ar_aging, ap_aging, budget_vs_actual, payroll_run - each wraps an already-shipped view.
+- Phases: F1 workspace shell (no new tables) -> F2 procure-to-pay minimal (vendors, GRN, bills, payments) -> F3 manual journal + reversal + blind shift count -> F4 payroll/AR/budget/bank rec, picked by need.
+
+## 4.3 Roles and permissions
+- New role codes SD-FINANCE and SD-OWNER; permission SD.FINANCE moves off sd-role-manager onto SD-FINANCE. SD-OWNER is the executive approval tier from section 4 (CapEx, high-value payouts, final payroll lock).
+- Seeder cleanup: one canonical row per role/permission, INSERT OR IGNORE idempotent, no duplicate role_permissions, distribution derived from the same table the gate reads.
+- Permission gating stays dynamic: sidebar nav, auth_gate's route table and page handlers read perm_code from role_permissions at runtime - never a hardcoded role code.
+
+## 4.4 Dashboard: one-click management
+- Manager queue: the single attention line becomes a list - low stock, out of stock, unapproved shift, pending deliveries, unread alerts, DRAFT journal entries - each row a deep link to the pre-filtered page (/pos/stocks?below_min=1, /pos/shifts?status=SUBMITTED).
+- Every KPI carries an href: no KPI without a destination.
+- New Finance/Owner workspace (kind 4): cash position KHR + USD, DRAFT count, debits==credits chip, AP/AR due this week, period open/locked, budget burn bar.
+- Stock widgets (manager): FIFO stock value, reorder list, shrinkage this period - links into the 4.1 reports.
+- Sidebar gains a Finance group (Receive, Bills, Periods, Statements), permission-gated by SD.FINANCE; cashier/driver nav stays untouched.
+
+## 4.5 Test and verification plan (every increment)
+- ./build.sh zero warnings; SKIP_BUILD=1 timeout 900 bash test/run.sh all green; node --check js/ListExpandSwitcher.js.
+- Stock funnel: adjust via /pos/stocks writes ledger row AND moves quantity together; manual ledger child row moves quantity; reconciliation report returns 0 drift after a mixed day of sales + adjustments.
+- CSV: import rejects unknown SKU / bad qty / duplicate with line numbers and applies the clean rows in one txn; export column set pinned; import of a file that fails mid-batch leaves the DB unchanged.
+- Roles: seeded role_permissions has no duplicate (role_id, permission_id); manager page gate no longer accepts SD.FINANCE routes; SD-FINANCE signs in and reaches /pos/finance; SD-OWNER reaches the approval queue; cashier/driver nav unchanged.
+- Report params: date range filters rows (counts differ for a 1-day vs all-time window); period selector picks day|week|month|year buckets from v_finance_stock_flow_daily.
+- F1 workspace: journal lines drill-down shows the posted lines; lock button flips fiscal_periods status and the trigger blocks later posts; statements render non-zero totals from seeded POS_SALE entries.
+- Dashboard: every KPI/queue row href resolves 200 for its role and 403 for the others; DRAFT/low-stock counts match direct SQL.
+- GRN dev-only: route registered behind a dev flag, absent from the production nav; receiving creates lots that FIFO then consumes (allocation rows prove the chain).
+- Dialects: sqlite is the test surface; mysql chain re-validated on mariadbd (/tmp/opencode/myval/s.sock) after each migration edit; postgres stays spec-only.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

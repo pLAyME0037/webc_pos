@@ -1,0 +1,71 @@
+<section class="px-4 py-3 max-w-5xl">
+  <c> if (dated || bucketed) { </c>
+  <form method="get" action="/reports/<c> STR(rep->id); </c>.html"
+        class="flex flex-wrap items-end gap-2 mb-2">
+    <c> if (dated) { </c>
+    <label class="text-xs text-gray-500 dark:text-gray-400">
+      <c> ESCAPED(tr("report.frm_from", "ពីថ្ងៃ")); </c>
+      <input type="date" name="from" value="<c> STR(from); </c>"
+             class="block mt-1 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white p-1.5 rounded-xs text-sm">
+    </label>
+    <label class="text-xs text-gray-500 dark:text-gray-400">
+      <c> ESCAPED(tr("report.frm_to", "ដល់ថ្ងៃ")); </c>
+      <input type="date" name="to" value="<c> STR(to); </c>"
+             class="block mt-1 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white p-1.5 rounded-xs text-sm">
+    </label>
+    <c> } </c>
+    <c> if (bucketed) { </c>
+    <label class="text-xs text-gray-500 dark:text-gray-400">
+      <c> ESCAPED(tr("report.period", "ការរាប់ប្រចាំ")); </c>
+      <select name="period"
+              class="block mt-1 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white p-1.5 rounded-xs text-sm">
+        <c> for (size_t bi = 0; bi < rep->bucket_count; ++bi) { </c>
+        <option value="<c> STR(rep->buckets[bi].value); </c>"<c> if (params->bucket == &rep->buckets[bi]) { </c> selected<c> } </c>><c> ESCAPED(report_bucket_label(rep, bi)); </c></option>
+        <c> } </c>
+      </select>
+    </label>
+    <c> } </c>
+    <button type="submit"
+            class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium">
+      <c> ESCAPED(tr("report.apply", "អនុវត្ត")); </c>
+    </button>
+  </form>
+  <c> if (dated) { </c>
+  <div class="flex flex-wrap gap-2 mb-2 text-sm">
+    <a class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+       href="/reports/<c> STR(rep->id); </c>.html?<c> ESCAPED(q_today); </c>"><c> ESCAPED(tr("report.q_today", "ថ្ងៃនេះ")); </c></a>
+    <a class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+       href="/reports/<c> STR(rep->id); </c>.html?<c> ESCAPED(q_month); </c>"><c> ESCAPED(tr("report.q_month", "ខែនេះ")); </c></a>
+    <a class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+       href="/reports/<c> STR(rep->id); </c>.html?<c> ESCAPED(q_lastm); </c>"><c> ESCAPED(tr("report.q_lastm", "ខែមុន")); </c></a>
+    <a class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+       href="/reports/<c> STR(rep->id); </c>.html?<c> ESCAPED(q_year); </c>"><c> ESCAPED(tr("report.q_year", "ឆ្នាំនេះ")); </c></a>
+  </div>
+  <c> } </c>
+  <c> } else { </c>
+  <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">
+    <c> ESCAPED(tr("report.no_date_note",
+                  "របាយការណ៍នេះជាការសន្និដ្ឋានសព្វថ្ងៃ · មិនមានជម្រើសកាលបរិច្ឆេទ។")); </c>
+  </p>
+  <c> } </c>
+  <p class="text-sm mb-2">
+    <a class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+       href="<c> ESCAPED(href_pdf); </c>">PDF</a>
+    <span class="text-gray-300 dark:text-gray-600 mx-1">·</span>
+    <a class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+       href="<c> ESCAPED(href_docx); </c>">DOCX</a>
+    <span class="text-gray-500 dark:text-gray-400 mx-2">
+      Rows: <c> INT(n_rows); </c>
+    </span>
+  </p>
+  <!-- A4 preview: the frame keeps the paper ratio (1240x1754 = A4 at
+       150dpi, same 2480x3508 ratio as 300dpi) instead of the old
+       h-72 letterbox strip, height-first so the page never grows past
+       80vh; max-w-full degrades to a narrower sheet on small screens.
+       The slate mat frames the white sheet in both themes. -->
+  <div class="flex justify-center bg-slate-200 dark:bg-slate-900 rounded-sm p-3">
+    <iframe class="h-[80vh] max-w-full aspect-[1240/1754] border border-gray-200 dark:border-gray-700 bg-white"
+            title="<c> ESCAPED(report_title(rep)); </c>"
+            src="<c> ESCAPED(href_raw); </c>"></iframe>
+  </div>
+</section>

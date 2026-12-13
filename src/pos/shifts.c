@@ -202,6 +202,9 @@ void serve_pos_shifts(Serve_Context *sc) {
         .column_count   = md_shifts_columns_count,
         .soft_delete    = 0,
         .no_delete      = 1,
+        // Deep link from the dashboard queue: unapproved shifts
+        .flag_params    = (const char *const[]){ "status", NULL },
+        .flag_where     = (const char *const[]){ "status = '{v}'", NULL },
     };
     serve_master_child(sc, &config);
 }

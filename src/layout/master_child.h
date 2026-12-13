@@ -59,6 +59,9 @@ typedef struct MD_Column {
     const char *fk_table;
     const char *fk_label;
     const char *fk_where;   /* raw WHERE fragment scoping the option query */
+    int fk_no_soft_delete;  /* FK target has no deleted_at column (e.g.
+                             * chart_of_accounts): the options query must
+                             * not append the live/soft-delete gate. */
     const char *fk_value;
     unsigned    flags;      /* Md_Col_Flags: kind + booleans */
     size_t      opt_count;
@@ -123,13 +126,15 @@ static inline MD_Widget md_widget_kind(const MD_Column *c) {
 }
 
 /* The master <td> display ladder: composite cell, cascaded FK (implode
- * lines), plain FK (label + raw code), or bare text. The order mirrors the
- * old if/else-if chain in master_child.h.tt -- a cascade column wins over
- * its plain-FK binding, exactly as before. */
+ * lines), plain FK (label + raw code), long text (clamped + tooltip), or
+ * bare text. The order mirrors the old if/else-if chain in
+ * master_child.h.tt -- a cascade column wins over its plain-FK binding,
+ * exactly as before. */
 typedef enum {
     MDC_COMPOSITE,
     MDC_CASCADE,
     MDC_FK,
+    MDC_TEXTAREA,
     MDC_PLAIN,
 } MD_Cell;
 
@@ -139,7 +144,50 @@ static inline MD_Cell md_cell_kind(const MD_Column *c) {
     if (c->fk_table != NULL &&
         (md_col_type(c) == COL_TYPE_FK_SELECT ||
          md_col_type(c) == COL_TYPE_INPUT_SELECT)) return MDC_FK;
+    if (md_col_type(c) == COL_TYPE_TEXTAREA) return MDC_TEXTAREA;
     return MDC_PLAIN;
+}
+
+/* TEXTAREA cells carry payloads (alerts.raw_payload, notes.body,
+ * shifts.notes): a bare dump scrolls the whole table row open. The cell
+ * renderer clamps to two lines and hides the rest behind a title tooltip,
+ * and a JSON payload collapses to ONE line with an entry-count badge so
+ * the row height stays uniform. md_json_top_entries walks the value with
+ * depth/string/escape tracking and counts only the commas at depth 1, so
+ * nested objects contribute their keys - not their inner commas - to the
+ * total; whitespace-only containers ({}, []) report 0. */
+static inline int md_cell_is_json(const char *s) {
+    if (s == NULL) return 0;
+    while (*s == ' ' || *s == '\n' || *s == '\t' || *s == '\r') ++s;
+    return *s == '{' || *s == '[';
+}
+
+static inline int md_json_top_entries(const char *s) {
+    int depth = 0, in_str = 0, esc = 0, commas = 0, content = 0;
+    if (s == NULL) return 0;
+    for (; *s; ++s) {
+        char c = *s;
+        if (esc) { esc = 0; continue; }
+        if (in_str) {
+            if (c == '\\') { esc = 1; continue; }
+            if (c == '"') { in_str = 0; continue; }
+            if (depth == 1) content = 1;
+            continue;
+        }
+        if (c == '"') { in_str = 1; if (depth == 1) content = 1; continue; }
+        if (c == '{' || c == '[') {
+            if (depth == 1) content = 1;
+            ++depth;
+            continue;
+        }
+        if (c == '}' || c == ']') { if (depth > 0) --depth; continue; }
+        if (depth == 1) {
+            if (c == ',') { ++commas; continue; }
+            if (c != ' ' && c != '\n' && c != '\t' && c != '\r' &&
+                c != ':') content = 1;
+        }
+    }
+    return (content || commas) ? commas + 1 : 0;
 }
 
 /* The child query-row box ladder: a real <select> for static FK lookups, a
@@ -344,6 +392,24 @@ typedef struct {
     int           no_create;
     int           create_only;
     int           no_delete;   /* no /delete route (financial history) */
+    /* Raw HTML rendered above the list (below the Live/Trash strip) -
+     * page-specific toolbars such as the /pos/stocks CSV export/import
+     * bar. NULL/empty renders nothing; classes must already exist under
+     * display/ so tailwind (which only scans ./display) generated them.
+     * NOT escaped: the owner writes trusted constant markup. */
+    const char   *toolbar_html;
+
+    /* Deep-link flag filters (wiki/finance.md 4.4: every dashboard queue
+     * row links to a PRE-filtered page). Two parallel NULL-terminated
+     * arrays: flag_params[i] is a query-string parameter name, flag_where[i]
+     * the WHERE fragment ANDed in when that parameter is present. The
+     * fragment may contain the literal token {v}, replaced by the
+     * parameter's value after a strict [A-Za-z0-9_-]{1,32} check (so
+     * ?status=SUBMITTED -> status = 'SUBMITTED' while a hostile value
+     * never reaches SQL); a fragment without {v} is presence-only
+     * (?below_min=1). Both arrays must be terminated with NULL. */
+    const char *const *flag_params;
+    const char *const *flag_where;
 } MD_MasterConfig;
 
 /* Columns rendered as table cells / query boxes: everything except the

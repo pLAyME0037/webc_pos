@@ -5,6 +5,7 @@
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
+#include "src/pos/deliveries.h"
 #include "src/pos/pos_util.h"
 #include "src/http/utils.h"
 
@@ -61,25 +62,6 @@ static MD_Column md_pos_payment_columns[] = {
 };
 static const size_t md_pos_payment_columns_count =
     ARRAY_LEN(md_pos_payment_columns);
-
-static MD_Column md_pos_delivery_columns[] = {
-    { .name = "driver_staff_id", .label = "Driver",
-      .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE, 
-      .fk_table = "staff",
-      .fk_label = "COALESCE((SELECT u.name FROM users u "
-                       "WHERE u.id = staff.user_id), staff.id)" },
-    MD_STACK("Recipient",
-        MD_FIELD("recipient_name", "Name", COL_TYPE_TEXT),
-        MD_FIELD("recipient_phone", "Phone", COL_TYPE_TEXT),
-        MD_FIELD("delivery_address", "Address", COL_TYPE_TEXT)
-    ),
-    MD_STACK("Delivery",
-        MD_FIELD("delivery_status", "Status", COL_TYPE_TEXT),
-        MD_FIELD("delivery_cost_khr", "Cost", COL_TYPE_NUM)
-    ),
-};
-static const size_t md_pos_delivery_columns_count =
-    ARRAY_LEN(md_pos_delivery_columns);
 
 // DB mutations only -- list loading lives in the master_child engine.
 // shift_id/order_metadata/delivery_fee_minor are not form columns (they come in

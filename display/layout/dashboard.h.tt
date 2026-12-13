@@ -52,10 +52,21 @@
         </div>
     </div>
 
-    <!-- KPI strip -->
+    <!-- KPI strip: every card is a link to its destination (4.4) -->
     <c> if (ws->kpi_count > 0) { </c>
     <div class="grid grid-cols-2 gap-2 <c> STR(ws->kpi_count >= 6 ? "md:grid-cols-3 xl:grid-cols-6" : (ws->kpi_count == 4 ? "md:grid-cols-4" : "md:grid-cols-3")) </c>">
         <c> for (int ki = 0; ki < ws->kpi_count; ++ki) { </c>
+        <c> if (ws->kpis[ki].href != NULL) { </c>
+        <a href="<c> STR(ws->kpis[ki].href); </c>"
+           class="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5 hover:brightness-95 transition-all">
+            <span class="text-xs text-overlay0 uppercase tracking-wide"><c> STR(ws->kpis[ki].label); </c></span>
+            <span class="text-xl font-bold text-text"><c> STR(ws->kpis[ki].value); </c></span>
+            <c> if (ws->kpis[ki].delta_show) { </c>
+            <span class="text-xs <c> STR(ws->kpis[ki].delta_tone == 1 ? "text-green" : (ws->kpis[ki].delta_tone == 0 ? "text-red" : "text-subtext0")) </c>"><c> STR(ws->kpis[ki].delta); </c></span>
+            <c> } </c>
+        </a>
+        <c> } </c>
+        <c> if (ws->kpis[ki].href == NULL) { </c>
         <div class="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5">
             <span class="text-xs text-overlay0 uppercase tracking-wide"><c> STR(ws->kpis[ki].label); </c></span>
             <span class="text-xl font-bold text-text"><c> STR(ws->kpis[ki].value); </c></span>
@@ -64,11 +75,30 @@
             <c> } </c>
         </div>
         <c> } </c>
+        <c> } </c>
     </div>
     <c> } </c>
 
-    <!-- attention line: one priority signal, straight to the fixing page -->
-    <c> if (ws->kind != 3) { </c>
+    <!-- attention queue (manager + Finance/Owner): one deep-linked row
+         per risk; counts match direct SQL (wiki/finance.md 4.4) -->
+    <c> if ((ws->kind == 0 || ws->kind == 4) && ws->queue_count > 0) { </c>
+    <div class="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-1.5">
+        <span class="text-xs text-overlay0 uppercase tracking-wide">Needs attention</span>
+        <div class="flex flex-col gap-1">
+            <c> for (int qi = 0; qi < ws->queue_count; ++qi) { </c>
+            <a href="<c> STR(ws->queue[qi].href); </c>"
+               class="flex items-center justify-between gap-2 border-l-2 px-2.5 py-1.5 text-sm font-medium hover:brightness-95 <c> STR(ws->queue[qi].tone_cls); </c>">
+                <span><c> STR(ws->queue[qi].label); </c></span>
+                <span class="text-xs opacity-80"><c> STR(ws->queue[qi].count); </c> &rarr;</span>
+            </a>
+            <c> } </c>
+        </div>
+    </div>
+    <c> } </c>
+
+    <!-- attention line (counter + driver; the manager queue above owns
+         the manager's row now) -->
+    <c> if (ws->kind == 1 || ws->kind == 2) { </c>
     <c> if (ws->attention_href[0]) { </c>
     <a href="<c> STR(ws->attention_href); </c>"
        class="flex items-center justify-between gap-2 border-l-2 px-2.5 py-2 text-sm font-medium hover:brightness-95 <c> STR(ws->attention_cls); </c>">
@@ -81,6 +111,57 @@
         <span><c> STR(ws->attention); </c></span>
     </div>
     <c> } </c>
+    <c> } </c>
+
+    <!-- manager stock widgets: links into the 4.1 reports (4.4) -->
+    <c> if (ws->kind == 0) { </c>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+        <a href="/reports/stock_value.html"
+           class="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5 hover:brightness-95">
+            <span class="text-xs text-overlay0 uppercase tracking-wide">FIFO stock value</span>
+            <span class="text-lg font-bold text-text"><c> STR(ws->fifo_value); </c></span>
+            <span class="text-xs text-subtext0">live lot cost &rarr;</span>
+        </a>
+        <a href="/reports/low_stock.html"
+           class="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5 hover:brightness-95">
+            <span class="text-xs text-overlay0 uppercase tracking-wide">Reorder list</span>
+            <span class="text-lg font-bold text-text"><c> INT(ws->reorder_count); </c></span>
+            <span class="text-xs text-subtext0">at or below minimum &rarr;</span>
+        </a>
+        <a href="/reports/stock_flow.html?period=month"
+           class="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5 hover:brightness-95">
+            <span class="text-xs text-overlay0 uppercase tracking-wide">Shrinkage (this month)</span>
+            <span class="text-lg font-bold text-text"><c> STR(ws->shrinkage); </c></span>
+            <span class="text-xs text-subtext0">stock out cost &rarr;</span>
+        </a>
+    </div>
+    <c> } </c>
+
+    <!-- Finance/Owner widgets: current period chip + budget burn bar -->
+    <c> if (ws->kind == 4) { </c>
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-2">
+        <div class="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-1.5">
+            <span class="text-xs text-overlay0 uppercase tracking-wide">Fiscal period</span>
+            <div class="flex items-center gap-2">
+                <span class="text-lg font-bold text-text"><c> STR(ws->period_code); </c></span>
+                <span class="px-1.5 py-0.5 text-xs font-medium <c> STR(ws->period_tone); </c>"><c> STR(ws->period_status); </c></span>
+            </div>
+            <a href="/pos/finance/periods" class="text-xs text-blue hover:underline">Review and lock periods &rarr;</a>
+        </div>
+        <div class="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-1.5">
+            <span class="text-xs text-overlay0 uppercase tracking-wide">Budget burn (<c> STR(ws->period_code); </c>)</span>
+            <c> if (ws->burn_has) { </c>
+            <div class="w-full bg-surface0 h-2">
+                <div class="bg-blue h-2" style="width: <c> INT(ws->burn_pct); </c>%"></div>
+            </div>
+            <span class="text-xs text-subtext0"><c> STR(ws->burn_spent); </c> of <c> STR(ws->burn_cap); </c> (<c> INT(ws->burn_pct); </c>%)</span>
+            <c> } </c>
+            <c> if (!ws->burn_has) { </c>
+            <span class="text-xs text-subtext0">No budget set for this period.</span>
+            <c> } </c>
+            <a href="/reports/budget_vs_actual.html" class="text-xs text-blue hover:underline">Budget vs actual &rarr;</a>
+        </div>
+    </div>
     <c> } </c>
 
     <!-- manager: 7-day bars + recent orders | counter: my shift + my orders -->

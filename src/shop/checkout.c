@@ -583,7 +583,10 @@ void serve_shop_checkout_post(Serve_Context *sc) {
                 sql_finalize(&stmt);
                 if (fail) break;
 
-                const char *note_txt = temp_sprintf("កម្មង់ %s", order_number);
+                const char *note_txt =
+                    temp_sprintf("%s %s",
+                                 tr("checkout.order_note", "កម្មង់"),
+                                 order_number);
                 stmt = (sql_stmt) {0};
                 if (sql_prepare(db, led_q[db->lang], &stmt)
                     && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(rows[r].id)))

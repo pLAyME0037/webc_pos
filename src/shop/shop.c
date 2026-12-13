@@ -20,7 +20,7 @@ const char *shop_money_minor(long long minor, const char *currency) {
     if (currency && currency[0] == 'U') {
         return temp_sprintf("%.2f $", (double) minor / 100.0);
     }
-    return temp_sprintf("%lld៛", minor);
+    return temp_sprintf(tr("shop.fmt_khr", "%lld៛"), minor);
 }
 
 // First UTF-8 glyph of a name, for the placeholder product tile.

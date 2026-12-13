@@ -10,6 +10,7 @@
 #include "src/layout/header.h"
 #include "src/db/db.h"
 #include "src/helper/cells.h"
+#include "src/http/utils.h"
 #include "src/i18n/i18n.h"
 
 // =========================================================================
@@ -50,6 +51,98 @@ static const Report_Col_Type t_product_ranking[] = {
     REPORT_COL_TEXT, REPORT_COL_NUM, REPORT_COL_MONEY,
 };
 
+// ---- Stage 5 (wiki/finance.md 4.2): statements over the 0016 views -----
+static const char *const h_trial_balance[] = {
+    "លេខគណនី", "ឈ្មោះគណនី", "ប្រភេទគណនី", "ទិសធម្មតា",
+    "សរុបឥណទាន", "សរុបឥណពន្ធ", "តុល្យសេសសល់",
+};
+static const Report_Col_Type t_trial_balance[] = {
+    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT,
+    REPORT_COL_MONEY, REPORT_COL_MONEY, REPORT_COL_MONEY,
+};
+static const char *const h_income_statement[] = {
+    "រយៈពេល", "សាខា", "ប្រភេទគណនី", "លេខគណនី", "ឈ្មោះគណនី",
+    "ចំនួនទឹកប្រាក់",
+};
+static const Report_Col_Type t_income_statement[] = {
+    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT,
+    REPORT_COL_TEXT, REPORT_COL_MONEY,
+};
+static const char *const h_balance_sheet[] = {
+    "ប្រភេទគណនី", "លេខគណនី", "ឈ្មោះគណនី", "ចំនួនទឹកប្រាក់",
+};
+static const Report_Col_Type t_balance_sheet[] = {
+    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_MONEY,
+};
+static const char *const h_ar_aging[] = {
+    "លេខវិក្កយបត្រ", "អតិថិជន", "កាលបរិច្ឆេទដល់",
+    "ឥណទាននៅសល់", "ថ្ងៃហួសកាល", "ក្រុមអាយុកាល",
+};
+static const Report_Col_Type t_ar_aging[] = {
+    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_DATE, REPORT_COL_MONEY,
+    REPORT_COL_NUM, REPORT_COL_TEXT,
+};
+static const char *const h_ap_aging[] = {
+    "លេខវិក្កយបត្រ", "អ្នកផ្គត់ផ្គង់", "កាលបរិច្ឆេទដល់",
+    "បំណុលនៅសល់", "ថ្ងៃហួសកាល", "ក្រុមអាយុកាល",
+};
+static const Report_Col_Type t_ap_aging[] = {
+    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_DATE, REPORT_COL_MONEY,
+    REPORT_COL_NUM, REPORT_COL_TEXT,
+};
+static const char *const h_budget_vs_actual[] = {
+    "រយៈពេល", "មូលដ្ឋានចំណាយ", "ឈ្មោះមូលដ្ឋានចំណាយ",
+    "លេខគណនី", "ឈ្មោះគណនី", "ថវិកា", "ពិតប្រាកដ", "នៅសល់",
+};
+static const Report_Col_Type t_budget_vs_actual[] = {
+    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT,
+    REPORT_COL_TEXT, REPORT_COL_MONEY, REPORT_COL_MONEY, REPORT_COL_MONEY,
+};
+static const char *const h_payroll_run[] = {
+    "លេខការងារ", "រយៈពេល", "លេខបុគ្គលិក", "ឈ្មោះ",
+    "ប្រាក់ខែគោល", "ប្រាក់ខែសរុប", "ពន្ធលើប្រាក់ខែ",
+    "NSSF បុគ្គលិក", "ប្រាក់ខែទទួលបាន", "ចំណាយសរុបរបស់ក្រុមហ៊ុន",
+    "ស្ថានភាព",
+};
+static const Report_Col_Type t_payroll_run[] = {
+    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT,
+    REPORT_COL_MONEY, REPORT_COL_MONEY, REPORT_COL_MONEY, REPORT_COL_MONEY,
+    REPORT_COL_MONEY, REPORT_COL_MONEY, REPORT_COL_TEXT,
+};
+
+// ---- Stage 4/5 (wiki/finance.md 4.1): periodic stock reports -----------
+static const char *const h_stock_flow[] = {
+    "រយៈពេល", "ទិញចូល", "ថ្លៃដើមលក់", "ខូចខាត",
+};
+static const Report_Col_Type t_stock_flow[] = {
+    REPORT_COL_TEXT, REPORT_COL_MONEY, REPORT_COL_MONEY, REPORT_COL_MONEY,
+};
+static const char *const h_stock_value[] = {
+    "SKU", "ផលិតផល", "សាខា", "ម៉ូដ", "ចំនួនសល់", "តម្លៃ FIFO",
+};
+static const Report_Col_Type t_stock_value[] = {
+    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT,
+    REPORT_COL_NUM, REPORT_COL_MONEY,
+};
+static const char *const h_stock_reconciliation[] = {
+    "សាខា", "SKU", "ម៉ូដ", "ស្តុកតាមបញ្ជី", "ស្តុកតាមកាតាឡុក",
+    "ផលខុស",
+};
+static const Report_Col_Type t_stock_reconciliation[] = {
+    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_NUM,
+    REPORT_COL_NUM, REPORT_COL_NUM,
+};
+
+// Period selector for stock_flow: the query value, the whitelisted
+// v_finance_stock_flow_daily column it substitutes for {bucket}, and the
+// label. Day/week/month/year are the buckets wiki/finance.md 4.1 pins.
+static const Report_Bucket b_stock_flow[] = {
+    { "day",   "tx_day",   "ថ្ងៃ" },
+    { "week",  "tx_week",  "សប្តាហ៍" },
+    { "month", "tx_month", "ខែ" },
+    { "year",  "tx_year",  "ឆ្នាំ" },
+};
+
 // Live ODF page fields -- LibreOffice fills these at layout time (current
 // page / total pages), which is the only way to get real pagination: the C
 // code emits one blob and never knows how it will paginate. `rfooter` embeds
@@ -78,7 +171,9 @@ const Report_Def report_registry[] = {
             "THEN total_amount_minor / 100.0 "
             "ELSE total_amount_minor END AS total_amount, "
             "total_paid_khr AS total_paid, delivery_status "
-            "FROM v_pos_sales_delivery_report ORDER BY order_date;",
+            "FROM v_pos_sales_delivery_report "
+            "WHERE order_date >= {from} AND order_date < {to_excl} "
+            "ORDER BY order_date;",
         .headers = h_sales_summary,
         .header_count = ARRAY_LEN(h_sales_summary),
         .col_types = t_sales_summary,
@@ -99,7 +194,9 @@ const Report_Def report_registry[] = {
             "COALESCE(d.label, '') "
             "FROM orders o LEFT JOIN dictionaries d "
             "ON o.order_status_dict_id = d.id "
-            "WHERE o.deleted_at IS NULL ORDER BY o.created_at DESC;",
+            "WHERE o.deleted_at IS NULL "
+            "AND o.created_at >= {from} AND o.created_at < {to_excl} "
+            "ORDER BY o.created_at DESC;",
         .headers = h_daily_orders,
         .header_count = ARRAY_LEN(h_daily_orders),
         .col_types = t_daily_orders,
@@ -137,11 +234,263 @@ const Report_Def report_registry[] = {
             "SELECT p.name, SUM(oi.qty_milli) / 1000.0, "
             "SUM(oi.total_line_minor) "
             "FROM order_items oi JOIN products p ON oi.product_id = p.id "
+            "JOIN orders o ON oi.order_id = o.id "
+            "AND o.created_at >= {from} AND o.created_at < {to_excl} "
             "WHERE oi.deleted_at IS NULL AND p.deleted_at IS NULL "
             "GROUP BY p.id, p.name ORDER BY 2 DESC;",
         .headers = h_product_ranking,
         .header_count = ARRAY_LEN(h_product_ranking),
         .col_types = t_product_ranking,
+        .lheader = REPORT_HEADER_LEFT,
+        .mheader = REPORT_HEADER_MID,
+        .lfooter = REPORT_FOOTER_LEFT,
+        .mfooter = REPORT_FOOTER_MID,
+        .rfooter = REPORT_FOOTER_RIGHT,
+    },
+    // ---- Stage 5 (wiki/finance.md 4.2): statements over the 0016 views ----
+    {
+        .id = "trial_balance",
+        .khmer_title = "តារាងតុល្យបញ្ជី",
+        .sql =
+            "SELECT coa.account_code, coa.account_name, coa.account_type, "
+            "coa.normal_balance, "
+            "COALESCE(SUM(CASE WHEN jl.entry_type = 'DEBIT' "
+            "THEN jl.base_amount_khr ELSE 0 END), 0), "
+            "COALESCE(SUM(CASE WHEN jl.entry_type = 'CREDIT' "
+            "THEN jl.base_amount_khr ELSE 0 END), 0), "
+            "COALESCE(SUM(CASE "
+            "WHEN coa.normal_balance = 'DEBIT' AND jl.entry_type = 'DEBIT' "
+            "THEN jl.base_amount_khr "
+            "WHEN coa.normal_balance = 'DEBIT' AND jl.entry_type = 'CREDIT' "
+            "THEN -jl.base_amount_khr "
+            "WHEN coa.normal_balance = 'CREDIT' AND jl.entry_type = 'CREDIT' "
+            "THEN jl.base_amount_khr "
+            "ELSE -jl.base_amount_khr END), 0) "
+            "FROM chart_of_accounts coa "
+            "LEFT JOIN journal_lines jl ON jl.account_id = coa.id "
+            "AND jl.journal_entry_id IN "
+            "(SELECT id FROM journal_entries WHERE status = 'POSTED' "
+            "AND posted_at >= {from} AND posted_at < {to_excl}) "
+            "WHERE coa.is_postable = 1 "
+            "GROUP BY coa.id, coa.account_code, coa.account_name, "
+            "coa.account_type, coa.normal_balance "
+            "ORDER BY coa.account_code;",
+        .headers = h_trial_balance,
+        .header_count = ARRAY_LEN(h_trial_balance),
+        .col_types = t_trial_balance,
+        .lheader = REPORT_HEADER_LEFT,
+        .mheader = REPORT_HEADER_MID,
+        .lfooter = REPORT_FOOTER_LEFT,
+        .mfooter = REPORT_FOOTER_MID,
+        .rfooter = REPORT_FOOTER_RIGHT,
+    },
+    {
+        .id = "income_statement",
+        .khmer_title = "របាយការណ៍ចំណូលចំណាយ",
+        .sql =
+            "SELECT e.period_id, o.ou_code, a.account_type, a.account_code, "
+            "a.account_name, SUM(l.base_amount_khr) "
+            "FROM journal_entries e JOIN journal_lines l "
+            "ON l.journal_entry_id = e.id "
+            "JOIN chart_of_accounts a ON l.account_id = a.id "
+            "LEFT JOIN org_units o ON e.org_unit_id = o.id "
+            "WHERE e.status = 'POSTED' AND a.account_type IN "
+            "('REVENUE', 'EXPENSE') "
+            "AND e.posted_at >= {from} AND e.posted_at < {to_excl} "
+            "GROUP BY e.period_id, o.ou_code, a.account_type, a.account_code, "
+            "a.account_name ORDER BY e.period_id, a.account_code;",
+        .headers = h_income_statement,
+        .header_count = ARRAY_LEN(h_income_statement),
+        .col_types = t_income_statement,
+        .lheader = REPORT_HEADER_LEFT,
+        .mheader = REPORT_HEADER_MID,
+        .lfooter = REPORT_FOOTER_LEFT,
+        .mfooter = REPORT_FOOTER_MID,
+        .rfooter = REPORT_FOOTER_RIGHT,
+    },
+    {
+        .id = "balance_sheet",
+        .khmer_title = "តារាងស្ថានភាពហិរញ្ញវត្ថុ",
+        .sql =
+            "SELECT a.account_type, a.account_code, a.account_name, "
+            "SUM(CASE WHEN a.normal_balance = 'DEBIT' "
+            "THEN CASE WHEN l.entry_type = 'DEBIT' THEN l.base_amount_khr "
+            "ELSE -l.base_amount_khr END "
+            "ELSE CASE WHEN l.entry_type = 'CREDIT' THEN l.base_amount_khr "
+            "ELSE -l.base_amount_khr END END) AS balance_khr "
+            "FROM journal_entries e JOIN journal_lines l "
+            "ON l.journal_entry_id = e.id "
+            "JOIN chart_of_accounts a ON l.account_id = a.id "
+            "WHERE e.status = 'POSTED' AND a.account_type IN "
+            "('ASSET', 'LIABILITY', 'EQUITY') "
+            "AND e.posted_at >= {from} AND e.posted_at < {to_excl} "
+            "GROUP BY a.account_type, a.account_code, a.account_name "
+            "ORDER BY a.account_type, a.account_code;",
+        .headers = h_balance_sheet,
+        .header_count = ARRAY_LEN(h_balance_sheet),
+        .col_types = t_balance_sheet,
+        .lheader = REPORT_HEADER_LEFT,
+        .mheader = REPORT_HEADER_MID,
+        .lfooter = REPORT_FOOTER_LEFT,
+        .mfooter = REPORT_FOOTER_MID,
+        .rfooter = REPORT_FOOTER_RIGHT,
+    },
+    {
+        .id = "ar_aging",
+        .khmer_title = "អាយុកាលបំណុលអតិថិជន",
+        .sql =
+            "SELECT v.invoice_no, "
+            "COALESCE((SELECT u.name FROM users u "
+            "WHERE u.customer_id = v.customer_id "
+            "AND u.deleted_at IS NULL LIMIT 1), v.customer_id), "
+            "v.due_date, v.balance_due_khr, v.days_overdue, "
+            "v.aging_bucket "
+            "FROM v_ar_aging v "
+            "WHERE v.due_date >= {from} AND v.due_date < {to_excl} "
+            "ORDER BY v.due_date;",
+        .headers = h_ar_aging,
+        .header_count = ARRAY_LEN(h_ar_aging),
+        .col_types = t_ar_aging,
+        .lheader = REPORT_HEADER_LEFT,
+        .mheader = REPORT_HEADER_MID,
+        .lfooter = REPORT_FOOTER_LEFT,
+        .mfooter = REPORT_FOOTER_MID,
+        .rfooter = REPORT_FOOTER_RIGHT,
+    },
+    {
+        .id = "ap_aging",
+        .khmer_title = "អាយុកាលបំណុលអ្នកផ្គត់ផ្គង់",
+        .sql =
+            "SELECT v.bill_number, COALESCE(vd.vendor_name, v.vendor_id), "
+            "v.due_date, v.balance_due_khr, v.days_overdue, "
+            "v.aging_bucket "
+            "FROM v_ap_aging v "
+            "LEFT JOIN vendors vd ON vd.id = v.vendor_id "
+            "WHERE v.due_date >= {from} AND v.due_date < {to_excl} "
+            "ORDER BY v.due_date;",
+        .headers = h_ap_aging,
+        .header_count = ARRAY_LEN(h_ap_aging),
+        .col_types = t_ap_aging,
+        .lheader = REPORT_HEADER_LEFT,
+        .mheader = REPORT_HEADER_MID,
+        .lfooter = REPORT_FOOTER_LEFT,
+        .mfooter = REPORT_FOOTER_MID,
+        .rfooter = REPORT_FOOTER_RIGHT,
+    },
+    {
+        .id = "budget_vs_actual",
+        .khmer_title = "ថវិកាប្រឆាំងនឹងពិតប្រាកដ",
+        .sql =
+            "SELECT v.period_code, v.cc_code, v.cc_name, "
+            "v.account_code, v.account_name, v.budget_cap_khr, "
+            "v.actual_khr, v.remaining_khr "
+            "FROM v_budget_vs_actual v "
+            "WHERE date(v.period_code || '-01', '+1 month', '-1 day') "
+            ">= {from} AND v.period_code || '-01' < {to_excl} "
+            "ORDER BY v.period_code, v.account_code;",
+        .headers = h_budget_vs_actual,
+        .header_count = ARRAY_LEN(h_budget_vs_actual),
+        .col_types = t_budget_vs_actual,
+        .lheader = REPORT_HEADER_LEFT,
+        .mheader = REPORT_HEADER_MID,
+        .lfooter = REPORT_FOOTER_LEFT,
+        .mfooter = REPORT_FOOTER_MID,
+        .rfooter = REPORT_FOOTER_RIGHT,
+    },
+    {
+        .id = "payroll_run",
+        .khmer_title = "ការទូទាត់ប្រាក់ខែ",
+        .sql =
+            "SELECT v.run_code, v.period_code, v.staff_code, "
+            "v.employee_name, v.base_salary_khr, v.gross_pay_khr, "
+            "v.tax_on_salary_khr, v.nssf_employee_khr, v.net_pay_khr, "
+            "v.total_company_cost_khr, v.run_status "
+            "FROM v_payroll_run_report v "
+            "WHERE date(v.period_code || '-01', '+1 month', '-1 day') "
+            ">= {from} AND v.period_code || '-01' < {to_excl} "
+            "ORDER BY v.run_code;",
+        .headers = h_payroll_run,
+        .header_count = ARRAY_LEN(h_payroll_run),
+        .col_types = t_payroll_run,
+        .lheader = REPORT_HEADER_LEFT,
+        .mheader = REPORT_HEADER_MID,
+        .lfooter = REPORT_FOOTER_LEFT,
+        .mfooter = REPORT_FOOTER_MID,
+        .rfooter = REPORT_FOOTER_RIGHT,
+    },
+    // ---- Stage 4/5 (wiki/finance.md 4.1): periodic stock reports ---------
+    {
+        .id = "stock_flow",
+        .khmer_title = "សន្តិបាទចរន្តស្តុក",
+        .sql =
+            "SELECT {bucket}, COALESCE(SUM(buy_in_khr), 0), "
+            "COALESCE(SUM(cogs_khr), 0), COALESCE(SUM(shrinkage_khr), 0) "
+            "FROM v_finance_stock_flow_daily "
+            "GROUP BY {bucket} ORDER BY {bucket};",
+        .headers = h_stock_flow,
+        .header_count = ARRAY_LEN(h_stock_flow),
+        .col_types = t_stock_flow,
+        .buckets = b_stock_flow,
+        .bucket_count = ARRAY_LEN(b_stock_flow),
+        .lheader = REPORT_HEADER_LEFT,
+        .mheader = REPORT_HEADER_MID,
+        .lfooter = REPORT_FOOTER_LEFT,
+        .mfooter = REPORT_FOOTER_MID,
+        .rfooter = REPORT_FOOTER_RIGHT,
+    },
+    {
+        .id = "stock_value",
+        .khmer_title = "តម្លៃស្តុក FIFO",
+        .sql =
+            "SELECT COALESCE(v.sku, ''), p.name, o.ou_code, "
+            "COALESCE(v.variant_name, ''), s.quantity_milli / 1000.0, "
+            "COALESCE((SELECT SUM(l.qty_remaining_milli * l.unit_cost_khr) "
+            "FROM stock_cost_lots l "
+            "WHERE l.org_unit_id = s.org_unit_id "
+            "AND l.product_id = s.product_id "
+            "AND l.variant_id IS s.variant_id "
+            "AND l.qty_remaining_milli > 0), 0) "
+            "FROM inventory_stocks s "
+            "JOIN products p ON s.product_id = p.id "
+            "JOIN org_units o ON s.org_unit_id = o.id "
+            "LEFT JOIN product_variants v ON s.variant_id = v.id "
+            "WHERE s.deleted_at IS NULL AND p.deleted_at IS NULL "
+            "ORDER BY o.ou_code, v.sku;",
+        .headers = h_stock_value,
+        .header_count = ARRAY_LEN(h_stock_value),
+        .col_types = t_stock_value,
+        .lheader = REPORT_HEADER_LEFT,
+        .mheader = REPORT_HEADER_MID,
+        .lfooter = REPORT_FOOTER_LEFT,
+        .mfooter = REPORT_FOOTER_MID,
+        .rfooter = REPORT_FOOTER_RIGHT,
+    },
+    {
+        // Drift = stock_ledger book sum minus inventory_stocks on-hand.
+        // (wiki/finance.md 4.1 says SUM(balance_after); that would
+        // double-count every earlier row, so the ledger's signed
+        // qty_change_milli sum is the correct book figure.)
+        .id = "stock_reconciliation",
+        .khmer_title = "ផ្ទៀងផ្ទាត់ស្តុក",
+        .sql =
+            "SELECT o.ou_code, COALESCE(v.sku, ''), "
+            "COALESCE(v.variant_name, ''), "
+            "s.quantity_milli / 1000.0, "
+            "COALESCE(l.ledger_qty, 0), "
+            "COALESCE(l.ledger_qty, 0) - s.quantity_milli / 1000.0 "
+            "FROM inventory_stocks s "
+            "JOIN products p ON s.product_id = p.id "
+            "JOIN org_units o ON s.org_unit_id = o.id "
+            "LEFT JOIN product_variants v ON s.variant_id = v.id "
+            "LEFT JOIN (SELECT stock_id, "
+            "SUM(qty_change_milli) / 1000.0 AS ledger_qty "
+            "FROM stock_ledger "
+            "GROUP BY stock_id) l ON l.stock_id = s.id "
+            "WHERE s.deleted_at IS NULL AND p.deleted_at IS NULL "
+            "ORDER BY o.ou_code, v.sku;",
+        .headers = h_stock_reconciliation,
+        .header_count = ARRAY_LEN(h_stock_reconciliation),
+        .col_types = t_stock_reconciliation,
         .lheader = REPORT_HEADER_LEFT,
         .mheader = REPORT_HEADER_MID,
         .lfooter = REPORT_FOOTER_LEFT,
@@ -204,7 +553,7 @@ static const char *report_shop_name(void) {
         }
         db_close(db);
     }
-    return name && name[0] ? name : "ហាង POS";
+    return name && name[0] ? name : tr("report.shop_default", "ហាង POS");
 }
 
 // Format a decimal string with thousands separators in the integer part and,
@@ -256,6 +605,30 @@ static Report_Col_Type report_col_type(const Report_Def *rep, int ci) {
     if (!rep->col_types || (size_t)ci >= rep->header_count)
         return REPORT_COL_TEXT;
     return rep->col_types[ci];
+}
+
+// i18n wrappers for the registry strings (Stage 7). The registry itself is
+// a static initializer and tr() reads the languages/translations tables, so
+// the Khmer literals stay in the registry as fallbacks and every consumer
+// pairs them with an ASCII key HERE, at render time. Keys are derived from
+// the report id (+ column index / bucket value), so no parallel key array
+// has to be kept in sync with headers[].
+static const char *report_title(const Report_Def *rep) {
+    return tr(temp_sprintf("report.%s.title", rep->id), rep->khmer_title);
+}
+
+static const char *report_col_label(const Report_Def *rep, int ci) {
+    if (!rep->headers || ci < 0 || (size_t)ci >= rep->header_count)
+        return NULL;
+    return tr(temp_sprintf("report.%s.col.%d", rep->id, ci),
+              rep->headers[ci]);
+}
+
+static const char *report_bucket_label(const Report_Def *rep, size_t bi) {
+    if (!rep->buckets || bi >= rep->bucket_count) return "";
+    const Report_Bucket *b = &rep->buckets[bi];
+    return tr(temp_sprintf("report.%s.bucket.%s", rep->id, b->value),
+              b->label);
 }
 
 // =========================================================================
@@ -315,10 +688,166 @@ String_Builder *sb = out;
 #include "build/h_to_html/report/letterhead.h"
 }
 
+// =========================================================================
+// Stage 4: date/period range (wiki/finance.md 4.4)
+// =========================================================================
+
+static void sb_replace_str(String_Builder *out, const char *s,
+                           const char *from, const char *to);
+
+static int date_month_days(int y, int m) {
+    static const int days[12] = {31, 28, 31, 30, 31, 30,
+                                 31, 31, 30, 31, 30, 31};
+    if (m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)) return 29;
+    return days[m - 1];
+}
+
+// Fixed-width digit write: a plain snprintf("%04d-%02d-%02d") can claim
+// truncation for an unbounded int, and the bound really is 11 bytes.
+static void date_write(char out[11], int y, int m, int day) {
+    if (y > 9999) { y = 9999; m = 12; day = 31; } // range ceiling
+    out[0]  = (char)('0' + (y / 1000) % 10);
+    out[1]  = (char)('0' + (y / 100) % 10);
+    out[2]  = (char)('0' + (y / 10) % 10);
+    out[3]  = (char)('0' + y % 10);
+    out[4]  = '-';
+    out[5]  = (char)('0' + m / 10);
+    out[6]  = (char)('0' + m % 10);
+    out[7]  = '-';
+    out[8]  = (char)('0' + day / 10);
+    out[9]  = (char)('0' + day % 10);
+    out[10] = 0;
+}
+
+// YYYY-MM-DD + delta days -> out (11 bytes). Gregorian arithmetic; the
+// shifts used here are bounded by the preset periods (<= ~1 year).
+static void date_shift(const char *d, int delta, char out[11]) {
+    int y = (d[0] - '0') * 1000 + (d[1] - '0') * 100 + (d[2] - '0') * 10
+          + (d[3] - '0');
+    int m = (d[5] - '0') * 10 + (d[6] - '0');
+    int day = (d[8] - '0') * 10 + (d[9] - '0');
+    day += delta;
+    while (day > date_month_days(y, m)) {
+        day -= date_month_days(y, m);
+        if (++m > 12) { m = 1; ++y; }
+    }
+    while (day < 1) {
+        if (--m < 1) { m = 12; --y; }
+        day += date_month_days(y, m);
+    }
+    date_write(out, y, m, day);
+}
+
+// A bound is exactly YYYY-MM-DD and a real calendar date (2026-02-30 is a
+// typo, not a leap-day range end).
+static bool date_valid(const char *d) {
+    if (strlen(d) != 10) return false;
+    for (int i = 0; i < 10; ++i) {
+        if (i == 4 || i == 7) { if (d[i] != '-') return false; }
+        else if (d[i] < '0' || d[i] > '9') return false;
+    }
+    int y = (d[0] - '0') * 1000 + (d[1] - '0') * 100 + (d[2] - '0') * 10
+          + (d[3] - '0');
+    int m = (d[5] - '0') * 10 + (d[6] - '0');
+    int day = (d[8] - '0') * 10 + (d[9] - '0');
+    if (y < 1900 || y > 9999 || m < 1 || m > 12) return false;
+    return day >= 1 && day <= date_month_days(y, m);
+}
+
+bool report_has_range(const Report_Def *rep) {
+    return strstr(rep->sql, "{from}") != NULL;
+}
+
+bool report_params(String_View query, const Report_Def *rep,
+                   Report_Params *out) {
+    String_View f = {0}, t = {0}, p = {0};
+    form_find(query, "from", &f);
+    form_find(query, "to", &t);
+    form_find(query, "period", &p);
+
+    char from_in[11] = {0}, to_in[11] = {0};
+    if (f.count) {
+        if (f.count != 10) return false;
+        memcpy(from_in, f.data, 10);
+        if (!date_valid(from_in)) return false;
+    }
+    if (t.count) {
+        if (t.count != 10) return false;
+        memcpy(to_in, t.data, 10);
+        if (!date_valid(to_in)) return false;
+    }
+    // Defaults: today, and the first day of `to`'s month (current month
+    // when `to` was not picked) -- a bounded "this month" out of the box.
+    if (!to_in[0]) {
+        time_t now = time(NULL);
+        struct tm tmv;
+        localtime_r(&now, &tmv);
+        strftime(to_in, sizeof to_in, "%Y-%m-%d", &tmv);
+    }
+    if (!from_in[0]) snprintf(from_in, sizeof from_in, "%.8s01", to_in);
+    if (strcmp(from_in, to_in) > 0) return false; // inverted range
+    memcpy(out->from, from_in, 11);
+    memcpy(out->to, to_in, 11);
+    date_shift(to_in, 1, out->to_excl); // exclusive upper bound
+
+    // Period bucket: whitelist match only -- the chosen COLUMN NAME is what
+    // reaches the SQL text, so an unknown ?period= is a 400, never a value.
+    out->bucket = NULL;
+    if (rep->bucket_count) {
+        out->bucket = &rep->buckets[0];
+        if (p.count) {
+            const Report_Bucket *hit = NULL;
+            for (size_t i = 0; i < rep->bucket_count; ++i) {
+                const char *v = rep->buckets[i].value;
+                if (strlen(v) == p.count && memcmp(v, p.data, p.count) == 0) {
+                    hit = &rep->buckets[i];
+                    break;
+                }
+            }
+            if (!hit) return false;
+            out->bucket = hit;
+        }
+    }
+    return true;
+}
+
+// One textual pass over `src` into `dst`: every occurrence of toks[k] is
+// written as vals[k], everything else is copied verbatim. Single pass, so
+// no buffer ever reads the bytes it is appending (sb_replace_str(aliasing
+// it would) and no intermediate builder needs a hand-planted NUL); `dst`
+// is NUL-terminated because sql_prepare() reads it as a C string.
+static void sb_replace_tokens(String_Builder *dst, const char *src,
+                              const char *const *toks, const char *const *vals,
+                              size_t n)
+{
+    const size_t slen = strlen(src);
+    size_t i = 0, run = 0;
+    while (i < slen) {
+        size_t hit = n;
+        for (size_t k = 0; k < n; ++k) {
+            const size_t tl = strlen(toks[k]);
+            if (tl && i + tl <= slen && memcmp(src + i, toks[k], tl) == 0) {
+                hit = k;
+                break;
+            }
+        }
+        if (hit == n) { ++i; continue; }
+        sb_append_buf(dst, src + run, i - run);
+        sb_append_cstr(dst, vals[hit]);
+        i += strlen(toks[hit]);
+        run = i;
+    }
+    sb_append_buf(dst, src + run, slen - run);
+    sb_append_buf(dst, "", 1); // NUL-terminate
+}
+
 bool report_build_html(const Report_Def *rep, String_Builder *out,
-                       size_t *n_rows_out) {
+                       size_t *n_rows_out, const Report_Params *params) {
     db_t *db = open_webc_db();
     if (!db) return false;
+    if (!params) return false;
+    if (report_has_range(rep) && !params->from[0]) return false;
+    if (strstr(rep->sql, "{bucket}") && !params->bucket) return false;
 
     size_t n_rows = 0;
     int ncols = 0;
@@ -335,10 +864,28 @@ bool report_build_html(const Report_Def *rep, String_Builder *out,
     const char **totals_str = NULL;
 
     sql_stmt stmt = {0};
-    if (!sql_prepare(db, rep->sql, &stmt)) {
+    // Parameter binding: {from}/{to_excl} become quoted ISO string literals
+    // (every dialect compares ISO stamps lexically) and {bucket} becomes a
+    // whitelisted view column from report_params() -- validated values only,
+    // never raw user input. Reports without a token keep their text.
+    String_Builder sql = {0};
+    {
+        char from_q[16], to_q[16];
+        snprintf(from_q, sizeof from_q, "'%s'", params->from);
+        snprintf(to_q, sizeof to_q, "'%s'", params->to_excl);
+        const char *const toks[] = { "{from}", "{to_excl}", "{bucket}" };
+        const char *const vals[] = {
+            from_q, to_q,
+            params->bucket ? params->bucket->column : "",
+        };
+        sb_replace_tokens(&sql, rep->sql, toks, vals, 3);
+    }
+    if (!sql_prepare(db, sql.items, &stmt)) {
+        sb_free(sql);
         ok = false;
         goto done;
     }
+    sb_free(sql);
     ncols = sql_col_count(&stmt);
     {
         // ncols is fixed once the statement is prepared; size the columns on
@@ -624,22 +1171,27 @@ static bool report_fodt_decorate(const char *path, const Report_Def *rep,
         localtime_r(&now, &tm_buf);
         strftime(when, sizeof when, "%Y-%m-%d %H:%M", &tm_buf);
         snprintf(right_hdr, sizeof right_hdr,
-                 "ថ្ងៃទាញយក: %s · ចំនួនស៊េរី: %zu", when, n_rows);
+                 tr("report.hdr.right_fmt",
+                    "ថ្ងៃទាញយក: %s · ចំនួនស៊េរី: %zu"), when, n_rows);
     }
 
     String_Builder hdr = {0};
     sb_append_cstr(&hdr, "<style:header>");
     sb_append_hf_table(&hdr, "RptCellHdr",
-                       rep->lheader ? rep->lheader : shop,
-                       rep->mheader ? rep->mheader : rep->khmer_title,
+                       rep->lheader ? tr("report.hdr.left", rep->lheader)
+                                    : shop,
+                       rep->mheader ? tr("report.hdr.mid", rep->mheader)
+                                    : report_title(rep),
                        rep->rheader ? rep->rheader : right_hdr, false);
     sb_append_cstr(&hdr, "</style:header>");
 
     String_Builder ftr = {0};
     sb_append_cstr(&ftr, "<style:footer>");
     sb_append_hf_table(&ftr, "RptCellFtr",
-                       rep->lfooter ? rep->lfooter : "",
-                       rep->mfooter ? rep->mfooter : "",
+                       rep->lfooter ? tr("report.hdr.foot_left", rep->lfooter)
+                                    : "",
+                       rep->mfooter ? tr("report.hdr.foot_mid", rep->mfooter)
+                                    : "",
                        rep->rfooter ? rep->rfooter : "", true);
     sb_append_cstr(&ftr, "</style:footer>");
 
@@ -771,6 +1323,88 @@ void serve_reports_index(Serve_Context *sc) {
     http_render_response(sc, 200, "text/html", sb_to_sv(*sb));
 }
 
+// /reports/<id>.html -- the range picker sitting above the downloadable
+// report (wiki/finance.md 4.4): period preset links, the two downloads
+// carrying the picked range, the row count, and a live preview of the A4
+// document. `?raw=1` serves that document bare (the preview iframe's src).
+static void serve_report_html(Serve_Context *sc, const Report_Def *rep,
+                              const Report_Params *params) {
+    String_Builder doc = {0};
+    size_t n_rows = 0;
+    if (!report_build_html(rep, &doc, &n_rows, params)) {
+        sb_free(doc);
+        serve_error(sc, 500);
+        return;
+    }
+    String_View raw = {0};
+    form_find(sc->query_string, "raw", &raw);
+    if (raw.count == 1 && raw.data[0] == '1') {
+        // report_build_html() appends a NUL for report_convert()'s strlen;
+        // that byte must not ride along in an HTTP body.
+        String_View body = sb_to_sv(doc);
+        if (body.count && body.data[body.count - 1] == 0) --body.count;
+        http_render_response(sc, 200, "text/html", body);
+        sb_free(doc);
+        return;
+    }
+    sb_free(doc);
+
+    String_Builder *sb = &sc->body;
+    sb->count = 0;
+    render_page_header(sb, "Reports", "/reports");
+
+    // Template variables: the picked range (view.h.tt's date inputs), and
+    // whether this report offers a range picker, a period-bucket selector,
+    // or neither (snapshot note).
+    const char *from = params->from;
+    const char *to = params->to;
+    bool bucketed = rep->bucket_count > 0;
+
+    // Preset periods as plain links (deep-linkable, no JS): today, this
+    // month, last month, this year -- each an inclusive from/to pair. The
+    // picked period bucket rides along so a bucketed report stays bucketed.
+    char period_pre[32] = {0};
+    if (params->bucket)
+        snprintf(period_pre, sizeof period_pre, "period=%s&",
+                 params->bucket->value);
+    char today[11], first[11], y_start[11], lm_to[11], lm_from[11];
+    time_t now = time(NULL);
+    struct tm tmv;
+    localtime_r(&now, &tmv);
+    strftime(today, sizeof today, "%Y-%m-%d", &tmv);
+    date_write(first, tmv.tm_year + 1900, tmv.tm_mon + 1, 1);
+    date_write(y_start, tmv.tm_year + 1900, 1, 1);
+    date_shift(first, -1, lm_to); // last day of the previous month
+    snprintf(lm_from, sizeof lm_from, "%.8s01", lm_to);
+
+    char q_today[96], q_month[96], q_lastm[96], q_year[96];
+    snprintf(q_today, sizeof q_today, "%sfrom=%s&to=%s",
+             period_pre, today, today);
+    snprintf(q_month, sizeof q_month, "%sfrom=%s&to=%s",
+             period_pre, first, today);
+    snprintf(q_lastm, sizeof q_lastm, "%sfrom=%s&to=%s",
+             period_pre, lm_from, lm_to);
+    snprintf(q_year, sizeof q_year, "%sfrom=%s&to=%s",
+             period_pre, y_start, today);
+
+    char href_pdf[224], href_docx[224], href_raw[256];
+    snprintf(href_pdf, sizeof href_pdf, "/reports/%s.pdf?%sfrom=%s&to=%s",
+             rep->id, period_pre, params->from, params->to);
+    snprintf(href_docx, sizeof href_docx,
+             "/reports/%s.docx?%sfrom=%s&to=%s",
+             rep->id, period_pre, params->from, params->to);
+    snprintf(href_raw, sizeof href_raw,
+             "/reports/%s.html?raw=1&%sfrom=%s&to=%s",
+             rep->id, period_pre, params->from, params->to);
+
+    bool dated = report_has_range(rep);
+
+#include "build/h_to_html/report/view.h"
+
+    render_page_footer(sb);
+    http_render_response(sc, 200, "text/html", sb_to_sv(*sb));
+}
+
 void serve_report_download(Serve_Context *sc) {
     static const char prefix[] = "/reports/";
     const size_t prefix_len = sizeof(prefix) - 1;
@@ -792,7 +1426,8 @@ void serve_report_download(Serve_Context *sc) {
     const char *ext = dot + 1;
     bool is_pdf = strcmp(ext, "pdf") == 0;
     bool is_docx = strcmp(ext, "docx") == 0;
-    if (!is_pdf && !is_docx) { serve_error(sc, 404); return; }
+    bool is_html = strcmp(ext, "html") == 0; // picker page (Stage 4)
+    if (!is_pdf && !is_docx && !is_html) { serve_error(sc, 404); return; }
     *dot = 0;
     for (char *q = id_ext; *q; ++q) {
         char ch = *q;
@@ -803,9 +1438,19 @@ void serve_report_download(Serve_Context *sc) {
     const Report_Def *rep = report_find(id_ext);
     if (!rep) { serve_error(sc, 404); return; }
 
+    // Stage 4/5 (wiki/finance.md 4.4): ?from=&to= bound every dated report
+    // and ?period= picks its bucket; a malformed or unknown value is a typo
+    // (400), not a silent ignore.
+    Report_Params params;
+    if (!report_params(sc->query_string, rep, &params)) {
+        serve_error(sc, 400);
+        return;
+    }
+    if (is_html) { serve_report_html(sc, rep, &params); return; }
+
     String_Builder html = {0};
     size_t n_rows = 0;
-    if (!report_build_html(rep, &html, &n_rows)) {
+    if (!report_build_html(rep, &html, &n_rows, &params)) {
         sb_free(html);
         serve_error(sc, 500);
         return;

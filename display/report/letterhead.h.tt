@@ -1,8 +1,8 @@
 <p align="center" style="font-family:'Khmer OS Muol'; margin:0">
-  ព្រះរាជាណាចក្រកម្ពុជា
+  <c> ESCAPED(tr("report.lh_country", "ព្រះរាជាណាចក្រកម្ពុជា")); </c>
 </p>
 <p align="center" style="font-family:'Khmer OS Muol'; margin:0">
-  ជាតិ សាសនា ព្រះមហាក្សត្រ
+  <c> ESCAPED(tr("report.lh_motto", "ជាតិ សាសនា ព្រះមហាក្សត្រ")); </c>
 </p>
 <table width="100%" border="0" cellspacing="0" cellpadding="0">
   <tr>
@@ -20,13 +20,13 @@
       <c> ESCAPED(report_shop_name()); </c>
     </td>
     <td align="right" width="45%">
-      ពី ក្រុមបច្ចេកទេស
-      <br>ទៅ ខណះគ្រប់គ្រង
+      <c> ESCAPED(tr("report.lh_from", "ពី ក្រុមបច្ចេកទេស")); </c>
+      <br><c> ESCAPED(tr("report.lh_to", "ទៅ ខណះគ្រប់គ្រង")); </c>
     </td>
   </tr>
 </table>
 <p align="center" style="margin:8px 0">
   <b>
-    <c> ESCAPED(rep->khmer_title); </c>
+    <c> ESCAPED(report_title(rep)); </c>
   </b>
 </p>
