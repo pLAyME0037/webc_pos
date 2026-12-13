@@ -1,9 +1,14 @@
 #include "ledger.h"
 
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "third_party/nob/nob.h"
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
 #include "src/pos/pos_util.h"
+#include "src/pos/stock_flow.h"
 #include "src/http/utils.h"
 
 // =========================================================================
@@ -12,64 +17,41 @@
 // the free enum ORDER | PURCHASE | ADJUST | RETURN; note stays on its
 // DEFAULT NULL (not a form column).
 //
-// Phase 1: append-only history. Quantities are milli-units (1000 = 1),
-// money is integer KHR, created_by (users.id) is NOT NULL - the form
-// carries it, empty -> the first seeded user (same deterministic
-// fallback the shop checkout uses for its org/staff). No soft-delete:
-// stock_ledger has no deleted_at and never will.
+// One write funnel (wiki/finance.md 4.1): the form's qty_change is a
+// delta, not a fact - balance_after is computed from the live row and
+// the quantity moves with it, so the ledger and inventory_stocks can
+// never disagree. created_by (users.id) is NOT NULL - the form carries
+// it, empty -> the signed-in user -> the first seeded user. No
+// soft-delete: stock_ledger has no deleted_at and never will.
 // =========================================================================
 
 static bool create_pos_ledger(db_t *db, String_View *fields, size_t count) {
     if (count < 6) return false;
     // fields: reference_type, reference_id, qty_change_milli,
-    //         balance_after_milli, created_by (opt), stock_id (opt)
-    String_View created_by = fields[4];
-    char fallback[64];
-    if (created_by.count == 0) {
-        // Copy the id out before finalize: sqlite column text dies with
-        // the statement, and a dangling bind would fail the users FK.
-        sql_stmt st = {0};
-        if (sql_prepare(db,
-                "SELECT id FROM users ORDER BY id LIMIT 1;", &st)
-            && sql_step(&st) == SQL_ROW
-            && sql_col_text(&st, 0)) {
-            snprintf(fallback, sizeof fallback, "%s",
-                     sql_col_text(&st, 0));
-            created_by = sv_from_cstr(fallback);
-        }
-        sql_finalize(&st);
-        if (created_by.count == 0) return false;
+    //         balance_after_milli (ignored: stock_move computes it),
+    //         created_by (opt), stock_id (opt)
+    String_View stock_id = fields[5];
+    if (stock_id.count == 0) return false;
+    long long delta = fields[2].count
+        ? atoll(temp_sprintf("%.*s", (int) fields[2].count,
+                             fields[2].data)) : 0;
+    char err[192] = {0};
+    if (!stock_move(db,
+                    temp_sprintf("%.*s", (int) stock_id.count, stock_id.data),
+                    delta,
+                    temp_sprintf("%.*s", (int) fields[0].count, fields[0].data),
+                    fields[1].count
+                        ? temp_sprintf("%.*s", (int) fields[1].count,
+                                       fields[1].data) : NULL,
+                    0,
+                    fields[4].count
+                        ? temp_sprintf("%.*s", (int) fields[4].count,
+                                       fields[4].data) : NULL,
+                    NULL, NULL, err, sizeof err)) {
+        nob_log(NOB_ERROR, "ledger move: %s", err);
+        return false;
     }
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO stock_ledger "
-                         "(stock_id, reference_type, reference_id, "
-                          "qty_change_milli, balance_after_milli, "
-                          "created_by) "
-                         "VALUES (?, ?, ?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO stock_ledger "
-                         "(stock_id, reference_type, reference_id, "
-                          "qty_change_milli, balance_after_milli, "
-                          "created_by) "
-                         "VALUES (?, ?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO stock_ledger "
-                         "(stock_id, reference_type, reference_id, "
-                          "qty_change_milli, balance_after_milli, "
-                          "created_by) "
-                         "VALUES ($1, $2, $3, $4, $5, $6);",
-    };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))      return_defer(false);
-    if (!sql_bind(&stmt, 1, sql_fgsv(fields[5])))  return_defer(false);  // stock
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[0])))    return_defer(false);  // type
-    if (!sql_bind(&stmt, 3, sql_fgsv(fields[1])))  return_defer(false);  // ref id
-    if (!sql_bind(&stmt, 4, sql_num(fields[2])))   return_defer(false);  // change
-    if (!sql_bind(&stmt, 5, sql_num(fields[3])))   return_defer(false);  // balance
-    if (!sql_bind(&stmt, 6, SQL_SV(created_by)))   return_defer(false);  // user
-    if (!sql_final_step(&stmt))                    return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return true;
 }
 
 // stock_id is never UPDATEd (a log entry belongs to its stock row);

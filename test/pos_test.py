@@ -244,8 +244,13 @@ def main():
     t.chk("dashboard KPI strip",
           all(s in dash for s in ("Net sales (7d)", "Transactions (7d)",
                                   "Low stock", "Open shifts")), True)
-    t.chk("dashboard attention line drills to stocks",
-          "at or below minimum stock" in dash, True)
+    # Stage 6 replaced the manager's single attention line with the
+    # deep-linked queue (one row per risk; the DRAFT row needs SD.FINANCE).
+    t.chk("dashboard manager queue = 5 deep-linked rows",
+          dash.count('class="flex items-center justify-between gap-2 '
+                     'border-l-2'), 5)
+    t.chk("manager queue has no DRAFT row (no SD.FINANCE)",
+          "/pos/finance?status=DRAFT" in dash, False)
     t.chk("dashboard 7-day bars", dash.count('style="height:') >= 7, True)
     t.chk("dashboard recent orders rows",
           dash.count("data-order-row") >= 1, True)
@@ -1112,19 +1117,26 @@ def main():
                  (sid2,)),
           (7000,))
 
-    # ledger via child form (stock_id in the query string)
+    # ledger via child form (stock_id in the query string). qty_change is a
+    # delta through the stock_move() funnel: balance_after is computed from
+    # the live row (7000 + 5000), never taken from the form.
     st, _, _ = c.post_urlencoded(
         f"/pos/ledger/create?stock_id={sid2}&redirect=/pos/stocks",
         {"reference_type": "ADJUST", "reference_id": "",
          "qty_change_milli": "5000", "balance_after_milli": "5000"})
     t.chk("ledger create (child, fk via query)", st, 302)
     lid = db_row("SELECT id FROM stock_ledger "
-                 "WHERE stock_id = ? AND reference_type = 'ADJUST'",
+                 "WHERE stock_id = ? AND reference_type = 'ADJUST' "
+                 "AND qty_change_milli = 5000",
                  (sid2,))[0]
     t.chk("ledger row db (change/balance, note default)",
           db_row("SELECT qty_change_milli, balance_after_milli, note "
                  "FROM stock_ledger WHERE id = ?", (lid,)),
-          (5000, 5000, None))
+          (5000, 12000, None))
+    t.chk("ledger move took the quantity with it",
+          db_row("SELECT quantity_milli FROM inventory_stocks WHERE id = ?",
+                 (sid2,)),
+          (12000,))
 
     st, body, _ = c.get("/pos/stocks")
     html = body.decode()
@@ -1426,6 +1438,16 @@ def main():
            and b'data-md-op="restore"' not in body), True)
 
     # ---- /pos/finance (read_only) ----------------------------------------
+    # wiki/finance.md 4.3: SD.FINANCE moved off the manager onto the
+    # SD-FINANCE role, so the manager session is now gated out and the
+    # page is read from sd.staff9's finance session instead.
+    st, body, _ = c.get("/pos/finance")
+    t.chk("manager /pos/finance gated (SD.FINANCE moved off manager)",
+          st, 403)
+    t.chk("manager 403 names required perm", b"SD.FINANCE" in body, True)
+
+    st, _ = c.login_as("sd.staff9", "posadmin1")
+    t.chk("finance staff login redirects", st, 303)
     st, body, _ = c.get("/pos/finance")
     html = body.decode()
     t.chk("finance page (read_only)", st, 200)
@@ -1442,6 +1464,390 @@ def main():
           c.req("POST", "/pos/finance/create",
                 b"a=b", {"Content-Type": "application/x-www-form-urlencoded"})[0],
           404)
+    t.chk("finance nav shows the Finance link",
+          'href="/pos/finance"' in html, True)
+    t.chk("finance staff cannot sell (no SD.SELL)",
+          c.get("/pos/sale")[0], 403)
+
+    # ---- Stage 5: finance workspace (wiki/finance.md 4.2) ---------------
+    # Lines child tab: sd-je-sale's two posted lines render with their
+    # account codes (md_fk_display resolves account_id -> account_code).
+    t.chk("finance Lines child tab",
+          ('data-tab="journal_lines"' in html and "Lines" in html), True)
+    t.chk("finance Lines header (6 cols + actions)",
+          child_thead(html, "journal_lines"), 7)
+    m = re.search(r'id="mc-tbody-journal_lines-sd-je-sale"[^>]*>'
+                  r"(.*?)</tbody>", html, re.S)
+    lines_html = m.group(1) if m else ""
+    t.chk("sd-je-sale drill-down = 2 line rows",
+          lines_html.count('class="md-edit-row'), 2)
+    t.chk("line rows show both accounts (1010 / 4010)",
+          ("1010" in lines_html and "4010" in lines_html), True)
+    t.chk("read_only: Lines tab has no add button",
+          html.count('class="add-child-btn') == 0, True)
+    t.chk("finance toolbar = 7 statements + periods",
+          all(x in html for x in (
+              'href="/reports/trial_balance.html"',
+              'href="/reports/income_statement.html"',
+              'href="/reports/balance_sheet.html"',
+              'href="/reports/ar_aging.html"',
+              'href="/reports/ap_aging.html"',
+              'href="/reports/budget_vs_actual.html"',
+              'href="/reports/payroll_run.html"',
+              'href="/pos/finance/periods"')), True)
+
+    # Fiscal period list + lock (Stage 5).
+    st, body, _ = c.get("/pos/finance/periods")
+    ph = body.decode()
+    t.chk("periods page", st, 200)
+    t.chk("periods header (6 cols)", th_count(ph), 6)
+    t.chk("periods show the seeded months with lock forms",
+          ph.count('action="/pos/finance/periods/FP-2026-') >= 10, True)
+    t.chk("periods lock button (Khmer)", "ចាក់សោ" in ph, True)
+    t.chk("periods link back to Finance", 'href="/pos/finance"' in ph, True)
+
+    # A period holding a DRAFT entry cannot lock: friendly 400 page
+    # (trg_fp_lock_guard would abort the UPDATE itself - see below).
+    st, hdr, body, _ = c.req_full(
+        "POST", "/pos/finance/periods/FP-2026-12/lock", b"",
+        {"Content-Type": "application/x-www-form-urlencoded"})
+    t.chk("lock FP-2026-12 (DRAFT sd-je-draft) -> 400", st, 400)
+    t.chk("400 explains the DRAFT reason", b"DRAFT" in body, True)
+    t.chk("failed lock did not change FP-2026-12",
+          db_row("SELECT status FROM fiscal_periods "
+                 "WHERE id='FP-2026-12'")[0], "OPEN")
+
+    # FP-2026-06 has only POSTED entries -> locks for real.
+    st, hdr, body, _ = c.req_full(
+        "POST", "/pos/finance/periods/FP-2026-06/lock", b"",
+        {"Content-Type": "application/x-www-form-urlencoded"})
+    t.chk("lock FP-2026-06 -> 303 back to the list",
+          (st, hdr.get("Location")), (303, "/pos/finance/periods"))
+    t.chk("lock stamped locked_by/locked_at (sd.staff9)",
+          db_row("SELECT status, locked_by FROM fiscal_periods "
+                 "WHERE id='FP-2026-06'"), ("LOCKED", "sd-user-9"))
+    st, body, _ = c.get("/pos/finance/periods")
+    ph = body.decode()
+    t.chk("locked period shows ចាក់សោ + locker",
+          ("ចាក់សោ" in ph and "sd-user-9" in ph), True)
+    t.chk("locked period has no lock button (status column only)",
+          'action="/pos/finance/periods/FP-2026-06/lock"' not in ph, True)
+    # re-lock is idempotent, not an error
+    st, hdr, _, _ = c.req_full(
+        "POST", "/pos/finance/periods/FP-2026-06/lock", b"",
+        {"Content-Type": "application/x-www-form-urlencoded"})
+    t.chk("re-lock of a locked period -> 303", st, 303)
+
+    # trg_je_validate_before_post: posting into the locked period aborts.
+    db_exec("INSERT INTO journal_entries (id, entry_no, org_unit_id, "
+            "period_id, entry_date, source_type, description, status, "
+            "created_by) VALUES ('sd-je-locktest', 'JE-LOCKTEST-1', "
+            "'sd-ou-phm', 'FP-2026-06', '2026-06-20', 'MANUAL_ADJ', "
+            "'lock test', 'DRAFT', 'sd-user-1')")
+    try:
+        posted = False
+        try:
+            db_exec("UPDATE journal_entries SET status='POSTED', "
+                    "posted_by='sd-user-1', "
+                    "posted_at='2026-06-20T00:00:00Z' "
+                    "WHERE id='sd-je-locktest'")
+            posted = True
+        except sqlite3.IntegrityError as e:
+            t.chk("posting into a locked period aborts (trigger)",
+                  "non-OPEN" in str(e), True)
+        t.chk("locked period rejected the posting", posted, False)
+    finally:
+        db_exec("DELETE FROM journal_entries WHERE id='sd-je-locktest'")
+        # unlock is deliberately unguarded (no unlock route): the test
+        # restores OPEN with direct SQL, like the plan's 4.5 prescribes.
+        db_exec("UPDATE fiscal_periods SET status='OPEN', locked_by=NULL, "
+                "locked_at=NULL WHERE id='FP-2026-06'")
+    t.chk("FP-2026-06 restored to OPEN",
+          db_row("SELECT status, locked_by FROM fiscal_periods "
+                 "WHERE id='FP-2026-06'"), ("OPEN", None))
+    # back to the manager session for everything below (sales, shifts, ...)
+    st, _ = c.login_as("sd.staff1", "posadmin1")
+    t.chk("manager re-login for the rest of the suite", st, 303)
+
+    # Seeder hygiene (wiki/finance.md 4.3): the seeded distribution is the
+    # table the gate reads (auth_gate/sidebar/page handlers all join
+    # role_permissions at runtime), so it must be duplicate-free and every
+    # seeded SD.* code must be reachable by at least one live role.
+    t.chk("role_permissions: no duplicate (role_id, permission_id)",
+          db_row("SELECT COUNT(*) FROM (SELECT role_id, permission_id "
+                 "FROM role_permissions WHERE deleted_at IS NULL "
+                 "GROUP BY role_id, permission_id "
+                 "HAVING COUNT(*) > 1)")[0], 0)
+    t.chk("every seeded SD.* perm held by >=1 live role",
+          db_row("SELECT COUNT(DISTINCT p.perm_code) FROM permissions p "
+                 "JOIN role_permissions rp ON rp.permission_id = p.id "
+                 "JOIN roles r ON r.id = rp.role_id "
+                 "WHERE p.perm_code LIKE 'SD.%' AND p.deleted_at IS NULL "
+                 "AND r.deleted_at IS NULL AND rp.deleted_at IS NULL "
+                 "AND p.id LIKE 'sd-perm-%'")[0], 10)
+    # 0017_role_perm_cleanup: one role family (SD-* codes only) and every
+    # seeded permission - SD.* and enterprise alike - reachable by at least
+    # one live role. Before 0017 the 12 FIN_*/PAYROLL_*/EXP_* codes were
+    # granted to nobody and a duplicate ROLE_* family sat in roles.
+    t.chk("no orphan ROLE_* family rows remain (0017)",
+          db_row("SELECT COUNT(*) FROM roles WHERE id LIKE 'ROLE_%'")[0], 0)
+    t.chk("approval_rules point at sd-role-* family (0017)",
+          db_row("SELECT COUNT(*) FROM approval_rules "
+                 "WHERE required_role_id LIKE 'ROLE_%'")[0], 0)
+    t.chk("every seeded permission held by >=1 live role (0017)",
+          db_row("SELECT COUNT(DISTINCT p.perm_code) FROM permissions p "
+                 "JOIN role_permissions rp ON rp.permission_id = p.id "
+                 "JOIN roles r ON r.id = rp.role_id "
+                 "WHERE p.deleted_at IS NULL "
+                 "AND r.deleted_at IS NULL AND rp.deleted_at IS NULL")[0],
+          db_row("SELECT COUNT(*) FROM permissions "
+                 "WHERE deleted_at IS NULL")[0])
+    t.chk("manager holds shift-approve + expense-manager (0017)",
+          db_row("SELECT COUNT(DISTINCT p.perm_code) FROM role_permissions rp "
+                 "JOIN roles r ON r.id = rp.role_id "
+                 "JOIN permissions p ON p.id = rp.permission_id "
+                 "WHERE r.role_code = 'SD-MANAGER' "
+                 "AND p.perm_code IN ('POS_SHIFT_APPROVE', "
+                 "'EXP_APPROVE_MANAGER')")[0], 2)
+    t.chk("finance holds its 6 enterprise grants (0017)",
+          db_row("SELECT COUNT(DISTINCT p.perm_code) FROM role_permissions rp "
+                 "JOIN roles r ON r.id = rp.role_id "
+                 "JOIN permissions p ON p.id = rp.permission_id "
+                 "WHERE r.role_code = 'SD-FINANCE' AND p.perm_code IN "
+                 "('FIN_GL_POST', 'FIN_PERIOD_LOCK', 'FIN_BANK_RECON', "
+                 "'FIN_BILL_PAY', 'PAYROLL_CREATE', "
+                 "'EXP_APPROVE_FINANCE')")[0], 6)
+    t.chk("owner holds its 4 approval grants (0017)",
+          db_row("SELECT COUNT(DISTINCT p.perm_code) FROM role_permissions rp "
+                 "JOIN roles r ON r.id = rp.role_id "
+                 "JOIN permissions p ON p.id = rp.permission_id "
+                 "WHERE r.role_code = 'SD-OWNER' AND p.perm_code IN "
+                 "('FIN_BILL_APPROVE', 'PAYROLL_APPROVE', "
+                 "'EXP_APPROVE_EXEC', 'FIN_INVESTOR_MANAGE')")[0], 4)
+
+    # ---- Stage 3: sidebar <-> route rule <-> permissions table agree -----
+    # The nav's prem strings and auth.c's perm_rules are two hardcoded
+    # copies of the same contract; when they drift (a nav prem with no
+    # rule, a rule naming a permission nobody seeded) the gate and the
+    # sidebar disagree - a visible dead link or an invisible open route.
+    project = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(project, "display", "component", "sidebar.h.tt"),
+              encoding="utf-8") as f:
+        nav_src = f.read()
+    with open(os.path.join(project, "src", "auth", "auth.c"),
+              encoding="utf-8") as f:
+        auth_src = f.read()
+    nav_items = re.findall(
+        r'nav_items_add\(&new_navs,\s*[^,]+,\s*"([^"]+)",\s*"[^"]+",\s*'
+        r'("[^"]*"|NULL)', nav_src)
+    nav_prem_paths = [(p, q[1:-1]) for p, q in
+                      ((m.group(1), m.group(2)) for m in re.finditer(
+                          r'nav_items_add\(&new_navs,\s*[^,]+,\s*"([^"]+)",'
+                          r'\s*"[^"]+",\s*("[^"]*"|NULL)', nav_src))
+                      if q != "NULL"]
+    rule_pairs = re.findall(r'\{\s*"(/[^"]+)",\s*"([^"]+)"\s*\}', auth_src)
+    t.chk("sidebar has nav items to check", len(nav_items) >= 30, True)
+    t.chk("perm_rules table parsed", len(rule_pairs) >= 25, True)
+
+    def rule_for(path):
+        for pre, perm in rule_pairs:
+            if path == pre or path.startswith(pre + "/"):
+                return perm
+        return None
+
+    # every /pos nav prem must be backed by a rule with the SAME code
+    mismatched = [f"{p}:{q}" for p, q in nav_prem_paths
+                  if p.startswith("/pos/") and rule_for(p) != q]
+    t.chk("every /pos nav prem matches its route rule", mismatched, [])
+    # every prem named anywhere (nav or rules) exists in permissions
+    named = {q for _, q in nav_prem_paths} | {p for _, p in rule_pairs}
+    missing = sorted(code for code in named
+                     if not db_row("SELECT COUNT(*) FROM permissions "
+                                   "WHERE perm_code = ? AND deleted_at IS NULL",
+                                   (code,))[0])
+    t.chk("every named permission is seeded", missing, [])
+    t.chk("manager no longer holds SD.FINANCE",
+          db_row("SELECT COUNT(*) FROM role_permissions rp "
+                 "JOIN roles r ON r.id = rp.role_id "
+                 "JOIN permissions p ON p.id = rp.permission_id "
+                 "WHERE r.role_code = 'SD-MANAGER' "
+                 "AND p.perm_code = 'SD.FINANCE'")[0], 0)
+    t.chk("SD-FINANCE role holds FINANCE + REPORT.VIEW",
+          db_row("SELECT COUNT(DISTINCT p.perm_code) FROM role_permissions rp "
+                 "JOIN roles r ON r.id = rp.role_id "
+                 "JOIN permissions p ON p.id = rp.permission_id "
+                 "WHERE r.role_code = 'SD-FINANCE' "
+                 "AND p.perm_code IN ('SD.FINANCE', 'SD.REPORT.VIEW')")[0],
+          2)
+    t.chk("SD-OWNER role holds FINANCE + REPORT + AUDIT",
+          db_row("SELECT COUNT(DISTINCT p.perm_code) FROM role_permissions rp "
+                 "JOIN roles r ON r.id = rp.role_id "
+                 "JOIN permissions p ON p.id = rp.permission_id "
+                 "WHERE r.role_code = 'SD-OWNER' "
+                 "AND p.perm_code IN ('SD.FINANCE', 'SD.REPORT.VIEW', "
+                 "'SD.AUDIT')")[0], 3)
+
+    # ---- Stage 6: dashboard queue + deep links + kind 4 (wiki/finance.md 4.4)
+    # Manager center: the single attention line became a queue of rows,
+    # each a deep link into a pre-filtered MD page (flag mechanism in
+    # master_child.c), each count matching direct SQL.
+    st, body, _ = c.get("/dashboard")
+    dash = body.decode()
+    t.chk("manager dashboard = queue center", st, 200)
+    qrows = re.findall(
+        r'href="(/(?:pos|reports)[^"]+)"\s+class="flex items-center '
+        r'justify-between gap-2 border-l-2', dash)
+    t.chk("manager queue = 5 deep-linked rows (DRAFT gated out)",
+          len(qrows), 5)
+    t.chk("manager queue hrefs = the five flag pages", sorted(qrows),
+          sorted(["/pos/stocks?below_min=1", "/pos/stocks?out=1",
+                  "/pos/shifts?status=SUBMITTED",
+                  "/pos/deliveries?status=pending",
+                  "/pos/alerts?unread=1"]))
+    t.chk("manager queue rows all answer 200",
+          all(c.get(h)[0] == 200 for h in qrows), True)
+
+    def qcount(label):
+        m = re.search(re.escape(label) + r".*?(\d+)\s*&rarr;", dash, re.S)
+        return int(m.group(1)) if m else None
+
+    def md_rows(path):
+        st2, b2, _ = c.get(path)
+        if st2 != 200:
+            return (st2, None)
+        # master rows only: child rows (journal_lines, stock_ledger) carry
+        # data-row-id too and render whenever their table has rows.
+        return (st2, len(re.findall(
+            r'<tr class="hover:bg-gray-100 dark:hover:bg-gray-700"\s+'
+            r'data-row-id="', b2.decode())))
+
+    t.chk("queue low count == SQL",
+          qcount("Products at/below minimum"),
+          db_row("SELECT COUNT(*) FROM inventory_stocks WHERE "
+                 "deleted_at IS NULL AND "
+                 "quantity_milli <= min_threshold_milli")[0])
+    t.chk("queue out count == SQL",
+          qcount("Products out of stock"),
+          db_row("SELECT COUNT(*) FROM inventory_stocks WHERE "
+                 "deleted_at IS NULL AND quantity_milli <= 0")[0])
+    t.chk("queue submitted-shift count == SQL",
+          qcount("Shifts awaiting approval"),
+          db_row("SELECT COUNT(*) FROM pos_shifts "
+                 "WHERE status = 'SUBMITTED'")[0])
+    t.chk("queue pending-delivery count == SQL",
+          qcount("Deliveries pending"),
+          db_row("SELECT COUNT(*) FROM deliveries WHERE "
+                 "deleted_at IS NULL AND delivery_status = 'pending'")[0])
+    t.chk("queue unseen-alert count == SQL",
+          qcount("Alerts unseen"),
+          db_row("SELECT COUNT(*) FROM system_alerts WHERE "
+                 "deleted_at IS NULL AND is_seen = 0")[0])
+
+    t.chk("manager stock widgets (links into 4.1 reports)",
+          all(x in dash for x in
+              ("FIFO stock value", "Reorder list", "Shrinkage (this month)")),
+          True)
+    t.chk("manager KPI hrefs", all(x in dash for x in (
+          'href="/reports/sales_summary.html"',
+          'href="/reports/daily_orders.html"',
+          'href="/pos/stocks?below_min=1"', 'href="/pos/shifts"')), True)
+
+    # The flag filters actually filter: row counts vs the same SQL the
+    # queue used (pages paginate at 20, hence the min()).
+    n_low = db_row("SELECT COUNT(*) FROM inventory_stocks WHERE "
+                   "deleted_at IS NULL AND "
+                   "quantity_milli <= min_threshold_milli")[0]
+    t.chk("?below_min=1 filters the stock list",
+          md_rows("/pos/stocks?below_min=1"), (200, min(n_low, 20)))
+    n_out = db_row("SELECT COUNT(*) FROM inventory_stocks WHERE "
+                   "deleted_at IS NULL AND quantity_milli <= 0")[0]
+    t.chk("?out=1 filters the stock list",
+          md_rows("/pos/stocks?out=1"), (200, min(n_out, 20)))
+    n_sub = db_row("SELECT COUNT(*) FROM pos_shifts "
+                   "WHERE status = 'SUBMITTED'")[0]
+    t.chk("?status=SUBMITTED filters the shift list",
+          md_rows("/pos/shifts?status=SUBMITTED"), (200, min(n_sub, 20)))
+    n_pend = db_row("SELECT COUNT(*) FROM deliveries WHERE "
+                    "deleted_at IS NULL AND delivery_status = 'pending'")[0]
+    t.chk("?status=pending filters the delivery list",
+          md_rows("/pos/deliveries?status=pending"), (200, min(n_pend, 20)))
+    n_unr = db_row("SELECT COUNT(*) FROM system_alerts WHERE "
+                   "deleted_at IS NULL AND is_seen = 0")[0]
+    t.chk("?unread=1 filters the alert list",
+          md_rows("/pos/alerts?unread=1"), (200, min(n_unr, 20)))
+    # A hostile {v} value fails the charset check: the filter is dropped,
+    # never interpolated - the page still renders (200).
+    t.chk("hostile flag value never reaches SQL",
+          c.get("/pos/shifts?status=SUBMITTED'%20OR%201%3D1--")[0], 200)
+    t.chk("manager DRAFT deep link gated (no SD.FINANCE)",
+          c.get("/pos/finance?status=DRAFT")[0], 403)
+
+    # Finance/Owner workspace (kind 4): cash in both drawer currencies,
+    # the DRAFT backlog, AP/AR due this week, the balance chip, the
+    # current period + budget burn - every KPI a working link.
+    st, _ = c.login_as("sd.staff9", "posadmin1")
+    t.chk("finance re-login for kind 4", st, 303)
+    st, body, _ = c.get("/dashboard")
+    fin = body.decode()
+    t.chk("finance kind-4 dashboard", st, 200)
+    t.chk("finance workspace center", "Finance workspace" in fin, True)
+    t.chk("finance KPI strip", all(x in fin for x in (
+          "Cash (KHR)", "Cash (USD)", "DRAFT entries", "AR due (7d)",
+          "AP due (7d)", "Trial balance")), True)
+    t.chk("finance queue has the DRAFT row",
+          "Journal entries in DRAFT" in fin, True)
+    t.chk("finance queue drops stock rows (no SD.STOCK.ADJUST)",
+          "Products at/below minimum" not in fin, True)
+    t.chk("finance period card + budget burn",
+          ("Fiscal period" in fin and "Budget burn" in fin), True)
+    fin_hrefs = sorted(set(re.findall(
+        r'href="(/(?:pos|reports)[^"]+)"', fin)))
+    t.chk("every finance dashboard href answers 200",
+          all(c.get(h)[0] == 200 for h in fin_hrefs), True)
+    # KPI values come from live SQL, not decoration.
+    cash_khr = db_row("SELECT COALESCE(SUM(CASE WHEN l.entry_type='DEBIT' "
+                      "THEN l.amount_minor ELSE -l.amount_minor END),0) "
+                      "FROM journal_lines l JOIN journal_entries e "
+                      "ON e.id = l.journal_entry_id "
+                      "WHERE e.status='POSTED' "
+                      "AND l.account_id='COA_1010'")[0]
+    m = re.search(r"Cash \(KHR\).*?>([\d,]+) KHR<", fin, re.S)
+    t.chk("cash KPI == ledger SQL",
+          bool(m) and int(m.group(1).replace(",", "")) == cash_khr, True)
+    drafts = db_row("SELECT COUNT(*) FROM journal_entries "
+                    "WHERE status='DRAFT'")[0]
+    m = re.search(r"DRAFT entries.*?>(\d+)<", fin, re.S)
+    t.chk("DRAFT KPI == SQL", bool(m) and int(m.group(1)) == drafts, True)
+    t.chk("finance DRAFT deep link filters the journal list",
+          md_rows("/pos/finance?status=DRAFT"), (200, min(drafts, 20)))
+
+    st, _ = c.login_as("sd.staff10", "posadmin1")
+    t.chk("owner re-login for kind 4", st, 303)
+    st, body, _ = c.get("/dashboard")
+    own = body.decode()
+    t.chk("owner = owner workspace", "Owner workspace" in own, True)
+    t.chk("owner queue = DRAFT + alerts, no stock rows",
+          ("Journal entries in DRAFT" in own and "Alerts unseen" in own
+           and "Products out of stock" not in own), True)
+
+    # back to the manager session for everything below (sales, shifts, ...)
+    st, _ = c.login_as("sd.staff1", "posadmin1")
+    t.chk("manager re-login after Stage 6", st, 303)
+
+    # ---- Stage 7: GRN receive page ships dev-env only (wiki/finance.md 4.2)
+    # The suite server runs WITHOUT WEBC_DEV: neither route may exist and
+    # the nav entry must not render - the production shape. The dev-on
+    # behaviour (receiving -> GRN -> FIFO lot -> consolidated journal) is
+    # covered by the standalone Stage 7 smoke in the dev log.
+    t.chk("GET /pos/receive 404 without WEBC_DEV",
+          c.get("/pos/receive")[0], 404)
+    t.chk("POST /pos/receive/<id>/confirm 404 without WEBC_DEV",
+          c.req_full("POST", "/pos/receive/PO-NOPE/confirm", b"",
+                     {"Content-Type": "application/x-www-form-urlencoded"})
+          [0], 404)
+    st, body, _ = c.get("/dashboard")
+    t.chk("manager nav has no Receive entry (dev flag off)",
+          'href="/pos/receive"' not in body.decode(), True)
 
     # ---- Phase 2 Stage C: FIFO lots + journal posting + SoD (0016) -------
     # Two dedicated products (ids sort after sd-*, so the shop's product
@@ -2141,6 +2547,16 @@ def main():
           (bool(row) and "Chanthou" in row and "ORD-POS-1" in row), True)
     t.chk("alert flags cell = 2 parts",
           len(re.findall(r'<span class="text-xs', row.split("</td>")[4])), 2)
+    # 0017 Stage 5: TEXTAREA cells render through md_cell_textarea - a JSON
+    # payload collapses to one line behind an entry-count badge with the
+    # full value in a title tooltip, never a bare dump that opens the row.
+    pay = row.split("</td>")[5] if len(row.split("</td>")) > 5 else ""
+    t.chk("alert payload cell carries full-value title tooltip",
+          'title="' in pay, True)
+    t.chk("alert payload JSON badge = {…} 1 entry",
+          "{&hellip;} 1" in pay, True)
+    t.chk("alert payload value is single-line mono (no raw dump)",
+          'class="truncate font-mono text-[11px]"' in pay, True)
 
     st, _, _ = c.post_urlencoded(
         f"/pos/alerts/{al5g}/update?redirect=/pos/alerts",
@@ -2218,8 +2634,8 @@ def main():
           ("របាយការណ៍លក់និងដឹកជញ្ជូន" in html
            and "ចំណាត់ថ្នាក់កំពូលផលិតផល" in html
            and "របាយការណ៍ស្តុកទាប" in html), True)
-    t.chk("reports index pdf+docx links (4 reports)",
-          html.count('href="/reports/'), 8)
+    t.chk("reports index view+pdf+docx links (14 reports)",
+          html.count('href="/reports/'), 42)
     t.chk("reports sidebar group present (10 color-step headers)",
           html.count('bg-surface0/60 nav-label'), 10)
     t.chk("sales report view has seeded orders",
@@ -2250,6 +2666,87 @@ def main():
     t.chk("report docx attachment header",
           'attachment; filename="sales_summary.docx"'
           in hdr.get("Content-Disposition", ""), True)
+
+    # ---- Stage 4: date/period params (wiki/finance.md 4.4) --------------
+    st, body, _ = c.get("/reports/sales_summary.html")
+    html = body.decode()
+    t.chk("report view page (status + date picker)",
+          (st, 'name="from"' in html and 'name="to"' in html), (200, True))
+    t.chk("report view preset period links",
+          all(q in html for q in ("?from=", "ថ្ងៃនេះ", "ខែនេះ", "ខែមុន",
+                                  "ឆ្នាំនេះ")), True)
+    t.chk("report view downloads carry the range",
+          ('href="/reports/sales_summary.pdf?from=' in html
+           and 'href="/reports/sales_summary.docx?from=' in html), True)
+    t.chk("report view preview iframe",
+          ('<iframe' in html and 'raw=1' in html), True)
+
+    # the bound really filters: the seeded orders span ~2 weeks
+    st, body, _ = c.get("/reports/sales_summary.html"
+                        "?raw=1&from=2000-01-01&to=2100-01-01")
+    t.chk("wide range renders the seeded orders",
+          (st, b"SD-ORD-" in body), (200, True))
+    st, body, _ = c.get("/reports/sales_summary.html"
+                        "?raw=1&from=1970-01-01&to=1970-01-02")
+    t.chk("range outside the data renders no orders",
+          (st, b"SD-ORD-" in body), (200, False))
+    st, body, _ = c.get("/reports/sales_summary.html"
+                        "?from=1970-01-01&to=1970-01-02")
+    t.chk("empty range shows 0 rows on the view page",
+          (st, b"Rows: 0" in body), (200, True))
+
+    t.chk("malformed date -> 400",
+          c.get("/reports/sales_summary.html?from=2026-13-01")[0], 400)
+    t.chk("malformed date on a download -> 400",
+          c.get("/reports/sales_summary.pdf?from=nope")[0], 400)
+    t.chk("inverted range -> 400",
+          c.get("/reports/sales_summary.html"
+                "?from=2026-12-11&to=2026-01-01")[0], 400)
+
+    st, body, _ = c.get("/reports/low_stock.html")
+    html = body.decode()
+    t.chk("snapshot report has no picker",
+          (st, 'name="from"' not in html), (200, True))
+    t.chk("snapshot report still offers downloads",
+          ('href="/reports/low_stock.pdf' in html
+           and 'href="/reports/low_stock.docx' in html), True)
+
+    # ---- Stage 5: 7 statements + 3 stock reports (wiki/finance.md 4.1/4.2)
+    statements = ("trial_balance", "income_statement", "balance_sheet",
+                  "ar_aging", "ap_aging", "budget_vs_actual", "payroll_run")
+    for rid in statements + ("stock_flow", "stock_value",
+                             "stock_reconciliation"):
+        st, body, _ = c.get(
+            f"/reports/{rid}.html?from=2026-01-01&to=2026-12-31")
+        t.chk(f"statement view page {rid}",
+              (st, b"<iframe" in body), (200, True))
+        st, body, _ = c.get(
+            f"/reports/{rid}.html?raw=1&from=2026-01-01&to=2026-12-31")
+        t.chk(f"statement raw document {rid}", st, 200)
+
+    st, body, _ = c.get(
+        "/reports/income_statement.html?raw=1&from=2026-01-01&to=2026-12-31")
+    t.chk("income statement carries the seeded POS_SALE (1,250,000)",
+          b"1,250,000" in body, True)
+    st, body, _ = c.get(
+        "/reports/trial_balance.html?raw=1&from=2026-01-01&to=2026-12-31")
+    t.chk("trial balance carries the posted cash account (1010)",
+          b"1010" in body, True)
+
+    # stock_flow: ?period= picks a whitelisted bucket column (4.1)
+    st, body, _ = c.get("/reports/stock_flow.html?period=month")
+    html = body.decode()
+    t.chk("stock_flow bucket selector (4 whitelisted values)",
+          (st, html.count("<option") >= 4), (200, True))
+    t.chk("picked bucket is selected",
+          'value="month" selected' in html, True)
+    t.chk("downloads carry the bucket",
+          'href="/reports/stock_flow.pdf?period=month&amp;from=' in html,
+          True)
+    t.chk("unknown bucket -> 400",
+          c.get("/reports/stock_flow.html?period=bogus")[0], 400)
+    t.chk("bucket report has no date picker (not dated)",
+          'name="from"' not in html, True)
 
     t.chk("unknown report id -> 404", c.get("/reports/nope.pdf")[0], 404)
     t.chk("bad extension -> 404",
@@ -2294,6 +2791,175 @@ def main():
     t.chk("created_at cell = local wall-clock time (UTC +7)",
           want in body.decode(), True)
 
+    # ---- CSV import/export (wiki/finance.md 4.1 / 4.5) --------------------
+    # A product with exactly ONE stock row of its own: the pagination
+    # fixture above left 25 variant-less rows on POS-SKU-1, which the
+    # importer would (correctly) call ambiguous.
+    st, _ = c.login_as("sd.staff1", "posadmin1")
+    t.chk("csv: manager session (SD.STOCK.ADJUST)", st, 303)
+    kid2 = db_row("SELECT id FROM categories "
+                  "WHERE deleted_at IS NULL LIMIT 1")[0]
+    st, _, _ = c.post_urlencoded(
+        "/pos/products/create?redirect=/pos/products",
+        {"name": "CSV Test Product", "sku": "POS-CSV-1", "barcode": "",
+         "base_price_minor": "1000", "cost_price_minor": "800",
+         "tax_rate_bps": "0", "category_id": kid2,
+         "product_type_dict_id": ""})
+    t.chk("csv fixture product create", st, 302)
+    csv_pid = db_row("SELECT id FROM products WHERE sku = ?",
+                     ("POS-CSV-1",))[0]
+    db_exec("INSERT INTO inventory_stocks (org_unit_id, product_id, "
+            "quantity_milli, min_threshold_milli, max_threshold_milli) "
+            "VALUES ('pos-ou-1', ?, 5000, 2000, 90000)", (csv_pid,))
+    csv_sid = db_row("SELECT id FROM inventory_stocks WHERE product_id = ?",
+                     (csv_pid,))[0]
+
+    # -- toolbar on /pos/stocks ------------------------------------------
+    st, body, _ = c.get("/pos/stocks")
+    html = body.decode()
+    t.chk("stocks toolbar: export link",
+          'href="/pos/stocks/export.csv"' in html, True)
+    t.chk("stocks toolbar: movements date range",
+          ('action="/pos/stocks/movements.csv"' in html
+           and 'name="from"' in html and 'name="to"' in html), True)
+    t.chk("stocks toolbar: import form",
+          ('action="/pos/stocks/import"' in html
+           and 'name="csv"' in html), True)
+
+    # -- export ----------------------------------------------------------
+    st, hdr, body, ctype = c.req_full("GET", "/pos/stocks/export.csv")
+    t.chk("export.csv (status, type, attachment)",
+          (st, ctype.split(";")[0], hdr.get("Content-Disposition", "")),
+          (200, "text/csv", 'attachment; filename="stocks.csv"'))
+    text = body.decode()
+    t.chk("export.csv pinned header",
+          text.split("\r\n")[0],
+          "org_unit_id,sku,name,variant_id,quantity_milli,"
+          "min_threshold_milli,max_threshold_milli,fifo_value_khr")
+    t.chk("export.csv carries the fixture row (qty+thresholds+fifo 0)",
+          "pos-ou-1,POS-CSV-1,CSV Test Product,,5000,2000,90000,0" in text,
+          True)
+
+    # -- movements export ------------------------------------------------
+    st, hdr, body, ctype = c.req_full("GET", "/pos/stocks/movements.csv")
+    t.chk("movements.csv (status, type, header)",
+          (st, ctype.split(";")[0], body.decode().split("\r\n")[0]),
+          (200, "text/csv",
+           "created_at,stock_id,sku,reference_type,reference_id,"
+           "qty_change_milli,balance_after_milli,unit_cost_khr,"
+           "total_cost_khr,created_by,note"))
+    t.chk("movements.csv has history rows",
+          len(body.decode().split("\r\n")) > 2, True)
+    t.chk("movements.csv malformed date param -> 400",
+          c.get("/pos/stocks/movements.csv?from=2026-13")[0], 400)
+
+    # -- import ----------------------------------------------------------
+    def import_csv(csv_text):
+        return c.post_multipart(
+            "/pos/stocks/import", {},
+            {"csv": ("stocks.csv", csv_text.encode(), "text/csv")})
+
+    HDR = "org_unit_id,sku,quantity_milli\r\n"
+
+    st, body, _ = import_csv("")
+    t.chk("import: empty file part -> 400",
+          (st, b"No CSV supplied" in body), (400, True))
+
+    st, body, _ = import_csv("sku\r\nPOS-CSV-1\r\n")
+    t.chk("import: header without quantity_milli -> 400",
+          (st, b"Invalid header" in body), (400, True))
+
+    st, body, _ = import_csv(HDR + "pos-ou-1,POS-CSV-1\r\n")
+    t.chk("import: column count mismatch reported with its line",
+          (st, b'data-csv-reject="2"' in body
+           and b"expected 3 columns, got 2" in body), (400, True))
+
+    st, body, _ = import_csv(HDR + "pos-ou-1,NO-SUCH-SKU,1000\r\n")
+    t.chk("import: all rows rejected -> 400",
+          (st, b'data-csv-reject="2"' in body and b"unknown SKU" in body),
+          (400, True))
+
+    # Excel BOM on the happy path: the funnel takes the target quantity.
+    # org rides the row - the manager's session org is sd-ou-phm while the
+    # fixture stock lives in pos-ou-1 (the importer's session fallback
+    # would (correctly) find no row for it).
+    st, body, _ = import_csv("\ufeff" + HDR
+                             + "pos-ou-1,POS-CSV-1,12000\r\n")
+    t.chk("import: applied row (BOM stripped)", st, 200)
+    t.chk("import: applied summary",
+          b"Applied 1 row(s), 0 unchanged, 0 rejected." in body, True)
+    t.chk("import: quantity moved to the target",
+          db_row("SELECT quantity_milli FROM inventory_stocks "
+                 "WHERE id = ?", (csv_sid,)),
+          (12000,))
+    t.chk("import: funnel wrote an ADJUST ledger row",
+          db_row("SELECT balance_after_milli, note FROM stock_ledger "
+                 "WHERE stock_id = ? AND reference_type = 'ADJUST' "
+                 "ORDER BY created_at DESC, id DESC LIMIT 1", (csv_sid,)),
+          (12000, "CSV import line 2"))
+
+    st, body, _ = import_csv(HDR + "pos-ou-1,POS-CSV-1,12000\r\n")
+    t.chk("import: target == current -> unchanged, still 200",
+          (st, b"Applied 0 row(s), 1 unchanged, 0 rejected." in body),
+          (200, True))
+
+    st, body, _ = import_csv(HDR + "pos-ou-1,POS-CSV-1,13000\r\n"
+                             "pos-ou-1,POS-CSV-1,abc\r\n")
+    t.chk("import: partial batch applies the clean row", st, 200)
+    t.chk("import: partial summary",
+          b"Applied 1 row(s), 0 unchanged, 1 rejected." in body, True)
+    t.chk("import: bad line reported with its physical number",
+          (b'data-csv-reject="3"' in body and b"bad quantity" in body),
+          True)
+    t.chk("import: clean row landed",
+          db_row("SELECT quantity_milli FROM inventory_stocks "
+                 "WHERE id = ?", (csv_sid,)),
+          (13000,))
+
+    st, body, _ = import_csv(HDR + "pos-ou-1,POS-CSV-1,-500\r\n")
+    t.chk("import: negative quantity -> 400 + reason",
+          (st, b'data-csv-reject="2"' in body
+           and b"greater than zero" in body), (400, True))
+
+    st, body, _ = import_csv(HDR + "pos-ou-1,POS-CSV-1,0\r\n")
+    t.chk("import: zero quantity rejected",
+          (b'data-csv-reject="2"' in body
+           and b"greater than zero" in body), True)
+
+    st, body, _ = import_csv(HDR + "pos-ou-1,POS-CSV-1,1.5\r\n")
+    t.chk("import: decimal quantity rejected (integers only)",
+          (b'data-csv-reject="2"' in body
+           and b"integer milli-units required" in body), True)
+
+    st, body, _ = import_csv(HDR + "pos-ou-1,POS-CSV-1,14000\r\n"
+                             "pos-ou-1,POS-CSV-1,15000\r\n")
+    t.chk("import: duplicate target rejected, first row wins",
+          (st, b'data-csv-reject="3"' in body and b"duplicate row" in body
+           and db_row("SELECT quantity_milli FROM inventory_stocks "
+                      "WHERE id = ?", (csv_sid,)) == (14000,)),
+          (200, True))
+
+    st, _, _ = c.post_urlencoded(
+        "/pos/products/create?redirect=/pos/products",
+        {"name": "CSV No Stock", "sku": "POS-CSV-2", "barcode": "",
+         "base_price_minor": "1000", "cost_price_minor": "800",
+         "tax_rate_bps": "0", "category_id": kid2,
+         "product_type_dict_id": ""})
+    t.chk("csv fixture product without stock", st, 302)
+    st, body, _ = import_csv(HDR + "pos-ou-1,POS-CSV-2,1000\r\n")
+    t.chk("import: valid SKU without a stock row -> reject",
+          (st, b"no stock row" in body and b'data-csv-reject="2"' in body),
+          (400, True))
+
+    # two live stock rows for the same org+sku+variant: refuse to guess
+    db_exec("INSERT INTO inventory_stocks (org_unit_id, product_id, "
+            "quantity_milli) VALUES ('pos-ou-1', ?, 1000)", (csv_pid,))
+    st, body, _ = import_csv(HDR + "pos-ou-1,POS-CSV-1,20000\r\n")
+    t.chk("import: ambiguous stock rows -> reject",
+          (st, b"several stock rows" in body), (400, True))
+    db_exec("DELETE FROM inventory_stocks WHERE product_id = ? "
+            "AND quantity_milli = 1000", (csv_pid,))
+
     # ---- Phase 10/11/13/14/16 + finance: schema completeness (0001..0016) --
     want = sorted((
         "Migrations", "approval_logs", "approval_rules", "ar_invoices",
@@ -2327,9 +2993,94 @@ def main():
     got = sorted(db_row(
         "SELECT GROUP_CONCAT(name) FROM sqlite_master "
         "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")[0].split(","))
-    t.chk("all 88 tables exist after migrations 0001-0016", got, want)
+    t.chk("all 88 tables exist after migrations 0001-0018", got, want)
     t.chk("financial_ledgers dropped (replaced by the journal)",
           "financial_ledgers" in got, False)
+
+    # ---- Stage 7 (0018): raw Khmer in src/+display/ only as tr() fallbacks --
+    # tr() reads the languages/translations tables, so a static initializer
+    # cannot call it: the documented fallback tables keep their Khmer
+    # literal in source and pair it with an ASCII key at the consumption
+    # site (report_title/report_col_label/report_bucket_label, the finance
+    # toolbar, auth's signup_fields via display/auth/signup.h.tt). Every
+    # other Khmer byte in code or templates must sit inside a tr( ... )
+    # call or a comment; migrations/ and test fixtures are not scanned.
+    def _khmer_outside_tr(path, rel):
+        src = open(path, encoding="utf-8").read()
+        out, i, n = [], 0, len(src)
+        while i < n:
+            c = src[i]
+            if c == "/" and i + 1 < n and src[i + 1] == "/":
+                j = src.find("\n", i)
+                i = n if j < 0 else j
+                continue
+            if c == "/" and i + 1 < n and src[i + 1] == "*":
+                j = src.find("*/", i + 2)
+                seg = src[i:(j + 2) if j >= 0 else n]
+                out.append("\n" * seg.count("\n"))
+                i = n if j < 0 else j + 2
+                continue
+            if (src.startswith("tr(", i)
+                    and (i == 0 or not (src[i - 1].isalnum()
+                                        or src[i - 1] == "_"))):
+                depth, j, instr, esc = 0, i + 2, False, False
+                while j < n:
+                    ch = src[j]
+                    if instr:
+                        if esc:
+                            esc = False
+                        elif ch == "\\":
+                            esc = True
+                        elif ch == '"':
+                            instr = False
+                    elif ch == '"':
+                        instr = True
+                    elif ch == "(":
+                        depth += 1
+                    elif ch == ")":
+                        depth -= 1
+                        if depth == 0:
+                            j += 1
+                            break
+                    j += 1
+                i = j
+                continue
+            out.append(c)
+            i += 1
+        kh = re.compile(r"[ក-៿១-៩៛]")
+        hits, in_tbl, macro = [], False, False
+        for no, line in enumerate("".join(out).split("\n"), 1):
+            if in_tbl:                        # inside a fallback array
+                if "};" in line:
+                    in_tbl = False
+                continue
+            if macro:                         # REPORT_* #define continuation
+                if not line.rstrip().endswith("\\"):
+                    macro = False
+                continue
+            if re.search(r"(signup_fields|h_\w+|b_\w+)\[\] = \{", line):
+                in_tbl = True
+                continue
+            if re.match(r"\s*\.khmer_title\s*=", line):
+                continue
+            if re.match(r"\s*#define REPORT_(HEADER|FOOTER)_", line):
+                macro = line.rstrip().endswith("\\")
+                continue
+            if kh.search(line):
+                hits.append(f"{rel}:{no}: {line.strip()[:90]}")
+        return hits
+
+    _repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _kh_hits = []
+    for _sub in ("src", "display"):
+        for _root, _dirs, _files in os.walk(os.path.join(_repo, _sub)):
+            for _f in sorted(_files):
+                if _f.endswith((".c", ".h", ".tt")):
+                    _p = os.path.join(_root, _f)
+                    _kh_hits += _khmer_outside_tr(
+                        _p, os.path.relpath(_p, _repo))
+    t.chk("no raw Khmer outside tr() in src/ + display/ (0018)",
+          _kh_hits, [])
 
     ok = t.summary()
     sys.exit(0 if ok else 1)

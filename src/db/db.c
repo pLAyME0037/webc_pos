@@ -132,6 +132,16 @@ static const Migration migrations[] = {
         [SQL_MYSQL]    = "migrations/0016_finance_core/mysql.sql",
         [SQL_POSTGRES] = "migrations/0016_finance_core/postgres.sql",
     }},
+    { "0017_role_perm_cleanup", {
+        [SQL_SQLITE]   = "migrations/0017_role_perm_cleanup/sqlite3.sql",
+        [SQL_MYSQL]    = "migrations/0017_role_perm_cleanup/mysql.sql",
+        [SQL_POSTGRES] = "migrations/0017_role_perm_cleanup/postgres.sql",
+    }},
+    { "0018_report_i18n", {
+        [SQL_SQLITE]   = "migrations/0018_report_i18n/sqlite3.sql",
+        [SQL_MYSQL]    = "migrations/0018_report_i18n/mysql.sql",
+        [SQL_POSTGRES] = "migrations/0018_report_i18n/postgres.sql",
+    }},
 };
 
 /* Bootstrap table recording which migrations are already applied. It must

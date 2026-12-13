@@ -28,7 +28,7 @@ String_View page_query = sc->query_string;
             <c> if (rows->items[rc].children[ti].count == 0) { </c>
                 <tr>
                     <td colspan="<c> INT(config->children[ti].column_count + 1); </c>"
-                        class="px-3 py-1.5 text-sm text-gray-400 text-center">
+                        class="px-3 py-1.5 text-sm text-gray-400 dark:text-gray-500 text-center">
                         No records
                     </td>
                 </tr>

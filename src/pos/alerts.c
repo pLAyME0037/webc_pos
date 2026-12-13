@@ -149,6 +149,9 @@ void serve_pos_alerts(Serve_Context *sc) {
         .columns        = md_alerts_columns,
         .column_count   = md_alerts_columns_count,
         .soft_delete    = 1,
+        // Deep link from the dashboard queue: alerts nobody has seen
+        .flag_params    = (const char *const[]){ "unread", NULL },
+        .flag_where     = (const char *const[]){ "is_seen = 0", NULL },
     };
     serve_master_child(sc, &config);
 }

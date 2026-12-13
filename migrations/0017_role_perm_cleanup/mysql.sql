@@ -1,0 +1,43 @@
+-- ============================================================================
+-- 0017_role_perm_cleanup -- one role family, full permission distribution
+-- (MySQL port).
+--
+-- 0016 seeded a second role family (ROLE_ADMIN/MANAGER/FINANCE/OWNER) that
+-- duplicates sd-role-manager/finance/owner and holds zero permissions and
+-- zero user links, plus 12 enterprise permissions (FIN_*, PAYROLL_*, EXP_*,
+-- POS_SHIFT_APPROVE) granted to NO role.
+--
+-- This migration re-points approval_rules at the sd-role-* family, deletes
+-- the 4 orphan ROLE_* rows, and grants the 12 orphan permissions:
+--   manager = POS_SHIFT_APPROVE, EXP_APPROVE_MANAGER
+--   finance = FIN_GL_POST, FIN_PERIOD_LOCK, FIN_BANK_RECON, FIN_BILL_PAY,
+--             PAYROLL_CREATE, EXP_APPROVE_FINANCE
+--   owner   = FIN_BILL_APPROVE, PAYROLL_APPROVE, EXP_APPROVE_EXEC,
+--             FIN_INVESTOR_MANAGE
+--   driver  = none (dashboard + deliveries are ungated by design)
+-- NOTE: no semicolons inside comments (the runner splits on the semicolon).
+-- ============================================================================
+
+UPDATE approval_rules SET required_role_id = 'sd-role-manager'
+ WHERE required_role_id = 'ROLE_MANAGER';
+UPDATE approval_rules SET required_role_id = 'sd-role-finance'
+ WHERE required_role_id = 'ROLE_FINANCE';
+UPDATE approval_rules SET required_role_id = 'sd-role-owner'
+ WHERE required_role_id = 'ROLE_OWNER';
+
+DELETE FROM roles
+ WHERE id IN ('ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_FINANCE', 'ROLE_OWNER');
+
+INSERT IGNORE INTO role_permissions (id, role_id, permission_id) VALUES
+    ('sd-rp-17-m1', 'sd-role-manager', 'PERM_SHIFT_APPROVE'),
+    ('sd-rp-17-m2', 'sd-role-manager', 'PERM_EXP_MGR'),
+    ('sd-rp-17-f1', 'sd-role-finance', 'PERM_GL_POST'),
+    ('sd-rp-17-f2', 'sd-role-finance', 'PERM_PERIOD_LOCK'),
+    ('sd-rp-17-f3', 'sd-role-finance', 'PERM_BANK_RECON'),
+    ('sd-rp-17-f4', 'sd-role-finance', 'PERM_BILL_PAY'),
+    ('sd-rp-17-f5', 'sd-role-finance', 'PERM_PAYROLL_RUN'),
+    ('sd-rp-17-f6', 'sd-role-finance', 'PERM_EXP_FIN'),
+    ('sd-rp-17-o1', 'sd-role-owner', 'PERM_BILL_APPROVE'),
+    ('sd-rp-17-o2', 'sd-role-owner', 'PERM_PAYROLL_APPROVE'),
+    ('sd-rp-17-o3', 'sd-role-owner', 'PERM_EXP_EXEC'),
+    ('sd-rp-17-o4', 'sd-role-owner', 'PERM_INV_EQUITY');

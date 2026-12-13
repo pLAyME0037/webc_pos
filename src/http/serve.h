@@ -45,6 +45,12 @@ bool http_cookie_find(Serve_Context *sc, const char *name, String_View *out);
 void http_set_cookie(Serve_Context *sc, const char *value);
 void render_page_shell(Serve_Context *sc, String_View title, String_View content);
 void serve_error(Serve_Context *sc, int status_code);
+// Deployment flag (wiki/finance.md Stage 7): WEBC_DEV=1 turns on
+// developer-only routes and their nav entries - today the GRN receive
+// page (/pos/receive). Production never sets it, so the route 404s and
+// the sidebar entry does not exist. Read live from the environment so a
+// test server can flip it per process.
+bool webc_dev_mode(void);
 void serve_resource(Serve_Context *sc, const char *resource_path, const char *content_type);
 void serve_ok(Serve_Context *sc);
 void sb_append_html_escaped(String_Builder *sb, const char *s);

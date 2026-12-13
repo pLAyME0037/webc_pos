@@ -48,7 +48,7 @@
                     form="md-query-form"
                     title="<c> ESCAPED(tr("Search", "Search")); </c>"
                     aria-label="<c> ESCAPED(tr("Search", "Search")); </c>"
-                    class="shrink-0 text-gray-500 hover:text-gray-900 dark:hover:text-white">
+                    class="shrink-0 text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white">
                 <svg class="w-6 h-6"
                     fill="none"
                     stroke="currentColor" 
@@ -60,7 +60,7 @@
             </button>
             <c> if (search_active) { </c>
             <a href="<c> STR(md_path); </c>" title="Clear the search"
-               class="shrink-0 px-1 text-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+               class="shrink-0 px-1 text-lg text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200">
                &#10005;
             </a>
             <c> } </c>

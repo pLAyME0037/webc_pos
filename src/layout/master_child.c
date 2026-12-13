@@ -192,12 +192,20 @@ static bool load_child_rows(db_t              *db,
 // a soft-deleted staff member is not a valid cashier to pick. The fk_where
 // filter (e.g. "user_type_dict_id = 'CUSTOMER'") is ANDed in, never replaced.
 // Note md_fk_display deliberately does NOT use this gate - see there.
+// fk_no_soft_delete columns (FK targets without a deleted_at column, such
+// as chart_of_accounts) get no live gate at all - the query would not even
+// parse against their schema.
 static const char *md_fk_options_where(const MD_Column *col) {
+    if (col->fk_where && col->fk_no_soft_delete) {
+        return temp_sprintf(" WHERE (%s)", col->fk_where);
+    }
     if (col->fk_where) {
         return temp_sprintf(" WHERE (%s) AND deleted_at IS NULL", col->fk_where);
-    } else {
-        return " WHERE deleted_at IS NULL";
     }
+    if (col->fk_no_soft_delete) {
+        return "";
+    }
+    return " WHERE deleted_at IS NULL";
 }
 
 // Does this column store the parent id (the cell shows the label via
@@ -513,6 +521,7 @@ static bool md_col_queryable(const MD_Column *col) {
 
 #define MD_MAX_SEARCH_TERMS 8
 #define MD_MAX_SEARCH_TOKENS 8
+#define MD_MAX_RAW_FILTERS   8
 
 // One filter term: LIKE '%token%' over one queryable column (col), or
 // over every displayed column when col == NULL. The box value is split
@@ -532,6 +541,11 @@ typedef struct {
 typedef struct {
     MD_SearchTerm terms[MD_MAX_SEARCH_TERMS];
     size_t        term_count;
+    /* Literal ANDed WHERE fragments with no bind slots: the config's
+     * flag filters (?below_min=1, ?status=SUBMITTED, ...) resolved by
+     * serve_master_child before the count/load queries run. */
+    const char   *raw[MD_MAX_RAW_FILTERS];
+    size_t        raw_count;
 } MD_Search;
 
 // Append one ANDed term; the value is capped at 100 chars and split on
@@ -560,7 +574,15 @@ static void md_search_add(MD_Search *search, const MD_Column *col,
 }
 
 static bool md_search_on(const MD_Search *s) {
-    return s && s->term_count > 0;
+    return s && (s->term_count > 0 || s->raw_count > 0);
+}
+
+// One literal AND fragment (already validated + {v}-substituted by
+// serve_master_child's flag parser). No placeholders, no bind slots.
+static void md_search_add_raw(MD_Search *search, const char *frag) {
+    if (!search || !frag || !frag[0]) return;
+    if (search->raw_count >= MD_MAX_RAW_FILTERS) return;
+    search->raw[search->raw_count++] = frag;
 }
 
 // Positional placeholders: $1..$N on postgres, ? elsewhere (bind indexes
@@ -673,6 +695,18 @@ static const char *md_where(db_t *db, const MD_MasterConfig *config,
 
             search->terms[t].nbinds = total_binds - term_start;
             sb_free(cond);
+        }
+    }
+
+    // Flag filters: literal fragments, no binds. They AND after the text
+    // search so ?status=SUBMITTED?q=... combines cleanly.
+    if (search != NULL) {
+        for (size_t r = 0; r < search->raw_count; ++r) {
+            sb_append_cstr(&sb, joiner);
+            sb_append_cstr(&sb, "(");
+            sb_append_cstr(&sb, search->raw[r]);
+            sb_append_cstr(&sb, ")");
+            joiner = " AND ";
         }
     }
 
@@ -857,6 +891,44 @@ static void md_query_row(String_Builder        *sb,
 #include "build/h_to_html/component/md_child_query_row.h"
 }
 
+// Resolve the config's deep-link flag filters (?below_min=1,
+// ?status=SUBMITTED - the destinations the dashboard queue hands out)
+// into literal AND fragments on the search. The fragment's {v} token
+// takes the parameter value, but only after a strict identifier check
+// [A-Za-z0-9_-]{1,32}: a hostile value never reaches SQL. A fragment
+// without {v} is presence-only.
+static void md_apply_flag_filters(const MD_MasterConfig *config,
+                                  String_View            query,
+                                  MD_Search             *search) {
+    if (config->flag_params == NULL || config->flag_where == NULL) return;
+    for (size_t fi = 0; config->flag_params[fi] != NULL; ++fi) {
+        const char *frag = config->flag_where[fi];
+        if (frag == NULL) continue;
+        String_View val = sv_from_cstr("");
+        if (!form_find(query, config->flag_params[fi], &val)) continue;
+        if (strstr(frag, "{v}") == NULL) {
+            md_search_add_raw(search, frag);
+            continue;
+        }
+        if (val.count == 0 || val.count > 32) continue;
+        bool valid = true;
+        for (size_t vi = 0; vi < val.count; ++vi) {
+            char ch = val.data[vi];
+            if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
+                  || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-')) {
+                valid = false;
+                break;
+            }
+        }
+        if (!valid) continue;
+        const char *at = strstr(frag, "{v}");
+        md_search_add_raw(search,
+            temp_sprintf("%.*s%s%s", (int) (at - frag), frag,
+                         temp_sprintf("%.*s", (int) val.count, val.data),
+                         at + 3));
+    }
+}
+
 void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
     db_t *db = open_webc_db();
     if (!db) {
@@ -915,6 +987,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
     }
 
     Page_Info page_info = {0};
+    md_apply_flag_filters(config, sc->query_string, &search);
     page_info_parse_session(&page_info, sc, sc->query_string, "page");
     if (!md_count_masters(db, config, show_deleted, &search, &page_info.total)) {
         db_close(db);

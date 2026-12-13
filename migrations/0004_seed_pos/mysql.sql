@@ -114,7 +114,9 @@ INSERT IGNORE INTO customers (id, customer_type_dict_id, loyalty_points, created
 -- ---------------------------------------------------------------------------
 -- 7. Users: 3 staff accounts + 5 customer accounts (users.customer_id is
 --    what feeds customer_name in the sales report view). All old enough
---    to stay below demo rows in created_at DESC lists.
+--    to stay below demo rows in created_at DESC lists. sd-user-9/10 are
+--    the finance staff pair (wiki/finance.md 4.3) - their role grants live
+--    in 0008, which is sqlite-only by design.
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO users (id, org_unit_id, first_name, last_name, username, email, phone,
                              password_hash, user_type_dict_id, customer_id,
@@ -122,6 +124,8 @@ INSERT IGNORE INTO users (id, org_unit_id, first_name, last_name, username, emai
     ('sd-user-1', 'sd-ou-phm', 'សុខ',   'ដារា',   'sd.staff1', 'sd.staff1@pos.kh', '0121000001', '', 'ADMIN',   NULL, '7426', 1, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 150 DAY)),
     ('sd-user-2', 'sd-ou-phm', 'ចាន់ថា', 'ស្រីពៅ', 'sd.staff2', 'sd.staff2@pos.kh', '0121000002', '', 'ADMIN',   NULL, '941', 1, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 150 DAY)),
     ('sd-user-3', 'sd-ou-phm', 'វណ្ណារ៉ា', 'សុខ',   'sd.staff3', 'sd.staff3@pos.kh', '0121000003', '', 'ADMIN',   NULL, '10433', 1, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 150 DAY)),
+    ('sd-user-9', 'sd-ou-phm', 'សុហ៊ា',  'ចាន់រតនា', 'sd.staff9',  'sd.staff9@pos.kh',  '0121000009', '', 'ADMIN', NULL, '7426', 1, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 150 DAY)),
+    ('sd-user-10', 'sd-ou-phm', 'អ៊ុក',  'សុម៉ារី', 'sd.staff10', 'sd.staff10@pos.kh', '0121000010', '', 'ADMIN', NULL, '941', 1, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 150 DAY)),
     ('sd-user-4', NULL,        'ឡាច',   'វិចិត្រ', 'sd.cust1',  'sd.cust1@pos.kh',  '0122000001', '', 'CUSTOMER', 'sd-cus-1', NULL, 1, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 100 DAY)),
     ('sd-user-5', NULL,        'សែស',   'ម៉ាលី',  'sd.cust2',  'sd.cust2@pos.kh',  '0122000002', '', 'CUSTOMER', 'sd-cus-2', NULL, 1, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 100 DAY)),
     ('sd-user-6', NULL,        'រតនៈ',  'ស្រីណែត','sd.cust3',  'sd.cust3@pos.kh',  '0122000003', '', 'CUSTOMER', 'sd-cus-3', NULL, 1, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 95 DAY)),
@@ -136,7 +140,9 @@ INSERT IGNORE INTO staff (id, user_id, org_unit_id, staff_code, staff_type_dict_
                              hire_date, created_at) VALUES
     ('sd-stf-1', 'sd-user-1', 'sd-ou-phm', 'SD-STF-01', 'MANAGER',   '2025-01-06', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 150 DAY)),
     ('sd-stf-2', 'sd-user-2', 'sd-ou-phm', 'SD-STF-02', 'CASHIER',   '2025-03-03', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 150 DAY)),
-    ('sd-stf-3', 'sd-user-3', 'sd-ou-phm', 'SD-STF-03', 'DRIVER',    '2025-06-02', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 150 DAY));
+    ('sd-stf-3', 'sd-user-3', 'sd-ou-phm', 'SD-STF-03', 'DRIVER',    '2025-06-02', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 150 DAY)),
+    ('sd-stf-9', 'sd-user-9', 'sd-ou-phm', 'SD-STF-09', 'SUPERVISOR', '2025-02-10', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 150 DAY)),
+    ('sd-stf-10', 'sd-user-10', 'sd-ou-phm', 'SD-STF-10', 'MANAGER',  '2024-11-15', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 150 DAY));
 
 -- ---------------------------------------------------------------------------
 -- 9. Roles + permissions + links (tests create their own 'pos-role-*')
@@ -144,7 +150,9 @@ INSERT IGNORE INTO staff (id, user_id, org_unit_id, staff_code, staff_type_dict_
 INSERT IGNORE INTO roles (id, org_unit_id, role_code, role_name, description, created_at) VALUES
     ('sd-role-manager',  'sd-ou-phm', 'SD-MANAGER', 'អ្នកគ្រប់គ្រងហាង', 'គ្រប់គ្រងទាំងអស់',       DATE_SUB(UTC_TIMESTAMP(), INTERVAL 140 DAY)),
     ('sd-role-cashier',  'sd-ou-phm', 'SD-CASHIER', 'អ្នកគិតលុយ',       'លក់ និងទទួលប្រាក់',       DATE_SUB(UTC_TIMESTAMP(), INTERVAL 140 DAY)),
-    ('sd-role-driver',   'sd-ou-phm', 'SD-DRIVER',  'អ្នកដឹកជញ្ជូន',     'ដឹកជញ្ជូនកម្មង់',         DATE_SUB(UTC_TIMESTAMP(), INTERVAL 140 DAY));
+    ('sd-role-driver',   'sd-ou-phm', 'SD-DRIVER',  'អ្នកដឹកជញ្ជូន',     'ដឹកជញ្ជូនកម្មង់',         DATE_SUB(UTC_TIMESTAMP(), INTERVAL 140 DAY)),
+    ('sd-role-finance',  'sd-ou-phm', 'SD-FINANCE', 'អ្នកគ្រប់គ្រងហិរញ្ញវត្ថុ', 'ការិយាល័យហិរញ្ញវត្ថុ (wiki/finance.md 4.3)', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 140 DAY)),
+    ('sd-role-owner',    'sd-ou-phm', 'SD-OWNER',   'ម្ចាស់ហាង',        'អនុម័តថវិកាធំ និងការិយាល័យបិទប្រចាំខែ', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 140 DAY));
 
 INSERT IGNORE INTO permissions (id, perm_code, perm_name, module_name, created_at) VALUES
     ('sd-perm-1', 'SD.SELL',         'លក់ទំនិញ',       'orders',    DATE_SUB(UTC_TIMESTAMP(), INTERVAL 140 DAY)),
@@ -172,7 +180,9 @@ INSERT IGNORE INTO role_permissions (id, role_id, permission_id, created_at) VAL
 INSERT IGNORE INTO user_roles (id, user_id, role_id, created_at) VALUES
     ('sd-ur-1', 'sd-user-1', 'sd-role-manager', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 135 DAY)),
     ('sd-ur-2', 'sd-user-2', 'sd-role-cashier', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 135 DAY)),
-    ('sd-ur-3', 'sd-user-3', 'sd-role-driver',  DATE_SUB(UTC_TIMESTAMP(), INTERVAL 135 DAY));
+    ('sd-ur-3', 'sd-user-3', 'sd-role-driver',  DATE_SUB(UTC_TIMESTAMP(), INTERVAL 135 DAY)),
+    ('sd-ur-9', 'sd-user-9', 'sd-role-finance', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 135 DAY)),
+    ('sd-ur-10', 'sd-user-10', 'sd-role-owner', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 135 DAY));
 
 -- ---------------------------------------------------------------------------
 -- 10. Cash shifts (one closed/locked, one still open). Money is integer

@@ -9,9 +9,54 @@
 // =========================================================================
 // deliveries rows: created/edited from the /pos/orders Delivery child tab
 // (order_id rides the form's query string; UNIQUE(order_id) = one
-// delivery per order). dispatched_at/delivered_at/delivery_metadata are
-// not form columns (left NULL until a driver workflow sets them).
+// delivery per order), and listed by the standalone /pos/deliveries page
+// (wiki/finance.md 4.4: the dashboard queue's "pending deliveries" row
+// deep-links to ?status=pending). dispatched_at/delivered_at/
+// delivery_metadata are not form columns (left NULL until a driver
+// workflow sets them).
 // =========================================================================
+
+// Shared by the orders child tab and the standalone master page (the
+// alerts.h pattern: one column shape, two render sites).
+MD_Column md_pos_delivery_columns[] = {
+    { .name = "driver_staff_id", .label = "Driver",
+      .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
+      .fk_table = "staff",
+      .fk_label = "COALESCE((SELECT u.name FROM users u "
+                       "WHERE u.id = staff.user_id), staff.id)" },
+    MD_STACK("Recipient",
+        MD_FIELD("recipient_name", "Name", COL_TYPE_TEXT),
+        MD_FIELD("recipient_phone", "Phone", COL_TYPE_TEXT),
+        MD_FIELD("delivery_address", "Address", COL_TYPE_TEXT)
+    ),
+    MD_STACK("Delivery",
+        MD_FIELD("delivery_status", "Status", COL_TYPE_TEXT),
+        MD_FIELD("delivery_cost_khr", "Cost", COL_TYPE_NUM)
+    ),
+};
+const size_t md_pos_delivery_columns_count =
+    ARRAY_LEN(md_pos_delivery_columns);
+
+// The standalone list page: read-only (writes stay on the orders child
+// tab / its POST routes) with the status flag filter the dashboard
+// queue's deep link uses.
+void serve_pos_deliveries(Serve_Context *sc) {
+    MD_MasterConfig config = {
+        .table          = "deliveries",
+        .title          = "Deliveries",
+        .id_column      = "id",
+        .crud_path      = "/pos/deliveries",
+        .columns        = md_pos_delivery_columns,
+        .column_count   = md_pos_delivery_columns_count,
+        .soft_delete    = 1,
+        .read_only      = 1,
+        // Deep link from the dashboard queue: unassigned-pending runs
+        .flag_params    = (const char *const[]){ "status", NULL },
+        .flag_where     = (const char *const[]){ "delivery_status = '{v}'",
+                                                 NULL },
+    };
+    serve_master_child(sc, &config);
+}
 
 static bool create_delivery(db_t *db, String_View *fields, size_t count) {
     if (count < 10) return false;

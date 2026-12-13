@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <title>
-      <c> ESCAPED(rep->khmer_title); </c>
+      <c> ESCAPED(report_title(rep)); </c>
     </title>
     <style>
       <c> STR(REPORT_CSS); </c>
@@ -15,13 +15,13 @@
       <tbody>
         <tr>
           <c> for (int ci = 0; ci < ncols; ++ci) {
-              const char *label = (size_t)ci < rep->header_count ? rep->headers[ci] : NULL;
+              const char *label = report_col_label(rep, ci);
               bool hdr_num = (report_col_type(rep, ci) == REPORT_COL_NUM || report_col_type(rep, ci) == REPORT_COL_MONEY); 
           </c>
           <th bgcolor="#1f2937" <c> if (hdr_num) { </c> class="num" <c> } </c>>
             <font color="#ffffff">
               <c> if (label) {</c>
-              <c> ESCAPED(tr(label, label)); </c>
+              <c> ESCAPED(label); </c>
               <c> } else {</c>
               <c> INT(ci + 1); </c>
               <c> } </c>
@@ -56,7 +56,7 @@
                if (!lbl) {
                  lbl = true; </c>
           <td>
-            <b>សរុប</b>
+            <b><c> ESCAPED(tr("report.total", "សរុប")); </c></b>
           </td>
           <c> } else {</c>
           <td>

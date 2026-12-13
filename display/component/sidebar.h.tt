@@ -68,8 +68,23 @@
     nav_items_add(&new_navs, NULL, "/pos/shifts", "Shifts", "SD.SELL",
         "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z");
 
-    nav_items_add(&new_navs, NULL, "/pos/finance", "Finance", "SD.FINANCE",
+    nav_items_add(&new_navs, "Finance", "/pos/finance", "Finance", "SD.FINANCE",
         "M13 7h8m0 0v8m0-8l-8 8-4-4-6 6");
+
+    nav_items_add(&new_navs, NULL, "/pos/finance/periods", "Periods",
+        "SD.FINANCE",
+        "M8 7V3m8 4V3M3 11h18M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z");
+
+    // GRN receiving: dev env only (wiki/finance.md Stage 7). The route
+    // registers only when WEBC_DEV is set, so the nav entry must not
+    // exist in production either - same flag, same process. Receiving is
+    // a stock write: SD.STOCK.ADJUST, the gate /pos/stocks already uses
+    // (a stock clerk receives, not the finance role).
+    if (webc_dev_mode()) {
+        nav_items_add(&new_navs, NULL, "/pos/receive", "Receive",
+            "SD.STOCK.ADJUST",
+            "M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4");
+    }
 
     nav_items_add(&new_navs, "Party", "/pos/customers", "Customers", "SD.SELL",
         "M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z");
@@ -189,7 +204,7 @@
                     if (grp_vis) {
         </c>
         <div class="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-overlay0 bg-surface0/60 nav-label">
-            <c> STR(tr(temp_sprintf("nav.%s", item->group), "None")); </c>
+            <c> STR(tr(temp_sprintf("nav.%s", item->group), item->group)); </c>
         </div>
         <c>
                 }
@@ -207,11 +222,11 @@
                           d="<c> STR(item->icon); </c>" />
                 </svg>
                 <span class="ml-3 text-sm font-medium whitespace-nowrap flex-1 nav-label">
-                    <c> STR(tr(temp_sprintf("nav.%s", item->label), "None")); </c>
+                    <c> STR(tr(temp_sprintf("nav.%s", item->label), item->label)); </c>
                 </span>
             </a>
             <div class="sidebar-tooltip">
-                <c> STR(tr(temp_sprintf("nav.%s", item->label), "None")); </c>
+                <c> STR(tr(temp_sprintf("nav.%s", item->label), item->label)); </c>
             </div>
         </div>
         <c>

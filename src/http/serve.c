@@ -42,6 +42,13 @@ Resource *find_resource(const char *file_path) {
     return NULL;
 }
 
+// WEBC_DEV deployment flag: any non-empty value except "0" enables
+// developer-only routes and nav entries (wiki/finance.md Stage 7).
+bool webc_dev_mode(void) {
+    const char *v = getenv("WEBC_DEV");
+    return v != NULL && v[0] != '\0' && strcmp(v, "0") != 0;
+}
+
 /* -- TLS -------------------------------------------------------------------
  * Enabled when WEBC_TLS_CERT and WEBC_TLS_KEY both point at PEM files
  * (env instead of CLI flags so `webc dev` relaunches inherit it). The server

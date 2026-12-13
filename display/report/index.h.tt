@@ -1,13 +1,14 @@
 <section class="px-4 py-3 max-w-5xl">
   <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">
-    ឯកសារ PDF/DOCX បង្កើតតាមរយៈ LibreOffice · A4 · ភាសាខ្មែរ
+    <c> ESCAPED(tr("report.doc_hint",
+                  "ឯកសារ PDF/DOCX បង្កើតតាមរយៈ LibreOffice · A4 · ភាសាខ្មែរ")); </c>
   </p>
   <table class="w-full text-sm border border-gray-200 dark:border-gray-700">
     <thead>
-      <tr class="bg-slate-100 dark:bg-slate-800 text-xs uppercase tracking-wide text-slate-500">
-        <th class="px-2 py-1.5 text-left"><c> ESCAPED(tr("របាយការណ៍", "របាយការណ៍"));</c></th>
-        <th class="px-2 py-1.5 text-left"><c> ESCAPED(tr("ID", "ID"));</c></th>
-        <th class="px-2 py-1.5 text-left"><c> ESCAPED(tr("ទម្រង់", "ទម្រង់"));</c></th>
+      <tr class="bg-slate-100 dark:bg-slate-800 text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <th class="px-2 py-1.5 text-left"><c> ESCAPED(tr("report.th_name", "របាយការណ៍"));</c></th>
+        <th class="px-2 py-1.5 text-left"><c> ESCAPED(tr("report.th_id", "ID"));</c></th>
+        <th class="px-2 py-1.5 text-left"><c> ESCAPED(tr("report.th_format", "ទម្រង់"));</c></th>
       </tr>
     </thead>
     <tbody>
@@ -15,17 +16,21 @@
                                  <c> const Report_Def *rep = &report_registry[i]; </c>
       <tr class="border-t border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800/60">
         <td class="px-2 py-1.5">
-          <c> ESCAPED(rep->khmer_title); </c>
+          <c> ESCAPED(report_title(rep)); </c>
         </td>
         <td class="px-2 py-1.5 font-mono text-xs">
           <c> STR(rep->id); </c>
         </td>
         <td class="px-2 py-1.5">
-        <a class="text-indigo-600 hover:underline font-medium" href="/reports/<c> STR(rep->id); </c>.pdf">
+        <a class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium" href="/reports/<c> STR(rep->id); </c>.html">
+            <c> ESCAPED(tr("report.view_link", "មើល")); </c>
+        </a>
+        <span class="text-gray-300 dark:text-gray-600 mx-1">·</span>
+        <a class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium" href="/reports/<c> STR(rep->id); </c>.pdf">
             PDF
         </a>
         <span class="text-gray-300 dark:text-gray-600 mx-1">·</span>
-        <a class="text-indigo-600 hover:underline font-medium" href="/reports/<c> STR(rep->id); </c>.docx">
+        <a class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium" href="/reports/<c> STR(rep->id); </c>.docx">
             DOCX
         </a>
         </td>
