@@ -54,6 +54,9 @@ bool webc_dev_mode(void);
 void serve_resource(Serve_Context *sc, const char *resource_path, const char *content_type);
 void serve_ok(Serve_Context *sc);
 void sb_append_html_escaped(String_Builder *sb, const char *s);
+// Length-bounded variant for views into a larger buffer (a reject-report
+// line is not NUL-terminated on its own).
+void sb_append_html_escaped_buf(String_Builder *sb, const char *s, size_t n);
 void sb_append_json_escaped(String_Builder *sb, const char *s);
 bool json_find_string(String_View body, const char *key, String_View *out);
 bool json_find_int(String_View body, const char *key, long long *out);

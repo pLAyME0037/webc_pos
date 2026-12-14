@@ -730,18 +730,24 @@ void serve_error(Serve_Context *sc, int status_code) {
     http_render_response(sc, status_code, "text/html", sb_to_sv(sc->body));
 }
 
-void sb_append_html_escaped(String_Builder *sb, const char *s) {
+void sb_append_html_escaped_buf(String_Builder *sb, const char *s,
+                                size_t n) {
     if (!s) return;
-    for (; *s; ++s) {
-        switch (*s) {
+    for (size_t i = 0; i < n; ++i) {
+        switch (s[i]) {
         case '&':  sb_append_cstr(sb, "&amp;");  break;
         case '<':  sb_append_cstr(sb, "&lt;");   break;
         case '>':  sb_append_cstr(sb, "&gt;");   break;
         case '"':  sb_append_cstr(sb, "&quot;"); break;
         case '\'': sb_append_cstr(sb, "&#39;");  break;
-        default:   sb_append_buf(sb, s, 1);      break;
+        default:   sb_append_buf(sb, s + i, 1);  break;
         }
     }
+}
+
+void sb_append_html_escaped(String_Builder *sb, const char *s) {
+    if (!s) return;
+    sb_append_html_escaped_buf(sb, s, strlen(s));
 }
 
 void serve_ok(Serve_Context *sc) {

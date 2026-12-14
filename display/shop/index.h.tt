@@ -22,7 +22,7 @@
 </div>
 <c> if (row_count == 0) {</c>
 <div class="bg-mantle border border-surface0 text-center px-3 py-8">
-  <div class="text-overlay0 text-base">
+  <div class="text-base">
     <c> ESCAPED(tr("shop.no_products", "missing translation")); </c>
   </div>
   <a href="/" class="text-sm text-blue hover:underline">
@@ -40,7 +40,7 @@
 </a>
 <div class="px-2 py-2 flex flex-col gap-1 flex-1">
   <a href="/product/<c> ESCAPED(r->id); </c>"
-     class="text-base font-medium text-text hover:text-blue leading-snug">
+     class="text-base font-medium hover:text-blue leading-snug">
     <c> ESCAPED(r->name); </c>
   </a>
   <div class="text-sm text-overlay0 truncate">
@@ -60,7 +60,7 @@
 <form method="POST" action="/cart/add" class="border-t border-surface0 p-1">
   <input type="hidden" name="product_id" value="<c> ESCAPED(r->id); </c>">
   <input type="hidden" name="redirect" value="/">
-  <button class="w-full bg-blue text-onbase hover:brightness-90 px-2.5 py-2 text-base disabled:bg-surface0 disabled:text-overlay0"
+  <button class="w-full bg-blue hover:brightness-90 px-2.5 py-2 text-base disabled:bg-surface0 disabled:text-overlay0"
           <c> if (out) {</c> disabled <c> } </c>>
     <c> ESCAPED(tr("shop.add_to_cart", "missing translation")); </c>
   </button>

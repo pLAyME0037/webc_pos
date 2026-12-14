@@ -184,7 +184,9 @@ static bool multipart_find(String_View body, String_View boundary, const char *k
         if (sv_ieq_cstr(name, key)) {
             String_View filename = disposition_param(disp, "filename");
             out->value = content;
+            out->filename = (String_View) {0};
             if (filename.data != NULL) {
+                out->filename = filename;
                 out->kind = content.count > 0 ? FIELD_FILE : FIELD_FILE_EMPTY;
                 if (out->kind == FIELD_FILE_EMPTY) out->value = (String_View) {0};
             } else {
@@ -206,6 +208,7 @@ bool form_get(String_View request, String_View body, const char *key, Form_Field
 
     String_View content_type = header_find(headers, "Content-Type");
     out->value = (String_View) {0};
+    out->filename = (String_View) {0};
     out->kind = FIELD_TEXT;
 
     if (sv_starts_with_ci(content_type, "multipart/form-data")) {

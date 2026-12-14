@@ -5,18 +5,18 @@
         <c> ESCAPED(shop_name()); </c>
       </a>
       <form method="GET" action="/" class="flex items-center gap-1 flex-1">
-        <input name="q" placeholder="<c> ESCAPED(tr("shop.search.placeholder", "ស្វែងរកផលិតផល...")); </c>"
+        <input name="q" placeholder="<c> ESCAPED(tr("shop.search.placeholder", "input product name or type")); </c>"
                class="border border-surface0 bg-mantle px-2.5 py-2 text-base flex-1 min-w-0">
         <button class="bg-blue hover:brightness-90 px-2.5 py-2 text-base whitespace-nowrap">
           <c> ESCAPED(tr("shop.search.button", "ស្វែងរក")); </c>
         </button>
       </form>
-      <a href="/cart" class="text-base border border-surface0 px-2.5 py-2 whitespace-nowrap">
+      <a href="/cart" class="text-base dark:text-gray-300 border border-surface0 px-2.5 py-2 whitespace-nowrap">
         <c> ESCAPED(tr("shop.cart_link", "រទេះ")); </c> 
         <c> sb_append_cstr(sb, "("); sb_appendf(sb, "%zu", cart_entry_count(sc)); sb_append_cstr(sb, ")"); </c>
       </a>
       <c> if (!signed_in || is_admin) {</c>
-      <a href="/dashboard" class="text-base whitespace-nowrap">
+      <a href="/dashboard" class="text-base dark:text-gray-300 whitespace-nowrap">
         <c> ESCAPED(tr("shop.admin_link", "ផ្ទៃគ្រប់គ្រង")); </c>
       </a>
       <c> } </c>

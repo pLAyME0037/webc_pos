@@ -1,0 +1,60 @@
+<!-- Statement bar (UI/UX drive): the seven finance statements + the fiscal
+     period page, shown at the top of /pos/finance AND every report view
+     page, so the tabs no longer vanish the moment you open a statement.
+     Wide screens list the links inline; narrow screens fold them into a
+     triple-dot popover (same items, stacked). The active item is
+     highlighted (bg-blue) so the tab means something.
+     Host contract: `sb` (emit target), `bar_active` = id of the current
+     item ("trial_balance" / "periods" / ...) or NULL for none, tr(). -->
+<c>
+    struct { const char *id, *href, *key, *def; } const bar_items[] = {
+        { "trial_balance", "/reports/trial_balance.html",
+          "finance.nav.trial_balance", "តារាងតុល្យបញ្ជី" },
+        { "income_statement", "/reports/income_statement.html",
+          "finance.nav.income_statement", "ចំណូលចំណាយ" },
+        { "balance_sheet", "/reports/balance_sheet.html",
+          "finance.nav.balance_sheet", "ស្ថានភាពហិរញ្ញវត្ថុ" },
+        { "ar_aging", "/reports/ar_aging.html",
+          "finance.nav.ar_aging", "អាយុកាលបំណុលអតិថិជន" },
+        { "ap_aging", "/reports/ap_aging.html",
+          "finance.nav.ap_aging", "អាយុកាលបំណុលអ្នកផ្គត់ផ្គង់" },
+        { "budget_vs_actual", "/reports/budget_vs_actual.html",
+          "finance.nav.budget_vs_actual", "ថវិកាប្រឆាំងនឹងពិតប្រាកដ" },
+        { "payroll_run", "/reports/payroll_run.html",
+          "finance.nav.payroll_run", "ការទូទាត់ប្រាក់ខែ" },
+        { "periods", "/pos/finance/periods",
+          "finance.nav.periods", "រយៈពេលហិរញ្ញវត្ថុ" },
+    };
+    const size_t bar_count = sizeof bar_items / sizeof bar_items[0];
+    // Render the link markup ONCE, then inject it into both the wide inline
+    // row and the narrow popover (same anchors, different container).
+    String_Builder bar_html = {0};
+    String_Builder *bar_save = sb;
+    sb = &bar_html;
+    for (size_t bar_i = 0; bar_i < bar_count; ++bar_i) {
+        bool bar_on = bar_active != NULL
+                   && strcmp(bar_active, bar_items[bar_i].id) == 0;
+</c>
+        <a href="<c> STR(bar_items[bar_i].href); </c>"
+           class="<c> CLS(bar_on, "px-2 py-1.5 font-medium rounded bg-blue text-onbase", "px-2 py-1.5 font-medium rounded text-subtext0 hover:text-text hover:bg-surface0"); </c>"><c> ESCAPED(tr(bar_items[bar_i].key, bar_items[bar_i].def)); </c></a>
+<c>
+    }
+    sb = bar_save;
+</c>
+    <div class="mb-3">
+      <nav class="hidden md:flex flex-wrap items-center gap-1 text-sm">
+<c> sb_append_buf(sb, bar_html.items, bar_html.count); </c>
+      </nav>
+      <details class="md:hidden relative text-sm">
+        <summary class="inline-flex items-center gap-1 px-2 py-1.5 font-medium rounded text-subtext0 hover:text-text hover:bg-surface0 cursor-pointer select-none list-none">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h.01M12 12h.01M19 12h.01"/>
+          </svg>
+          <c> ESCAPED(tr("finance.bar_label", "របាយការណ៍")); </c>
+        </summary>
+        <div class="absolute left-0 z-40 mt-1 flex flex-col gap-1 border border-surface0 bg-mantle shadow-sm rounded-sm p-2">
+<c> sb_append_buf(sb, bar_html.items, bar_html.count); </c>
+        </div>
+      </details>
+    </div>
+<c> sb_free(bar_html); </c>

@@ -142,6 +142,11 @@ static const Migration migrations[] = {
         [SQL_MYSQL]    = "migrations/0018_report_i18n/mysql.sql",
         [SQL_POSTGRES] = "migrations/0018_report_i18n/postgres.sql",
     }},
+    { "0019_import_provenance", {
+        [SQL_SQLITE]   = "migrations/0019_import_provenance/sqlite3.sql",
+        [SQL_MYSQL]    = "migrations/0019_import_provenance/mysql.sql",
+        [SQL_POSTGRES] = "migrations/0019_import_provenance/postgres.sql",
+    }},
 };
 
 /* Bootstrap table recording which migrations are already applied. It must
