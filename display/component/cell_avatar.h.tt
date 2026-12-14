@@ -3,7 +3,7 @@
     <img src="<c> ESCAPED(img); </c>" alt="" loading="lazy"
          class="h-10 w-10 rounded-full object-cover shrink-0 <c> STR(ring); </c>">
     <c> } else { </c>
-    <span class="h-10 w-10 rounded-full shrink-0 inline-flex items-center justify-center text-sm font-semibold bg-surface1 text-subtext0 <c> STR(ring); </c>">
+    <span class="h-10 w-10 rounded-full shrink-0 inline-flex items-center justify-center text-sm font-semibold cat:bg-gray-400 cat:text-gray-600 <c> STR(ring); </c>">
         <c>
         if (initial[0] != '\0') {
             ESCAPED(initial);
@@ -14,7 +14,7 @@
     </span>
     <c> } </c>
     <div class="flex flex-col leading-tight min-w-0">
-        <span class="text-sm font-medium text-gray-900 dark:text-gray-100">
+        <span class="text-sm font-medium cat:text-gray-700">
             <c>
             if (name[0] != '\0') {
                 ESCAPED(name);
@@ -24,7 +24,7 @@
             </c>
         </span>
         <c> if (col->subcol_count > 2) { </c>
-        <span class="text-xs text-gray-500 dark:text-gray-400">
+        <span class="text-xs cat:text-gray-500">
             <c>
             if (sub[0] != '\0') {
                 ESCAPED(sub);

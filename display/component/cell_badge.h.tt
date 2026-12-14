@@ -1,6 +1,6 @@
 <c>
 const char *val = (values[slot] != NULL) ? values[slot] : "";
-const char *cls = "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200";
+const char *cls = "cat:bg-gray-300 cat:text-gray-700  ";
 if (strcmp(val, "CRITICAL") == 0) {
     cls = "bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-200";
 } else if (strcmp(val, "WARN") == 0) {

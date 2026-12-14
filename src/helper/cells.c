@@ -72,10 +72,10 @@ static void cell_render_stack(String_Builder *sb, const MD_Column *col,
                               char *const *values, size_t slot)
 {
     static const char *const rank[] = {
-        "text-gray-900 dark:text-gray-100 font-medium",
-        "text-gray-700 dark:text-gray-300",
-        "text-gray-500 dark:text-gray-400",
-        "text-gray-400 dark:text-gray-500",
+        "cat:text-gray-700 font-medium",
+        "cat:text-gray-600",
+        "cat:text-gray-500",
+        "cat:text-gray-400",
     };
     const size_t n = sizeof(rank) / sizeof(rank[0]);
 #include "build/h_to_html/component/cell_stack.h"
@@ -133,11 +133,11 @@ static void cell_render_avatar(String_Builder *sb, const MD_Column *col,
 
     const char *ring = "";
     if (accent != NULL) {
-        ring = temp_sprintf("ring-2 ring-%s", accent);
+        ring = temp_sprintf("ring-2 cat:ring-%s", accent);
     }
-    const char *status_cls = "text-overlay0";
+    const char *status_cls = "cat:text-gray-500";
     if (accent != NULL) {
-        status_cls = temp_sprintf("text-%s", accent);
+        status_cls = temp_sprintf("cat:text-%s", accent);
     }
 
     char initial_buf[8] = {0};

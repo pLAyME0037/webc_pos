@@ -158,9 +158,9 @@ void serve_pos_finance_periods(Serve_Context *sc) {
         "<a class=\"text-indigo-600 hover:underline font-medium\" "
         "href=\"/pos/finance\">Finance</a></p>"
         "<table class=\"w-full text-left border-collapse text-sm\">"
-        "<thead class=\"bg-slate-100 dark:bg-slate-900 dark:text-white "
-        "text-slate-800\">"
-        "<tr class=\"border-b border-gray-200 dark:border-gray-700\">"
+        "<thead class=\"cat:bg-gray-200 "
+        "cat:text-gray-700\">"
+        "<tr class=\"border-b cat:border-gray-300\">"
         "<th class=\"px-3 py-1.5 font-medium text-xs uppercase "
         "tracking-wide\">Period</th>"
         "<th class=\"px-3 py-1.5 font-medium text-xs uppercase "
@@ -187,8 +187,8 @@ void serve_pos_finance_periods(Serve_Context *sc) {
                                 : strcmp(status, "LOCKED") == 0
                                     ? tr("finance.status_locked", "ចាក់សោ")
                                 : tr("finance.status_closed", "កំពុងបិទ");
-        sb_append_cstr(sb, "<tr class=\"border-b border-gray-200 "
-                           "dark:border-gray-700\">"
+        sb_append_cstr(sb, "<tr class=\"border-b cat:border-gray-300 "
+                           "\">"
                            "<td class=\"px-3 py-1.5\">");
         sb_append_cstr(sb, code ? code : "");
         sb_append_cstr(sb, "</td><td class=\"px-3 py-1.5\">");
@@ -207,7 +207,7 @@ void serve_pos_finance_periods(Serve_Context *sc) {
             sb_append_cstr(sb, "/lock\" class=\"inline\">"
                                "<button type=\"submit\" "
                                "class=\"px-2 py-1.5 font-medium "
-                               "bg-blue text-onbase\">");
+                               "cat:bg-blue cat:text-gray-50\">");
             sb_append_cstr(sb, tr("finance.lock_btn", "ចាក់សោ"));
             sb_append_cstr(sb, "</button>"
                                "</form>");

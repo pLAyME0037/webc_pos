@@ -1,22 +1,22 @@
-<div class="min-h-screen flex flex-col bg-base">
-  <header class="bg-mantle border-b border-surface0">
+<div class="min-h-screen flex flex-col cat:bg-gray-50">
+  <header class="cat:bg-gray-100 border-b cat:border-gray-300">
     <div class="max-w-7xl mx-auto px-3 py-2 flex items-center gap-2 flex-wrap">
       <a href="/" class="font-bold whitespace-nowrap">
         <c> ESCAPED(shop_name()); </c>
       </a>
       <form method="GET" action="/" class="flex items-center gap-1 flex-1">
         <input name="q" placeholder="<c> ESCAPED(tr("shop.search.placeholder", "input product name or type")); </c>"
-               class="border border-surface0 bg-mantle px-2.5 py-2 text-base flex-1 min-w-0">
-        <button class="bg-blue hover:brightness-90 px-2.5 py-2 text-base whitespace-nowrap">
+               class="border cat:border-gray-300 cat:bg-gray-100 px-2.5 py-2 text-base flex-1 min-w-0">
+        <button class="cat:bg-blue hover:brightness-90 px-2.5 py-2 text-base whitespace-nowrap">
           <c> ESCAPED(tr("shop.search.button", "ស្វែងរក")); </c>
         </button>
       </form>
-      <a href="/cart" class="text-base dark:text-gray-300 border border-surface0 px-2.5 py-2 whitespace-nowrap">
+      <a href="/cart" class="text-base border cat:border-gray-300 px-2.5 py-2 whitespace-nowrap">
         <c> ESCAPED(tr("shop.cart_link", "រទេះ")); </c> 
         <c> sb_append_cstr(sb, "("); sb_appendf(sb, "%zu", cart_entry_count(sc)); sb_append_cstr(sb, ")"); </c>
       </a>
       <c> if (!signed_in || is_admin) {</c>
-      <a href="/dashboard" class="text-base dark:text-gray-300 whitespace-nowrap">
+      <a href="/dashboard" class="text-base whitespace-nowrap">
         <c> ESCAPED(tr("shop.admin_link", "ផ្ទៃគ្រប់គ្រង")); </c>
       </a>
       <c> } </c>
@@ -24,17 +24,17 @@
       <span class="text-base px-1 whitespace-nowrap">
         <c> ESCAPED(au->name && au->name[0] ? au->name : au->id); </c>
       </span>
-      <a href="/accounts" class="text-blue px-1 whitespace-nowrap">
+      <a href="/accounts" class="cat:text-blue px-1 whitespace-nowrap">
         <c> ESCAPED(tr("shop.accounts_link", "គណនី")); </c>
       </a>
-      <a href="/logout" class="text-base border border-surface0 px-2.5 py-2 whitespace-nowrap">
+      <a href="/logout" class="text-base border cat:border-gray-300 px-2.5 py-2 whitespace-nowrap">
         <c> ESCAPED(tr("shop.logout_link", "ចេញ")); </c>
       </a>
       <c> } else { </c>
-      <a href="/login" class="text-base border border-surface0 px-2.5 py-2 whitespace-nowrap">
+      <a href="/login" class="text-base border cat:border-gray-300 px-2.5 py-2 whitespace-nowrap">
         <c> ESCAPED(tr("shop.signin_link", "ចូល")); </c>
       </a>
-      <a href="/signup" class="text-base bg-blue px-2.5 py-2 whitespace-nowrap">
+      <a href="/signup" class="text-base cat:text-gray-50 cat:bg-blue px-2.5 py-2 whitespace-nowrap">
         <c> ESCAPED(tr("shop.signup_link", "ចុះឈ្មោះ")); </c>
       </a>
       <c> } </c>
@@ -42,17 +42,17 @@
         <button type="button" data-set-theme="light"
                 title="<c> ESCAPED(tr("shop.theme_light", "ស្រាល")); </c>"
                 onclick="window.themeController.setTheme('light')"
-                class="px-1.5 py-1 border border-surface0 text-subtext0 hover:bg-surface0">&#9788;
+                class="px-1.5 py-1 border cat:border-gray-300 cat:text-gray-600 cat:hover:bg-gray-300">&#9788;
         </button>
         <button type="button" data-set-theme="dark"
                 title="<c> ESCAPED(tr("shop.theme_dark", "ងងឹត")); </c>"
                 onclick="window.themeController.setTheme('dark')"
-                class="px-1.5 py-1 border border-surface0 text-subtext0 hover:bg-surface0">&#9790;
+                class="px-1.5 py-1 border cat:border-gray-300 cat:text-gray-600 cat:hover:bg-gray-300">&#9790;
         </button>
         <button type="button" data-set-theme="device"
                 title="<c> ESCAPED(tr("shop.theme_auto", "ស្វ័យប្រវត្តិ")); </c>"
                 onclick="window.themeController.setTheme('device')"
-                class="px-1.5 py-1 border border-surface0 text-subtext0 hover:bg-surface0">&#9680;
+                class="px-1.5 py-1 border cat:border-gray-300 cat:text-gray-600 cat:hover:bg-gray-300">&#9680;
         </button>
       </div>
       <c> STR(i18n_lang_form_html(back)); </c>

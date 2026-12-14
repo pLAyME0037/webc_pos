@@ -1,6 +1,14 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* cat:  = Catppuccin palette utility (unconditional; the value itself
+   auto-flips with .dark via the --ctp-* vars underneath).
+   darkcat: = explicit .dark override, for the (rare) element whose gray
+   ROLE NUMBER differs between palettes: `cat:bg-amber-50 darkcat:bg-gray-200`.
+   Tailwind variants only change selectors, not values, so per-mode steps
+   need either this override or a role-stable single class. */
+@custom-variant cat (&);
+@custom-variant darkcat (&:where(.dark, .dark *));
 
 @source "./display";
 @source "./index.html";
@@ -12,14 +20,38 @@
    needed on colors. js/themeSwitcher.js toggles the class (localStorage,
    default light, "device" follows the OS preference).
 
-   Naming: base/mantle/crust = background steps (page/card/deep), text/
-   subtext0/overlay0 = ink steps (primary/secondary/faint), surface0/
-   surface1 = hairline lines, * color names are the Catppuccin accents.
-   onbase = text color ON a saturated accent (accent surfaces are dark in
-   Latte + light in Mocha, so the same token reads on both).
-   NOTE: never write `text-base` - Tailwind's font-size utility of that
-   name wins; use `text-onbase` for accent-contrast text. */
+   TEMPLATES WRITE SEMANTIC TAILWIND-STYLE STEPS:
+     cat:text-gray-700              primary ink (auto-flips both palettes)
+     cat:bg-gray-100                card surface
+     cat:border-gray-300            hairline
+     cat:text-gray-900 darkcat:text-gray-100   only when the ROLE step
+                                     itself must differ under .dark
+
+   gray-{50..900} = ROLE ramp (number = role, value flips with .dark):
+     50  page bg / control(input,button) bg / ink on a solid accent
+         (base; also the on-accent contrast color)
+     100 card & table surface (mantle)
+     200 recessed panel, empty-media placeholder (crust)
+     300 hairline border + subtle fill / hover / chip (surface0)
+     400 strong divider, muted button surface (surface1)
+     500 faint ink: placeholders, meta, icons (overlay0)
+     600 secondary ink (subtext0)
+     700 primary ink; solid dark surface/button (text)
+     800/900 emphasis ink beyond primary (extrapolated past text)
+   Accents (* color names) keep their Catppuccin names + auto-flip.
+   NOTE: `text-base` is Tailwind's font-size utility (1rem) - color on a
+   solid accent is `cat:text-gray-50`. */
 :root {
+    --ctp-gray-50: #eff1f5;
+    --ctp-gray-100: #e6e9ef;
+    --ctp-gray-200: #dce0e8;
+    --ctp-gray-300: #ccd0da;
+    --ctp-gray-400: #bcc0cc;
+    --ctp-gray-500: #9ca0b0;
+    --ctp-gray-600: #6c6f85;
+    --ctp-gray-700: #4c4f69;
+    --ctp-gray-800: #34364d;
+    --ctp-gray-900: #1f2138;
     --ctp-base: #eff1f5;
     --ctp-mantle: #e6e9ef;
     --ctp-crust: #dce0e8;
@@ -40,6 +72,16 @@
 }
 
 .dark {
+    --ctp-gray-50: #1e1e2e;
+    --ctp-gray-100: #181825;
+    --ctp-gray-200: #11111b;
+    --ctp-gray-300: #313244;
+    --ctp-gray-400: #45475a;
+    --ctp-gray-500: #6c7086;
+    --ctp-gray-600: #a6adc8;
+    --ctp-gray-700: #cdd6f4;
+    --ctp-gray-800: #e2e9f9;
+    --ctp-gray-900: #f2f5fd;
     --ctp-base: #1e1e2e;
     --ctp-mantle: #181825;
     --ctp-crust: #11111b;
@@ -60,15 +102,21 @@
 }
 
 @theme inline {
-    --color-base: var(--ctp-base);
-    --color-mantle: var(--ctp-mantle);
-    --color-crust: var(--ctp-crust);
-    --color-text: var(--ctp-text);
-    --color-subtext0: var(--ctp-subtext0);
-    --color-overlay0: var(--ctp-overlay0);
-    --color-surface0: var(--ctp-surface0);
-    --color-surface1: var(--ctp-surface1);
-    --color-onbase: var(--ctp-onbase);
+    /* Catppuccin gray ramp = shared gray scale (see role table above).
+       Overriding the stock Tailwind gray keys means every gray-* utility
+       - bare, cat:, darkcat: - resolves to the palette and flips with
+       .dark. gray-950 aliases 900 so no stock neutral can leak in. */
+    --color-gray-50: var(--ctp-gray-50);
+    --color-gray-100: var(--ctp-gray-100);
+    --color-gray-200: var(--ctp-gray-200);
+    --color-gray-300: var(--ctp-gray-300);
+    --color-gray-400: var(--ctp-gray-400);
+    --color-gray-500: var(--ctp-gray-500);
+    --color-gray-600: var(--ctp-gray-600);
+    --color-gray-700: var(--ctp-gray-700);
+    --color-gray-800: var(--ctp-gray-800);
+    --color-gray-900: var(--ctp-gray-900);
+    --color-gray-950: var(--ctp-gray-900);
     --color-blue: var(--ctp-blue);
     --color-mauve: var(--ctp-mauve);
     --color-green: var(--ctp-green);

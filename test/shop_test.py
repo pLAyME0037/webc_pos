@@ -145,7 +145,7 @@ def main():
     t.chk("category filter page", st, 200)
     # the card markup wraps onto its own line now: allow the whitespace
     # between the attr and the sku text
-    shown = set(re.findall(r'text-overlay0 truncate">\s*([^<]+?)\s*· ',
+    shown = set(re.findall(r'cat:text-gray-500 truncate">\s*([^<]+?)\s*· ',
                            html))
     t.chk("category filter renders rows", len(shown) >= 1, True)
     t.chk("category filter only own skus", shown <= cat_skus, True)
@@ -392,7 +392,7 @@ def main():
     st, body, _ = g.get("/product/sd-prod-050")
     html = body.decode()
     root_rows = re.findall(
-        r'<article class="border-t border-surface0 pt-3" data-review-id',
+        r'<article class="border-t cat:border-gray-300 pt-3" data-review-id',
         html)
     t.chk("root cap holds at 6", len(root_rows), 6)
     t.chk("newest root renders first",
@@ -661,11 +661,11 @@ def main():
     outcss = open(os.path.join(proj, "css", "output.css"),
                   encoding="utf-8").read()
     t.chk("output.css Latte :root tokens",
-          ":root{--ctp-base:#eff1f5" in outcss, True)
+          ":root{--ctp-gray-50:#eff1f5" in outcss, True)
     t.chk("output.css Mocha .dark tokens",
-          ".dark{--ctp-base:#1e1e2e" in outcss, True)
+          ".dark{--ctp-gray-50:#1e1e2e" in outcss, True)
     t.chk("output.css utilities read vars",
-          "background-color:var(--ctp-base)" in outcss, True)
+          "background-color:var(--ctp-gray-50)" in outcss, True)
     t.chk("output.css nav-active rule", "nav-active" in outcss, True)
 
     # 0006 seeded both languages for every tr() key (70 keys x 2); other

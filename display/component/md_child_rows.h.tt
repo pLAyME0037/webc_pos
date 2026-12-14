@@ -2,13 +2,13 @@
     if (show_deleted) {
         </c> hover:bg-red-100 dark:hover:bg-red-800 bg-red-50 dark:bg-red-900 <c>
     } else {
-        </c> hover:bg-gray-100 dark:hover:bg-gray-700 <c> } </c>"
+        </c> cat:hover:bg-gray-300 <c> } </c>"
         data-row-id="<c> STR(rows->items[rc].children[ti].items[ci].values[0]); </c>">
     <c>
     for (size_t cci = 0; cci < config->children[ti].column_count; ++cci) {
         const MD_Column *ccol = &config->children[ti].columns[cci];
     </c>
-    <td class="pl-3 py-1 text-sm text-gray-700 dark:text-gray-200">
+    <td class="pl-3 py-1 text-sm cat:text-gray-700">
         <c>
         if (ccol->subcols != NULL && ccol->subcol_count > 0) {
             STR(md_cell_render(ccol,
@@ -78,8 +78,8 @@
     const char *fw_form = temp_sprintf("mdf-e-%s-%s",
                                        config->children[ti].table,
                                        rows->items[rc].children[ti].items[ci].values[0]);
-    const char *fw_cls = "w-full px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white";
-    const char *fw_imglabel = "relative inline-flex items-center gap-1 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 cursor-pointer";
+    const char *fw_cls = "w-full px-0.5 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700";
+    const char *fw_imglabel = "relative inline-flex items-center gap-1 px-2 py-1 text-xs border cat:border-gray-300 cat:bg-gray-50 cat:hover:bg-gray-300 cat:text-gray-700 cursor-pointer";
     for (size_t cci = 0; cci < config->children[ti].column_count; ++cci) {
         const MD_Column *ccol = &config->children[ti].columns[cci];
     </c>
@@ -100,7 +100,7 @@
                 int fw_fallback     = 0;
                 int fw_always_none  = 0;
             </c>
-            <label class="block text-xs text-gray-500 dark:text-gray-400">
+            <label class="block text-xs cat:text-gray-500">
                 <c> ESCAPED(tr(fw->label, fw->label)); </c>
             </label>
                 <c> 
@@ -162,7 +162,7 @@
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
             </button>
             <button type="button"
-                    class="md-discard p-1 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"
+                    class="md-discard p-1 cat:text-gray-500 cat:hover:bg-gray-300"
                     title="Discard"
                     aria-label="Discard">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>

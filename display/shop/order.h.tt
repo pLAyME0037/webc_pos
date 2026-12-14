@@ -1,44 +1,44 @@
-<div class="bg-mantle border border-surface0 max-w-lg mx-auto w-full">
-  <div class="bg-green text-onbase px-3 py-3">
+<div class="cat:bg-gray-100 border cat:border-gray-300 max-w-lg mx-auto w-full">
+  <div class="cat:bg-green cat:text-gray-50 px-3 py-3">
     <div class="font-semibold">
       <c> ESCAPED(tr("order.thanks", "អរគុណសម្រាប់ការបញ្ជាទិញ!")); </c>
     </div>
-    <div class="text-sm text-onbase/80">
+    <div class="text-sm cat:text-gray-50/80">
       <c> ESCAPED(tr("order.number", "លេខបញ្ជាទិញ")); </c>: 
       <c> ESCAPED(number); </c> · 
       <c> ESCAPED(created); </c>
     </div>
   </div>
-  <div class="px-3 py-2 border-b border-surface0 flex items-center gap-2">
-    <span class="bg-yellow text-onbase border border-yellow px-2 py-0.5 text-sm">
+  <div class="px-3 py-2 border-b cat:border-gray-300 flex items-center gap-2">
+    <span class="cat:bg-yellow cat:text-gray-50 border cat:border-yellow px-2 py-0.5 text-sm">
       <c> ESCAPED(status_label(status)); </c>
     </span>
-    <span class="text-sm text-overlay0">
+    <span class="text-sm cat:text-gray-500">
       <c> ESCAPED(tr("order.status_now", "ស្ថានភាពបច្ចុប្បន្ន")); </c>
     </span>
   </div>
   <c> for (size_t i = 0; i < lines.count; ++i) {</c>
-    <div class="px-3 py-2 border-b border-surface0 flex items-center gap-2 text-base">
-      <div class="flex-1 min-w-0 text-text truncate">
+    <div class="px-3 py-2 border-b cat:border-gray-300 flex items-center gap-2 text-base">
+      <div class="flex-1 min-w-0 cat:text-gray-700 truncate">
         <c> ESCAPED(lines.items[i].name); </c>
       </div>
-      <div class="text-sm text-overlay0">× 
+      <div class="text-sm cat:text-gray-500">× 
         <c> STR(lines.items[i].qty); </c>
       </div>
-      <div class="text-text">
+      <div class="cat:text-gray-700">
         <c> STR(lines.items[i].money); </c>
       </div>
     </div>
     <c> } </c>
-    <div class="px-3 py-2 flex items-center justify-between bg-surface0/50 border-y border-surface0 text-base">
-      <span class="font-semibold text-text">
+    <div class="px-3 py-2 flex items-center justify-between cat:bg-gray-300/50 border-y cat:border-gray-300 text-base">
+      <span class="font-semibold cat:text-gray-700">
         <c> ESCAPED(tr("checkout.total_due", "សរុបត្រូវបង់")); </c>
       </span>
-      <span class="font-semibold text-text">
+      <span class="font-semibold cat:text-gray-700">
         <c> STR(shop_money_minor(total_minor, cur)); </c>
       </span>
     </div>
-    <div class="px-3 py-2 text-sm text-subtext0 border-b border-surface0">
+    <div class="px-3 py-2 text-sm cat:text-gray-600 border-b cat:border-gray-300">
       <c> ESCAPED(tr("checkout.label_name", "ឈ្មោះ")); </c>: 
       <c> ESCAPED(rname); </c> · 
       <c> ESCAPED(tr("checkout.label_phone", "លេខទូរស័ព្ទ")); </c>: 
@@ -47,11 +47,11 @@
       <c> ESCAPED(tr("checkout.label_address", "អាសយដ្ឋាន")); </c>: 
       <c> ESCAPED(raddr); </c>
     </div>
-    <div class="px-3 py-2 text-sm text-subtext0">
+    <div class="px-3 py-2 text-sm cat:text-gray-600">
       <c> ESCAPED(tr("order.contact_note", "យើងនឹងទាក់ទងលោកអ្នកដើម្បីបញ្ជាក់ការបញ្ជាទិញ។")); </c>
     </div>
-    <div class="px-3 py-2 border-t border-surface0">
-      <a href="/" class="text-sm text-blue hover:underline">
+    <div class="px-3 py-2 border-t cat:border-gray-300">
+      <a href="/" class="text-sm cat:text-blue hover:underline">
         <c> ESCAPED(tr("shop.back", "« ត្រឡប់ទៅហាង")); </c>
       </a>
     </div>

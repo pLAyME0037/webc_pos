@@ -1,49 +1,49 @@
 <!-- /pos/sale - in-store POS sale. State-driven UI (error banner, staff
      gate, embedded product JSON), so it lives in a template per the design
      rule in wiki/templates.md. Host: render_sale() in src/pos/sale.c. -->
-<div class="bg-mantle border border-surface0">
-    <div class="bg-gray-500 dark:text-gray-200 text-gray-900 px-4 py-2 flex items-center justify-between">
+<div class="cat:bg-gray-100 border cat:border-gray-300">
+    <div class="cat:bg-gray-700 cat:text-gray-50 px-4 py-2 flex items-center justify-between">
         <div class="text-sm font-semibold">New sale</div>
-        <div class="text-sm font-semibold text-subtext0 uppercase tracking-wide mb-1">
+        <div class="text-sm font-semibold cat:text-gray-50/70 uppercase tracking-wide mb-1">
             Find product
         </div>
         <a href="/pos/orders" 
-           class="text-xs text-onbase/80 hover:underline">
+           class="text-xs cat:text-gray-50/80 hover:underline">
             Orders
         </a>
     </div>
 <c> if (err && err[0]) { </c>
-    <div class="bg-red/10 border-l-2 border-red text-red px-3 py-2 text-xs m-3">
+    <div class="cat:bg-red/10 border-l-2 cat:border-red cat:text-red px-3 py-2 text-xs m-3">
         <c> ESCAPED(err); </c>
     </div>
 <c> } </c>
 <c> if (!can_sell) { </c>
-    <div class="px-4 py-6 text-sm text-subtext0">
+    <div class="px-4 py-6 text-sm cat:text-gray-600">
         This account isn't linked to a staff record with a branch, so it can't
         record a sale. Ask a manager to link it under 
-        <a href="/pos/staff" class="text-blue hover:underline">Staff</a>.
+        <a href="/pos/staff" class="cat:text-blue hover:underline">Staff</a>.
     </div>
 </div>
 <c> } else { </c>
     <form method="POST" action="/pos/sale" class="p-4 space-y-4">
         <div>
             <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
-                <label class="text-xs text-subtext0">Category<select id="sale-cat" class="mt-1 w-full bg-base border border-surface0 text-sm px-2 py-1.5"></select></label>
-                <label class="text-xs text-subtext0">Type<select id="sale-type" class="mt-1 w-full bg-base border border-surface0 text-sm px-2 py-1.5"></select></label>
-                <label class="text-xs text-subtext0">SKU<select id="sale-sku" class="mt-1 w-full bg-base border border-surface0 text-sm px-2 py-1.5"></select></label>
-                <label class="text-xs text-subtext0">Barcode<select id="sale-bar" class="mt-1 w-full bg-base border border-surface0 text-sm px-2 py-1.5"></select></label>
+                <label class="text-xs cat:text-gray-600">Category<select id="sale-cat" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></select></label>
+                <label class="text-xs cat:text-gray-600">Type<select id="sale-type" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></select></label>
+                <label class="text-xs cat:text-gray-600">SKU<select id="sale-sku" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></select></label>
+                <label class="text-xs cat:text-gray-600">Barcode<select id="sale-bar" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></select></label>
             </div>
             <div class="flex flex-wrap items-end gap-3 mt-3">
-                <label class="flex-1 text-xs text-subtext0">Product<select id="sale-product" class="mt-1 w-full bg-base border border-surface0 text-sm px-2 py-1.5"></select></label>
-                <div class="text-xs text-subtext0">Price<div id="sale-price" class="mt-1 px-3 py-2 text-sm font-mono bg-surface0 border border-surface0 text-text">-</div></div>
-                <label class="w-24 text-xs text-subtext0">Qty<input id="sale-qty" type="number" value="1" min="1" step="1" class="mt-1 w-full bg-base border border-surface0 text-sm px-2 py-1.5"></label>
-                <button type="button" id="sale-add" class="text-sm text-blue border border-surface0 px-3 py-2">+ Add line</button>
+                <label class="flex-1 text-xs cat:text-gray-600">Product<select id="sale-product" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></select></label>
+                <div class="text-xs cat:text-gray-600">Price<div id="sale-price" class="mt-1 px-3 py-2 text-sm font-mono cat:bg-gray-300 border cat:border-gray-300 cat:text-gray-700">-</div></div>
+                <label class="w-24 text-xs cat:text-gray-600">Qty<input id="sale-qty" type="number" value="1" min="1" step="1" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></label>
+                <button type="button" id="sale-add" class="text-sm cat:text-blue border cat:border-gray-300 px-3 py-2">+ Add line</button>
             </div>
         </div>
         <div id="sale-lines" class="space-y-2"></div>
-        <div class="flex items-center justify-between pt-2 border-t border-surface0">
+        <div class="flex items-center justify-between pt-2 border-t cat:border-gray-300">
             <div class="text-sm">Total&nbsp;<span id="sale-total" class="font-semibold">0.00</span></div>
-            <button type="submit" class="bg-blue text-onbase text-sm px-4 py-2">Complete sale (paid)</button>
+            <button type="submit" class="cat:bg-blue cat:text-gray-50 text-sm px-4 py-2">Complete sale (paid)</button>
         </div>
     </form>
     <script>window.SALE_UNITS=<c> STR(units.items ? units.items : "[]"); </c>;</script>
@@ -162,7 +162,7 @@
                 var i=seq++,row=document.createElement('div');
                 row.setAttribute('data-line','');
                 row.setAttribute('data-total',fmt(pr*q));
-                row.className='flex items-center gap-2 text-sm border-t border-surface0 pt-2';
+                row.className='flex items-center gap-2 text-sm border-t cat:border-gray-300 pt-2';
                 var hi=document.createElement('input');hi.type='hidden';
                 hi.name='line'+i+'_item';hi.value=key;row.appendChild(hi);
                 var hq=document.createElement('input');hq.type='hidden';
@@ -171,7 +171,7 @@
                 nm.className='flex-1 min-w-0 truncate';
                 nm.textContent=label;row.appendChild(nm);
                 var pc=document.createElement('div');
-                pc.className='w-20 text-right text-subtext0';
+                pc.className='w-20 text-right cat:text-gray-600';
                 pc.textContent=fmt(pr);row.appendChild(pc);
                 var qc=document.createElement('div');
                 qc.className='w-10 text-right';qc.textContent='x'+q;row.appendChild(qc);
@@ -179,7 +179,7 @@
                 tt.className='w-24 text-right font-mono';
                 tt.textContent=fmt(pr*q);row.appendChild(tt);
                 var rm=document.createElement('button');rm.type='button';
-                rm.setAttribute('data-rm','');rm.className='text-red px-1';
+                rm.setAttribute('data-rm','');rm.className='cat:text-red px-1';
                 rm.textContent='\u2715';row.appendChild(rm);
                 lines.appendChild(row);prod.value='';showPrice();
                 g('sale-qty').value='1';recalc();

@@ -1,9 +1,9 @@
-<div class="bg-mantle border border-surface0">
-  <div class="bg-text text-onbase px-3 py-2 flex items-center justify-between">
+<div class="cat:bg-gray-100 border cat:border-gray-300">
+  <div class="cat:bg-gray-700 cat:text-gray-50 px-3 py-2 flex items-center justify-between">
     <span class="text-base font-semibold">
       <c> ESCAPED(tr("cart.title", "រទេះទំនិញ")); </c>
     </span>
-    <a href="/" class="text-sm text-onbase/70 hover:text-onbase">
+    <a href="/" class="text-sm cat:text-gray-50/70 cat:hover:text-gray-50">
       <c> ESCAPED(tr("cart.continue", "បន្តទិញ")); </c>
     </a>
   </div>
@@ -12,22 +12,22 @@
     <div class="text-base">
       <c> ESCAPED(tr("cart.empty", "រទេះទំនិញទំនេរ")); </c>
     </div>
-    <a href="/" class="text-sm text-blue hover:underline">
+    <a href="/" class="text-sm cat:text-blue hover:underline">
       <c> ESCAPED(tr("cart.view_products", "មើលផលិតផល")); </c>
     </a>
   </div>
   <c> } else {</c>
   <c> for (size_t i = 0; i < cart.count; ++i) { Shop_Cart_Item *it = &cart.items[i]; if (!it->valid) continue; </c>
-  <div data-cart-row class="px-3 py-2 border-b border-surface0 flex items-center gap-3">
+  <div data-cart-row class="px-3 py-2 border-b cat:border-gray-300 flex items-center gap-3">
     <div class="flex-1 min-w-0">
       <div class="text-base font-medium truncate">
         <c> ESCAPED(it->name); </c>
       </div>
-      <div class="text-sm text-overlay0">
+      <div class="text-sm cat:text-gray-500">
         <c> ESCAPED(it->sku); </c> · 
         <c> STR(shop_money_minor(it->price_minor, it->cur)); </c>
         <c> if ((long long) it->qty * 1000 > it->stock_milli) {</c> · 
-        <span class="text-red">
+        <span class="cat:text-red">
           <c> ESCAPED(tr("cart.low_stock", "ស្តុកមិនគ្រប់គ្រាន់")); </c>
         </span>
         <c> } </c>
@@ -36,8 +36,8 @@
     <form method="POST" action="/cart/update" class="flex items-center gap-1">
       <input type="hidden" name="product_id" value="<c> ESCAPED(it->id); </c>">
       <input type="hidden" name="redirect" value="/cart">
-      <input type="number" name="qty" value="<c> sb_appendf(&content, "%d", it->qty); </c>" min="0" class="border border-surface0 bg-mantle px-1 py-2 text-base w-16">
-      <button class="border border-surface0 px-2 py-2 text-sm bg-mantle text-subtext0 hover:bg-surface0">
+      <input type="number" name="qty" value="<c> sb_appendf(&content, "%d", it->qty); </c>" min="0" class="border cat:border-gray-300 cat:bg-gray-100 px-1 py-2 text-base w-16">
+      <button class="border cat:border-gray-300 px-2 py-2 text-sm cat:bg-gray-100 cat:text-gray-600 cat:hover:bg-gray-300">
         <c> ESCAPED(tr("cart.edit", "កែ")); </c>
       </button>
     </form>
@@ -46,13 +46,13 @@
     </div>
     <form method="POST" action="/cart/remove">
       <input type="hidden" name="product_id" value="<c> ESCAPED(it->id); </c>">
-      <button class="text-red text-sm hover:underline">
+      <button class="cat:text-red text-sm hover:underline">
         <c> ESCAPED(tr("cart.remove", "លុប")); </c>
       </button>
     </form>
   </div>
   <c> } </c>
-  <div class="px-3 py-2 flex items-center justify-between bg-surface0/50 border-t border-surface0">
+  <div class="px-3 py-2 flex items-center justify-between cat:bg-gray-300/50 border-t cat:border-gray-300">
     <span class="text-base font-semibold">
       <c> ESCAPED(tr("cart.subtotal", "សរុប")); </c>
     </span>
@@ -60,11 +60,11 @@
       <c> STR(shop_money_minor(cart.subtotal_minor, cart.cur)); </c>
     </span>
   </div>
-  <div class="px-3 py-2 flex items-center justify-end gap-2 border-t border-surface0">
-    <a href="/" class="border border-surface0 px-2 py-2 text-base bg-mantle hover:bg-surface0">
+  <div class="px-3 py-2 flex items-center justify-end gap-2 border-t cat:border-gray-300">
+    <a href="/" class="border cat:border-gray-300 px-2 py-2 text-base cat:bg-gray-100 cat:hover:bg-gray-300">
       <c> ESCAPED(tr("cart.continue", "បន្តទិញ")); </c>
     </a>
-    <a href="/checkout" class="bg-blue hover:brightness-90 px-2 py-2 text-base">
+    <a href="/checkout" class="cat:bg-blue hover:brightness-90 px-2 py-2 text-base">
       <c> ESCAPED(tr("cart.checkout", "បង់ប្រាក់")); </c>
     </a>
   </div>

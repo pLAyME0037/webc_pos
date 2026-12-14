@@ -452,27 +452,27 @@ bool perm_gate(Serve_Context *sc) {
     String_Builder content = {0};
     sb_append_cstr(&content,
         "<div class=\"min-h-screen flex items-center justify-center"
-        " bg-base px-4 sm:px-6 lg:px-8 py-6\">"
-        "<div class=\"w-full bg-mantle border border-surface0\">"
-        "<div class=\"bg-red text-onbase px-3 py-2 flex items-center"
+        " cat:bg-gray-50 px-4 sm:px-6 lg:px-8 py-6\">"
+        "<div class=\"w-full cat:bg-gray-100 border cat:border-gray-300\">"
+        "<div class=\"cat:bg-red cat:text-gray-50 px-3 py-2 flex items-center"
         " justify-between\">"
         "<span class=\"text-sm font-semibold\">403 · Access restricted</span>"
         "<span class=\"text-xs opacity-80\">POS Admin</span></div>"
         "<div class=\"px-3 py-3 flex flex-col gap-2\">"
-        "<p class=\"text-sm text-text\">Your role does not include this"
+        "<p class=\"text-sm cat:text-gray-700\">Your role does not include this"
         " area.</p>"
-        "<p class=\"text-xs text-subtext0\">Role: <span class=\"text-text"
+        "<p class=\"text-xs cat:text-gray-600\">Role: <span class=\"cat:text-gray-700"
         " font-medium\">");
     sb_append_html_escaped(&content, role);
-    sb_append_cstr(&content, "</span> · Required: <code class=\"text-peach\">");
+    sb_append_cstr(&content, "</span> · Required: <code class=\"cat:text-peach\">");
     sb_append_html_escaped(&content, need);
     sb_append_cstr(&content,
         "</code></p>"
         "<div class=\"flex gap-2 pt-1\">"
-        "<a href=\"/dashboard\" class=\"bg-blue text-onbase"
+        "<a href=\"/dashboard\" class=\"cat:bg-blue cat:text-gray-50"
         " hover:brightness-90 px-2 py-1.5 text-xs\">Back to workspace</a>"
-        "<a href=\"/\" class=\"border border-surface0 text-subtext0"
-        " hover:bg-surface0 px-2 py-1.5 text-xs\">Storefront</a>"
+        "<a href=\"/\" class=\"border cat:border-gray-300 cat:text-gray-600"
+        " cat:hover:bg-gray-300 px-2 py-1.5 text-xs\">Storefront</a>"
         "</div></div></div></div>");
 
     sc->body.count = 0;
