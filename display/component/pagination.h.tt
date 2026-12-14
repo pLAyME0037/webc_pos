@@ -13,13 +13,13 @@
      data-pg-per-key="<c> ESCAPED(page_info.per_key); </c>"
      data-pg-base="<c> ESCAPED(page_base); </c>"
      data-pg-per="<c> STR(temp_sprintf("%zu", page_info.per_page)); </c>">
-    <span class="text-gray-500 dark:text-gray-400">
+    <span class="cat:text-gray-500">
         Showing <c> STR(temp_sprintf("%zu", page_info.row_start)); </c>
         &ndash;<c> STR(temp_sprintf("%zu", page_info.row_end)); </c>
         of <c> STR(temp_sprintf("%zu", page_info.total)); </c> rows
     </span>
     <div class="flex items-center gap-1">
-        <c> const char *pg_btn = "px-2 py-1 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"; </c>
+        <c> const char *pg_btn = "px-2 py-1 border cat:border-gray-300 cat:text-gray-600 cat:hover:bg-gray-300"; </c>
         <c> const char *pg_cur = "px-2 py-1 bg-indigo-600 text-white"; </c>
         <c> if (page_info.page > 1) { </c>
         <a class="<c> STR(pg_btn); </c>"
@@ -48,7 +48,7 @@
         <c> if (pg_first > 1) { </c>
         <a class="<c> STR(pg_btn); </c>" data-pg-n="1"
            href="<c> page_href(sb, page_base, page_query, &page_info, 1, page_info.per_page); </c>">1</a>
-        <span class="text-gray-400 dark:text-gray-500 px-1">&hellip;</span>
+        <span class="cat:text-gray-500 px-1">&hellip;</span>
         <c> } </c>
         <c> for (size_t pgn = pg_first; pgn <= pg_last; ++pgn) { </c>
             <c> if (pgn == page_info.page) { </c>
@@ -60,7 +60,7 @@
             <c> } </c>
         <c> } </c>
         <c> if (pg_last < page_info.total_pages) { </c>
-        <span class="text-gray-400 dark:text-gray-500 px-1">&hellip;</span>
+        <span class="cat:text-gray-500 px-1">&hellip;</span>
         <a class="<c> STR(pg_btn); </c>"
            data-pg-n="<c> STR(temp_sprintf("%zu", page_info.total_pages)); </c>"
            href="<c> page_href(sb, page_base, page_query, &page_info, page_info.total_pages, page_info.per_page); </c>"><c> STR(temp_sprintf("%zu", page_info.total_pages)); </c></a>
@@ -72,8 +72,8 @@
         <c> } else { </c>
         <span class="<c> STR(pg_btn); </c> opacity-40">Next</span>
         <c> } </c>
-        <span class="text-gray-400 dark:text-gray-500 px-2">|</span>
-        <span class="text-gray-500 dark:text-gray-400">Per page:</span>
+        <span class="cat:text-gray-500 px-2">|</span>
+        <span class="cat:text-gray-500">Per page:</span>
         <c>
             static const size_t pp_opts[] = { 10, 20, 50 };
             bool pp_is_preset = false;

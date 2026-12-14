@@ -4,7 +4,7 @@
     <span><c> ESCAPED(cd); </c></span>
     <c> if (cv != NULL && cv[0] != '\0' &&
             (cd == NULL || strcmp(cv, cd) != 0)) { </c>
-    <span class="font-mono text-xs text-gray-400 dark:text-gray-500">
+    <span class="font-mono text-xs cat:text-gray-500">
         <c> ESCAPED(cv); </c>
     </span>
     <c> } </c>

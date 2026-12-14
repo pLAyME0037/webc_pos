@@ -121,17 +121,17 @@ void serve_pos_receive(Serve_Context *sc) {
             "<span class=\"text-base font-semibold\">");
         sb_append_html_escaped(sb, po_number);
         sb_append_cstr(sb, "</span>"
-            "<span class=\"text-sm text-slate-600 dark:text-slate-400\">");
+            "<span class=\"text-sm cat:text-gray-600\">");
         sb_append_html_escaped(sb, vendor);
         sb_append_cstr(sb, "</span>"
             "<span class=\"px-1.5 py-0.5 text-xs font-medium "
-            "bg-slate-100 dark:bg-slate-800 rounded\">");
+            "cat:bg-gray-200 rounded\">");
         sb_append_cstr(sb, status);
         sb_append_cstr(sb, "</span></div>");
 
         if (!open) {
             sb_append_cstr(sb,
-                "<p class=\"text-sm text-slate-500 mb-2\">This purchase "
+                "<p class=\"text-sm cat:text-gray-500 mb-2\">This purchase "
                 "order is not open for receiving.</p>");
         }
 
@@ -154,9 +154,9 @@ void serve_pos_receive(Serve_Context *sc) {
         sb_append_cstr(sb,
             "/confirm\">"
             "<table class=\"w-full text-left border-collapse text-sm\">"
-            "<thead class=\"bg-slate-100 dark:bg-slate-900 "
-            "dark:text-white text-slate-800\">"
-            "<tr class=\"border-b border-gray-200 dark:border-gray-700\">"
+            "<thead class=\"cat:bg-gray-200 "
+            " cat:text-gray-700\">"
+            "<tr class=\"border-b cat:border-gray-300\">"
             "<th class=\"px-3 py-1.5 font-medium text-xs uppercase "
             "tracking-wide\">Product</th>"
             "<th class=\"px-3 py-1.5 font-medium text-xs uppercase "
@@ -178,8 +178,8 @@ void serve_pos_receive(Serve_Context *sc) {
             long long cost = sql_col_int64(&st, 4);
             long long remain = ordered - recvd;
             if (remain < 0) remain = 0;
-            sb_append_cstr(sb, "<tr class=\"border-b border-gray-200 "
-                               "dark:border-gray-700\">"
+            sb_append_cstr(sb, "<tr class=\"border-b cat:border-gray-300 "
+                               "\">"
                                "<td class=\"px-3 py-1.5\">");
             sb_append_html_escaped(sb, name ? name : "");
             sb_append_cstr(sb, "</td>"
@@ -202,8 +202,8 @@ void serve_pos_receive(Serve_Context *sc) {
                 sb_appendf(sb, "%lld", remain);
                 sb_append_cstr(sb,
                     "\" min=\"0\" step=\"1\" "
-                    "class=\"w-28 px-2 py-1 border border-slate-300 "
-                    "dark:border-slate-600 bg-white dark:bg-slate-900 "
+                    "class=\"w-28 px-2 py-1 border cat:border-gray-300 "
+                    "cat:bg-gray-50  "
                     "rounded text-sm\">");
             } else {
                 sb_append_cstr(sb, "—");
@@ -214,11 +214,11 @@ void serve_pos_receive(Serve_Context *sc) {
         sb_append_cstr(sb, "</tbody></table>");
         if (open) {
             sb_append_cstr(sb,
-                "<p class=\"text-xs text-slate-500 mt-2\">Quantities are "
+                "<p class=\"text-xs cat:text-gray-500 mt-2\">Quantities are "
                 "milli-units (1000 = 1). Blank lines are skipped; a line "
                 "cannot receive more than its remaining quantity.</p>"
                 "<button type=\"submit\" class=\"mt-2 px-3 py-1.5 "
-                "font-medium bg-blue text-onbase\">Receive</button>");
+                "font-medium cat:bg-blue cat:text-gray-50\">Receive</button>");
         }
         sb_append_cstr(sb, "</form>");
 
@@ -235,7 +235,7 @@ void serve_pos_receive(Serve_Context *sc) {
                     if (!any) {
                         sb_append_cstr(sb,
                             "<p class=\"text-xs font-semibold uppercase "
-                            "tracking-wide text-slate-500 mt-4 mb-1\">"
+                            "tracking-wide cat:text-gray-500 mt-4 mb-1\">"
                             "Receipts</p><ul class=\"text-sm list-disc "
                             "pl-5\">");
                         any = true;
@@ -286,9 +286,9 @@ void serve_pos_receive(Serve_Context *sc) {
         "<p class=\"text-sm mb-2\">Open purchase orders awaiting "
         "receipt.</p>"
         "<table class=\"w-full text-left border-collapse text-sm\">"
-        "<thead class=\"bg-slate-100 dark:bg-slate-900 dark:text-white "
-        "text-slate-800\">"
-        "<tr class=\"border-b border-gray-200 dark:border-gray-700\">"
+        "<thead class=\"cat:bg-gray-200 "
+        "cat:text-gray-700\">"
+        "<tr class=\"border-b cat:border-gray-300\">"
         "<th class=\"px-3 py-1.5 font-medium text-xs uppercase "
         "tracking-wide\">PO</th>"
         "<th class=\"px-3 py-1.5 font-medium text-xs uppercase "
@@ -307,8 +307,8 @@ void serve_pos_receive(Serve_Context *sc) {
         const char *status = sql_col_text(&st, 3);
         long long lines = sql_col_int64(&st, 4);
         ++nrow;
-        sb_append_cstr(sb, "<tr class=\"border-b border-gray-200 "
-                           "dark:border-gray-700\">"
+        sb_append_cstr(sb, "<tr class=\"border-b cat:border-gray-300 "
+                           "\">"
                            "<td class=\"px-3 py-1.5\">");
         sb_append_html_escaped(sb, num ? num : "");
         sb_append_cstr(sb, "</td><td class=\"px-3 py-1.5\">");
@@ -329,7 +329,7 @@ void serve_pos_receive(Serve_Context *sc) {
     sql_finalize(&st);
     if (nrow == 0) {
         sb_append_cstr(sb, "<tr><td colspan=\"5\" class=\"px-3 py-3 "
-                           "text-center text-slate-500\">No purchase "
+                           "text-center cat:text-gray-500\">No purchase "
                            "orders awaiting receipt.</td></tr>");
     }
     sb_append_cstr(sb, "</tbody></table></section>");

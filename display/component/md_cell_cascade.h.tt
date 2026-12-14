@@ -7,7 +7,7 @@
                 strcmp(dl->field, config->columns[cfg_colc].name) != 0) continue;
             any = true; </c>
     <span class="flex items-baseline gap-1">
-        <span class="text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500">
+        <span class="text-xs uppercase tracking-wide cat:text-gray-500">
             <c> ESCAPED(tr(dl->label, dl->label)); </c>
         </span>
         <span><c> ESCAPED(dl->value); </c></span>

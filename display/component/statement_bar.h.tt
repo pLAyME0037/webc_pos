@@ -3,7 +3,7 @@
      page, so the tabs no longer vanish the moment you open a statement.
      Wide screens list the links inline; narrow screens fold them into a
      triple-dot popover (same items, stacked). The active item is
-     highlighted (bg-blue) so the tab means something.
+     highlighted (cat:bg-blue) so the tab means something.
      Host contract: `sb` (emit target), `bar_active` = id of the current
      item ("trial_balance" / "periods" / ...) or NULL for none, tr(). -->
 <c>
@@ -36,7 +36,7 @@
                    && strcmp(bar_active, bar_items[bar_i].id) == 0;
 </c>
         <a href="<c> STR(bar_items[bar_i].href); </c>"
-           class="<c> CLS(bar_on, "px-2 py-1.5 font-medium rounded bg-blue text-onbase", "px-2 py-1.5 font-medium rounded text-subtext0 hover:text-text hover:bg-surface0"); </c>"><c> ESCAPED(tr(bar_items[bar_i].key, bar_items[bar_i].def)); </c></a>
+           class="<c> CLS(bar_on, "px-2 py-1.5 font-medium rounded cat:bg-blue cat:text-gray-50", "px-2 py-1.5 font-medium rounded cat:text-gray-600 cat:hover:text-gray-700 cat:hover:bg-gray-300"); </c>"><c> ESCAPED(tr(bar_items[bar_i].key, bar_items[bar_i].def)); </c></a>
 <c>
     }
     sb = bar_save;
@@ -46,13 +46,13 @@
 <c> sb_append_buf(sb, bar_html.items, bar_html.count); </c>
       </nav>
       <details class="md:hidden relative text-sm">
-        <summary class="inline-flex items-center gap-1 px-2 py-1.5 font-medium rounded text-subtext0 hover:text-text hover:bg-surface0 cursor-pointer select-none list-none">
+        <summary class="inline-flex items-center gap-1 px-2 py-1.5 font-medium rounded cat:text-gray-600 cat:hover:text-gray-700 cat:hover:bg-gray-300 cursor-pointer select-none list-none">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h.01M12 12h.01M19 12h.01"/>
           </svg>
           <c> ESCAPED(tr("finance.bar_label", "របាយការណ៍")); </c>
         </summary>
-        <div class="absolute left-0 z-40 mt-1 flex flex-col gap-1 border border-surface0 bg-mantle shadow-sm rounded-sm p-2">
+        <div class="absolute left-0 z-40 mt-1 flex flex-col gap-1 border cat:border-gray-300 cat:bg-gray-100 shadow-sm rounded-sm p-2">
 <c> sb_append_buf(sb, bar_html.items, bar_html.count); </c>
         </div>
       </details>

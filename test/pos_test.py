@@ -79,7 +79,7 @@ def th_count(html):
 def master_row_count(html):
     """Display rows only: child rows also carry data-row-id, but only the
     master rows use the `hover:` class."""
-    return len(re.findall(r'<tr class="hover:', html))
+    return len(re.findall(r'<tr class="(?:cat:)?hover:', html))
 
 
 def child_thead(html, table):
@@ -276,7 +276,7 @@ def main():
     t.chk("provinces th = code + kh + en + created + actions",
           th_count(html), 6)
     t.chk("provinces seed rows fill page 1 (44 rows, 20/page)",
-          html.count('<tr class="hover:'), 20)
+          len(re.findall(r'<tr class="(?:cat:)?hover:', html)), 20)
     t.chk("provinces pager nav", 'data-pg-container="mc-tbody"' in html, "True")
     t.chk("provinces ?page=1", c.get("/pos/provinces?page=1")[0], 200)
 
@@ -372,7 +372,7 @@ def main():
     t.chk("status select in avatar edit row",
           'name="status"' in edit, "True")
     t.chk("avatar status line + ring (ACTIVE = blue)",
-          ("ACTIVE" in first_td and "ring-2 ring-blue" in first_td), "True")
+          ("ACTIVE" in first_td and "ring-2 cat:ring-blue" in first_td), "True")
     t.chk("activity cell (human joined, no DELETED yet)",
           ("Joined" in row and "DELETED" not in row), "True")
 
@@ -416,8 +416,8 @@ def main():
     html = body.decode()
     row2, _ = row_and_edit(html, uid2)
     t.chk("avatar placeholder = initials circle (surface1 + initial)",
-          ('bg-surface1' in row2
-           and bool(re.search(r'bg-surface1[^>]*>\s*\w\s*</span>', row2))),
+          ('cat:bg-gray-400' in row2
+           and bool(re.search(r'cat:bg-gray-400[^>]*>\s*\w\s*</span>', row2))),
           "True")
     st, _, _ = c.post_urlencoded(
         f"/pos/users/{uid}/update?redirect=/pos/users",
@@ -469,7 +469,7 @@ def main():
     # (Whitespace inside an *attribute URL* stays a hard error - see the
     # child add-form pin below.)
     t.chk("tab strip Live+Trash + filter row + Trash count = db",
-          (bool(re.search(r'bg-blue text-onbase">\s*Live', html))
+          (bool(re.search(r'cat:bg-blue cat:text-gray-50">\s*Live', html))
            and "Data query" not in html
            and 'data-md-qbox' in html
            and f"data-trash-total>{n_del}<" in html
@@ -477,7 +477,7 @@ def main():
     st, body, _ = c.get("/pos/provinces?live=1")
     live_html = body.decode()
     t.chk("?live=1 is the plain list (Live active, filter row stays)",
-          (st, bool(re.search(r'bg-blue text-onbase">\s*Live', live_html)),
+          (st, bool(re.search(r'cat:bg-blue cat:text-gray-50">\s*Live', live_html)),
            'data-md-qbox' in live_html), (200, True, True))
     # Phase 20: per-column filter boxes -- each filled box is its own
     # ANDed ?q_<col> term; the legacy ?q + ?qcol pair fills the matching
@@ -510,7 +510,7 @@ def main():
     t.chk("trash rows tinted", "hover:bg-red-100" in html, True)
     t.chk("trash row has restore button", 'data-md-op="restore"' in row, True)
     t.chk("trash tab active on the trash view",
-          bool(re.search(r'bg-red text-onbase">\s*Trash', html)), True)
+          bool(re.search(r'cat:bg-red cat:text-gray-50">\s*Trash', html)), True)
     t.chk("trash banner + no add form",
           ("Deleted rows" in html, 'data-md-op="create"' not in html),
           (True, True))
@@ -532,13 +532,13 @@ def main():
     t.chk("districts page + province FK select",
           (st, 'name="province_id"' in html), (200, True))
     t.chk("districts seed rows fill page 1 (227 rows, 20/page)",
-          html.count('<tr class="hover:'), 20)
+          len(re.findall(r'<tr class="(?:cat:)?hover:', html)), 20)
     st, body, _ = c.get("/pos/communes")
     html = body.decode()
     t.chk("communes page + district FK select",
           (st, 'name="district_id"' in html), (200, True))
     t.chk("communes seed rows fill page 1 (1712 rows, 20/page)",
-          html.count('<tr class="hover:'), 20)
+          len(re.findall(r'<tr class="(?:cat:)?hover:', html)), 20)
     st, body, _ = c.get("/pos/villages")
     html = body.decode()
     t.chk("villages page (read_only: no create/edit/delete, no trash)",
@@ -548,7 +548,7 @@ def main():
     t.chk("villages still get the filter row",
           'data-md-qbox' in html, True)
     t.chk("villages seed rows + pager",
-          (html.count('<tr class="hover:'),
+          (len(re.findall(r'<tr class="(?:cat:)?hover:', html)),
            'data-pg-container="mc-tbody"' in html), (20, True))
     st, _, _ = c.post_urlencoded(
         "/pos/villages/create?redirect=/pos/villages",
@@ -1016,7 +1016,7 @@ def main():
     html = body.decode()
     t.chk("products ?page=2", st, 200)
     # 50 seeded + 26 test-created = 76 -> page 2 = rows 21..40 (full 20).
-    t.chk("page 2 window = 20 of 76 rows", html.count('<tr class="hover:'), 20)
+    t.chk("page 2 window = 20 of 76 rows", len(re.findall(r'<tr class="(?:cat:)?hover:', html)), 20)
     t.chk("products pager present",
           'data-pg-container="mc-tbody"' in html, True)
     # Phase 10: seeded volume -> windows must be disjoint, clamped
@@ -1178,7 +1178,7 @@ def main():
     t.chk("stocks ?page=2", st, 200)
     # 50 seeded + 27 test-created = 77 -> page 2 = rows 21..40 (full 20).
     t.chk("stocks page 2 = 20 of 77 rows",
-          html.count('<tr class="hover:'), 20)
+          len(re.findall(r'<tr class="(?:cat:)?hover:', html)), 20)
     t.chk("stocks pager present",
           'data-pg-container="mc-tbody"' in html, True)
 
@@ -1718,7 +1718,7 @@ def main():
         # master rows only: child rows (journal_lines, stock_ledger) carry
         # data-row-id too and render whenever their table has rows.
         return (st2, len(re.findall(
-            r'<tr class="hover:bg-gray-100 dark:hover:bg-gray-700"\s+'
+            r'<tr class="cat:hover:bg-gray-300"\s+'
             r'data-row-id="', b2.decode())))
 
     t.chk("queue low count == SQL",
@@ -2640,7 +2640,7 @@ def main():
     t.chk("reports index view+pdf+docx links (14 reports)",
           html.count('href="/reports/'), 42)
     t.chk("reports sidebar group present (10 color-step headers)",
-          html.count('bg-surface0/60 nav-label'), 10)
+          html.count('cat:bg-gray-300/60 nav-label'), 10)
     t.chk("sales report view has seeded orders",
           db_row("SELECT COUNT(*) FROM v_pos_sales_delivery_report")[0] >= 40,
           True)
@@ -2775,7 +2775,7 @@ def main():
     t.chk("report view carries the statement bar",
           '/reports/balance_sheet.html' in html, True)
     t.chk("statement bar highlights the open report",
-          'bg-blue text-onbase">តារាងតុល្យបញ្ជី</a>' in html, True)
+          'cat:bg-blue cat:text-gray-50">តារាងតុល្យបញ្ជី</a>' in html, True)
     t.chk("statement bar folds to a triple-dot popover (narrow)",
           ("<details" in html and "md:hidden" in html), True)
     t.chk("top bar has history back/forward arrows",
@@ -2808,7 +2808,7 @@ def main():
     t.chk("users page (demo)", st, 200)
     st, body, _ = c.get("/people")
     html = body.decode()
-    m = re.search(r'<tr class="hover:[^>]*data-row-id="([^"]+)">(.*?)</tr>',
+    m = re.search(r'<tr class="(?:cat:)?hover:[^>]*data-row-id="([^"]+)">(.*?)</tr>',
                   html, re.S)
     t.chk("demo master row = name+user+email+phone+picture + actions",
           m.group(2).count("<td") if m else -1, 7)

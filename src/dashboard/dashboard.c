@@ -101,14 +101,14 @@ static void delta_pct(Dash_Kpi *k, double cur, double prev) {
 }
 
 static const char *order_tone(const char *status) {
-    if (!status) return "bg-surface1 text-subtext0";
-    if (!strcmp(status, "DELIVERED")) return "bg-green/15 text-green";
-    if (!strcmp(status, "CANCELLED")) return "bg-red/15 text-red";
-    if (!strcmp(status, "PENDING"))   return "bg-yellow/15 text-yellow";
-    if (!strcmp(status, "PACKED"))    return "bg-teal/15 text-teal";
-    if (!strcmp(status, "PAID"))      return "bg-blue/15 text-blue";
-    if (!strcmp(status, "SHIPPED"))   return "bg-mauve/15 text-mauve";
-    return "bg-surface1 text-subtext0";
+    if (!status) return "cat:bg-gray-400 cat:text-gray-600";
+    if (!strcmp(status, "DELIVERED")) return "cat:bg-green/15 cat:text-green";
+    if (!strcmp(status, "CANCELLED")) return "cat:bg-red/15 cat:text-red";
+    if (!strcmp(status, "PENDING"))   return "cat:bg-yellow/15 cat:text-yellow";
+    if (!strcmp(status, "PACKED"))    return "cat:bg-teal/15 cat:text-teal";
+    if (!strcmp(status, "PAID"))      return "cat:bg-blue/15 cat:text-blue";
+    if (!strcmp(status, "SHIPPED"))   return "cat:bg-mauve/15 cat:text-mauve";
+    return "cat:bg-gray-400 cat:text-gray-600";
 }
 
 static const char *deliv_label(const char *status) {
@@ -119,10 +119,10 @@ static const char *deliv_label(const char *status) {
 }
 
 static const char *deliv_tone(const char *status) {
-    if (status && !strcmp(status, "delivered"))  return "bg-green/15 text-green";
-    if (status && !strcmp(status, "in_transit")) return "bg-blue/15 text-blue";
-    if (status && !strcmp(status, "pending"))    return "bg-yellow/15 text-yellow";
-    return "bg-surface1 text-subtext0";
+    if (status && !strcmp(status, "delivered"))  return "cat:bg-green/15 cat:text-green";
+    if (status && !strcmp(status, "in_transit")) return "cat:bg-blue/15 cat:text-blue";
+    if (status && !strcmp(status, "pending"))    return "cat:bg-yellow/15 cat:text-yellow";
+    return "cat:bg-gray-400 cat:text-gray-600";
 }
 
 // ---------------------------------------------------------------------------
@@ -429,10 +429,10 @@ static const char *const q_del_list[SQL_LANG_COUNT] = {
 
 void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
     memset(ws, 0, sizeof(*ws));
-    ws->role_cls = "bg-surface1 text-subtext0 border-surface0";
+    ws->role_cls = "cat:bg-gray-400 cat:text-gray-600 cat:border-gray-300";
     ws->attention_href = "";
-    ws->attention_cls = "border-green bg-green/10 text-green";
-    ws->period_tone = "bg-surface1 text-subtext0";
+    ws->attention_cls = "cat:border-green cat:bg-green/10 cat:text-green";
+    ws->period_tone = "cat:bg-gray-400 cat:text-gray-600";
     snprintf(ws->attention, sizeof(ws->attention),
              "All clear - nothing needs attention");
 
@@ -455,21 +455,21 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
     const char *rc = (au && au->role_code) ? au->role_code : "";
     if (!strcmp(rc, "SD-MANAGER")) {
         ws->kind = 0;
-        ws->role_cls = "bg-lavender/15 text-lavender border-lavender/40";
+        ws->role_cls = "cat:bg-lavender/15 cat:text-lavender cat:border-lavender/40";
         snprintf(ws->workspace, sizeof(ws->workspace), "Manager workspace");
     } else if (!strcmp(rc, "SD-CASHIER")) {
         ws->kind = 1;
-        ws->role_cls = "bg-blue/15 text-blue border-blue/40";
+        ws->role_cls = "cat:bg-blue/15 cat:text-blue cat:border-blue/40";
         snprintf(ws->workspace, sizeof(ws->workspace), "Counter workspace");
     } else if (!strcmp(rc, "SD-DRIVER")) {
         ws->kind = 2;
-        ws->role_cls = "bg-peach/15 text-peach border-peach/40";
+        ws->role_cls = "cat:bg-peach/15 cat:text-peach cat:border-peach/40";
         snprintf(ws->workspace, sizeof(ws->workspace), "Delivery workspace");
     } else if (!strcmp(rc, "SD-FINANCE") || !strcmp(rc, "SD-OWNER")) {
         // wiki/finance.md 4.4: one kind for both bookkeeping roles - the
         // owner adds SD.AUDIT on top, which only widens the queue rows.
         ws->kind = 4;
-        ws->role_cls = "bg-green/15 text-green border-green/40";
+        ws->role_cls = "cat:bg-green/15 cat:text-green cat:border-green/40";
         snprintf(ws->workspace, sizeof(ws->workspace), "%s",
                  !strcmp(rc, "SD-OWNER") ? "Owner workspace"
                                          : "Finance workspace");
@@ -821,9 +821,9 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         if (!ws->period_status[0])
             snprintf(ws->period_status, sizeof(ws->period_status), "none");
         if (!strcmp(ws->period_status, "OPEN"))
-            ws->period_tone = "bg-green/15 text-green";
+            ws->period_tone = "cat:bg-green/15 cat:text-green";
         else if (!strcmp(ws->period_status, "LOCKED"))
-            ws->period_tone = "bg-yellow/15 text-yellow";
+            ws->period_tone = "cat:bg-yellow/15 cat:text-yellow";
 
         if (pid_buf[0]) {
             double cap = 0, spent = 0;
@@ -881,10 +881,10 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
     // 200 for THIS role - the DRAFT row needs SD.FINANCE, which 4.3
     // moved off the manager).
     if (ws->kind == 0 || ws->kind == 4) {
-        const char *red = "border-red bg-red/10 text-red";
-        const char *yel = "border-yellow bg-yellow/10 text-yellow";
-        const char *blu = "border-blue bg-blue/10 text-blue";
-        const char *grn = "border-green bg-green/10 text-green";
+        const char *red = "cat:border-red cat:bg-red/10 cat:text-red";
+        const char *yel = "cat:border-yellow cat:bg-yellow/10 cat:text-yellow";
+        const char *blu = "cat:border-blue cat:bg-blue/10 cat:text-blue";
+        const char *grn = "cat:border-green cat:bg-green/10 cat:text-green";
         queue_add(ws, "SD.STOCK.ADJUST", "Products at/below minimum", low,
                   "/pos/stocks?below_min=1", red, grn);
         queue_add(ws, "SD.STOCK.ADJUST", "Products out of stock", out0,
@@ -926,17 +926,17 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
     // Finance/Owner rows above replaced the manager's single line) ------
     if (ws->kind == 1) {
         if (out0 > 0) {
-            ws->attention_cls = "border-yellow bg-yellow/10 text-yellow";
+            ws->attention_cls = "cat:border-yellow cat:bg-yellow/10 cat:text-yellow";
             snprintf(ws->attention, sizeof(ws->attention),
                      "%ld products out of stock", out0);
         } else if (pending > 0) {
-            ws->attention_cls = "border-yellow bg-yellow/10 text-yellow";
+            ws->attention_cls = "cat:border-yellow cat:bg-yellow/10 cat:text-yellow";
             ws->attention_href = "/pos/orders";
             snprintf(ws->attention, sizeof(ws->attention),
                      "%ld orders pending in the queue", pending);
         }
     } else if (ws->kind == 2 && ws->del_pending > 0) {
-        ws->attention_cls = "border-yellow bg-yellow/10 text-yellow";
+        ws->attention_cls = "cat:border-yellow cat:bg-yellow/10 cat:text-yellow";
         snprintf(ws->attention, sizeof(ws->attention),
                  "%d deliveries awaiting pickup", ws->del_pending);
     }

@@ -1,20 +1,20 @@
 <div>
 <c> if (!fragment) { </c>
-    <h2 class="text-2xl font-bold text-gray-800 dark:text-white mb-4">
+    <h2 class="text-2xl font-bold cat:text-gray-700 mb-4">
         SQLite Notes
     </h2>
 
     <form method="POST" action="/notes/create"
-          class="mb-4 flex gap-2 items-end bg-white dark:bg-gray-800 p-4 rounded-lg border border-gray-200 dark:border-gray-700">
+          class="mb-4 flex gap-2 items-end cat:bg-gray-100 p-4 rounded-lg border cat:border-gray-300">
         <div>
-            <label class="block text-sm text-gray-600 dark:text-gray-300 mb-1">Title</label>
+            <label class="block text-sm cat:text-gray-600 mb-1">Title</label>
             <input name="title" type="text" required
-                   class="px-3 py-2 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
+                   class="px-3 py-2 rounded border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700">
         </div>
         <div class="flex-1">
-            <label class="block text-sm text-gray-600 dark:text-gray-300 mb-1">Body</label>
+            <label class="block text-sm cat:text-gray-600 mb-1">Body</label>
             <input name="body" type="text"
-                   class="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white">
+                   class="w-full px-3 py-2 rounded border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700">
         </div>
         <button type="submit"
                 class="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-medium">
@@ -28,7 +28,7 @@
         <table data-pg-rows="<c> STR(page_container); </c>">
             <tbody id="<c> STR(page_container); </c>">
 <c> } else { </c>
-    <table class="w-full text-left border-collapse overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
+    <table class="w-full text-left border-collapse overflow-hidden rounded-lg border cat:border-gray-300 cat:bg-gray-100">
         <thead class="bg-indigo-600 text-white">
             <tr>
                 <th class="px-4 py-3 font-semibold">#</th>
@@ -38,21 +38,21 @@
                 <th class="px-4 py-3 font-semibold"><c> ESCAPED(tr("Actions", "Actions"));</c></th>
             </tr>
         </thead>
-        <tbody id="<c> STR(page_container); </c>" class="divide-y divide-gray-200 dark:divide-gray-700">
+        <tbody id="<c> STR(page_container); </c>" class="divide-y cat:divide-gray-300">
 <c> } </c>
 
             <c> if (notes.count == 0) { </c>
                 <tr>
-                    <td colspan="5" class="px-4 py-4 text-sm text-gray-500 dark:text-gray-400">
+                    <td colspan="5" class="px-4 py-4 text-sm cat:text-gray-500">
                         No notes in the database yet.
                     </td>
                 </tr>
             <c> } else for (size_t i = 0; i < notes.count; ++i) { </c>
                 <tr>
-                    <td class="px-4 py-2 text-gray-500 dark:text-gray-400"><c> STR(notes.items[i].id); </c></td>
-                    <td class="px-4 py-2 font-medium text-gray-800 dark:text-white"><c> ESCAPED(notes.items[i].title); </c></td>
-                    <td class="px-4 py-2 text-gray-600 dark:text-gray-300"><c> ESCAPED(notes.items[i].created_at); </c></td>
-                    <td class="px-4 py-2 text-gray-600 dark:text-gray-300"><div class="line-clamp-2 whitespace-pre-wrap break-words max-w-[32rem] text-[11px] font-mono" title="<c> ESCAPED(notes.items[i].body); </c>"><c> ESCAPED(notes.items[i].body); </c></div></td>
+                    <td class="px-4 py-2 cat:text-gray-500"><c> STR(notes.items[i].id); </c></td>
+                    <td class="px-4 py-2 font-medium cat:text-gray-700"><c> ESCAPED(notes.items[i].title); </c></td>
+                    <td class="px-4 py-2 cat:text-gray-600"><c> ESCAPED(notes.items[i].created_at); </c></td>
+                    <td class="px-4 py-2 cat:text-gray-600"><div class="line-clamp-2 whitespace-pre-wrap break-words max-w-[32rem] text-[11px] font-mono" title="<c> ESCAPED(notes.items[i].body); </c>"><c> ESCAPED(notes.items[i].body); </c></div></td>
                     <td class="px-4 py-2 whitespace-nowrap">
                         <a href="/notes/<c> STR(notes.items[i].id); </c>/edit"
                            class="mr-2 px-2 py-1 rounded text-xs bg-amber-500 hover:bg-amber-600 text-white">Edit</a>

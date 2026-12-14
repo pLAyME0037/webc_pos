@@ -38,7 +38,7 @@ c = Client(HOST, PORT)
 t = Checker()
 
 HEADER_CLS = ('class="px-2 py-1 text-xs font-semibold uppercase '
-              'tracking-wide text-overlay0 bg-surface0/60 nav-label"')
+              'tracking-wide cat:text-gray-500 cat:bg-gray-300/60 nav-label"')
 
 
 def main():

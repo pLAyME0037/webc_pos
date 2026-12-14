@@ -26,22 +26,22 @@
 const char *POS_STOCKS_TOOLBAR =
     "<div class=\"mb-3 flex flex-wrap items-center gap-2 text-sm\">"
       "<a href=\"/pos/stocks/export.csv\" "
-         "class=\"px-2 py-1.5 font-medium bg-blue text-onbase\">"
+         "class=\"px-2 py-1.5 font-medium cat:bg-blue cat:text-gray-50\">"
          "Export CSV</a>"
       "<form method=\"GET\" action=\"/pos/stocks/movements.csv\" "
             "class=\"flex items-center gap-2\">"
         "<input type=\"date\" name=\"from\" "
-               "class=\"px-2 py-1.5 border border-gray-300 "
-               "dark:border-gray-600 bg-white dark:bg-gray-800 "
-               "text-gray-800 dark:text-white\">"
-        "<span class=\"text-subtext0\">to</span>"
+               "class=\"px-2 py-1.5 border cat:border-gray-300 "
+               " cat:bg-gray-50 "
+               "cat:text-gray-700\">"
+        "<span class=\"cat:text-gray-600\">to</span>"
         "<input type=\"date\" name=\"to\" "
-               "class=\"px-2 py-1.5 border border-gray-300 "
-               "dark:border-gray-600 bg-white dark:bg-gray-800 "
-               "text-gray-800 dark:text-white\">"
+               "class=\"px-2 py-1.5 border cat:border-gray-300 "
+               " cat:bg-gray-50 "
+               "cat:text-gray-700\">"
         "<button type=\"submit\" "
-                "class=\"px-2 py-1.5 font-medium text-subtext0 "
-                "hover:text-text hover:bg-surface0\">"
+                "class=\"px-2 py-1.5 font-medium cat:text-gray-600 "
+                "cat:hover:text-gray-700 cat:hover:bg-gray-300\">"
                 "Export movements</button>"
       "</form>"
       "<form method=\"POST\" action=\"/pos/stocks/import\" "
@@ -49,12 +49,12 @@ const char *POS_STOCKS_TOOLBAR =
         "<input type=\"file\" name=\"csv\" accept=\".csv,text/csv\" required "
                "class=\"text-xs\">"
         "<button type=\"submit\" "
-                "class=\"px-2 py-1.5 font-medium bg-blue text-onbase\">"
+                "class=\"px-2 py-1.5 font-medium cat:bg-blue cat:text-gray-50\">"
                 "Import CSV</button>"
       "</form>"
       "<a href=\"/pos/stocks/provenance\" "
-         "class=\"px-2 py-1.5 font-medium text-subtext0 "
-         "hover:text-text hover:bg-surface0\">"
+         "class=\"px-2 py-1.5 font-medium cat:text-gray-600 "
+         "cat:hover:text-gray-700 cat:hover:bg-gray-300\">"
          "Audit trail</a>"
     "</div>";
 
@@ -475,7 +475,7 @@ static void csv_result_page(Serve_Context *sc, int status,
 
     if (fatal) {
         sb_append_cstr(sb,
-            "<div class=\"mb-3 px-3 py-2 bg-red text-onbase "
+            "<div class=\"mb-3 px-3 py-2 cat:bg-red cat:text-gray-50 "
             "text-sm font-semibold\">");
         sb_append_html_escaped(sb, fatal);
         sb_append_cstr(sb, "</div>");
@@ -493,8 +493,8 @@ static void csv_result_page(Serve_Context *sc, int status,
 
     if (nerr > 0) {
         sb_append_cstr(sb,
-            "<table class=\"mb-3 text-sm border border-gray-200 "
-            "dark:border-gray-700\">"
+            "<table class=\"mb-3 text-sm border cat:border-gray-300 "
+            "\">"
             "<thead><tr>"
             "<th class=\"px-2 py-1 text-left\">Line</th>"
             "<th class=\"px-2 py-1 text-left\">Reason</th>"
@@ -1066,24 +1066,24 @@ void serve_pos_stocks_import_batch(Serve_Context *sc) {
                        "Stock CSV import batch</h2>");
     if (pending) {
         sb_append_cstr(sb,
-            "<div class=\"mb-3 px-3 py-2 bg-yellow text-onbase text-sm "
+            "<div class=\"mb-3 px-3 py-2 cat:bg-yellow cat:text-gray-50 text-sm "
             "font-semibold\">Staged - waiting for a checker.</div>");
     } else if (!strcmp(b.status, "applied")) {
         sb_appendf(sb,
-            "<div class=\"mb-3 px-3 py-2 bg-green text-onbase text-sm "
+            "<div class=\"mb-3 px-3 py-2 cat:bg-green cat:text-gray-50 text-sm "
             "font-semibold\">Applied by %s at %s.</div>",
             b.checker_name, b.applied_at);
     } else {
         sb_appendf(sb,
-            "<div class=\"mb-3 px-3 py-2 bg-red text-onbase text-sm "
+            "<div class=\"mb-3 px-3 py-2 cat:bg-red cat:text-gray-50 text-sm "
             "font-semibold\">Rejected by %s at %s - nothing was applied."
             "</div>",
             b.checker_name, b.checked_at);
     }
 
     sb_append_cstr(sb,
-        "<table class=\"mb-3 text-sm border border-gray-200 "
-        "dark:border-gray-700\"><tbody>");
+        "<table class=\"mb-3 text-sm border cat:border-gray-300 "
+        "\"><tbody>");
     sb_append_cstr(sb, "<tr><th class=\"px-2 py-1 text-left\">File</th>"
                        "<td class=\"px-2 py-1\">");
     if (b.file_name[0]) sb_append_html_escaped(sb, b.file_name);
@@ -1125,8 +1125,8 @@ void serve_pos_stocks_import_batch(Serve_Context *sc) {
 
     if (b.reject_rows > 0 && b.reject_report && b.reject_report[0]) {
         sb_append_cstr(sb,
-            "<table class=\"mb-3 text-sm border border-gray-200 "
-            "dark:border-gray-700\">"
+            "<table class=\"mb-3 text-sm border cat:border-gray-300 "
+            "\">"
             "<thead><tr>"
             "<th class=\"px-2 py-1 text-left\">Line</th>"
             "<th class=\"px-2 py-1 text-left\">Reason</th>"
@@ -1161,7 +1161,7 @@ void serve_pos_stocks_import_batch(Serve_Context *sc) {
         sb_append_cstr(sb,
             "\">"
             "<button type=\"submit\" "
-                    "class=\"px-2 py-1.5 font-medium bg-green text-onbase\">"
+                    "class=\"px-2 py-1.5 font-medium cat:bg-green cat:text-gray-50\">"
             "Approve &amp; apply</button></form>"
             "<form method=\"POST\" action=\"/pos/stocks/import/reject\">"
             "<input type=\"hidden\" name=\"batch\" value=\"");
@@ -1169,11 +1169,11 @@ void serve_pos_stocks_import_batch(Serve_Context *sc) {
         sb_append_cstr(sb,
             "\">"
             "<button type=\"submit\" "
-                    "class=\"px-2 py-1.5 font-medium bg-red text-onbase\">"
+                    "class=\"px-2 py-1.5 font-medium cat:bg-red cat:text-gray-50\">"
             "Reject</button></form></div>");
     } else if (pending) {
         sb_append_cstr(sb,
-            "<div class=\"mb-3 text-sm text-subtext0\">You staged this "
+            "<div class=\"mb-3 text-sm cat:text-gray-600\">You staged this "
             "batch - a second user with stock permission must approve it "
             "(maker cannot check their own import).</div>");
     }
@@ -1609,8 +1609,8 @@ void serve_pos_stocks_provenance(Serve_Context *sc) {
     bool any = false;
     if (sql_prepare(db, eq[db->lang], &st)) {
         sb_append_cstr(sb,
-            "<table class=\"mb-4 text-sm border border-gray-200 "
-            "dark:border-gray-700\"><thead><tr>"
+            "<table class=\"mb-4 text-sm border cat:border-gray-300 "
+            "\"><thead><tr>"
             "<th class=\"px-2 py-1 text-left\">When</th>"
             "<th class=\"px-2 py-1 text-left\">Kind</th>"
             "<th class=\"px-2 py-1 text-left\">File</th>"
@@ -1655,7 +1655,7 @@ void serve_pos_stocks_provenance(Serve_Context *sc) {
     sql_finalize(&st);
     if (!any)
         sb_append_cstr(sb,
-            "<div class=\"mb-4 text-sm text-subtext0\">No exports logged "
+            "<div class=\"mb-4 text-sm cat:text-gray-600\">No exports logged "
             "yet.</div>");
 
     sb_append_cstr(sb, "<h2 class=\"text-lg font-semibold mb-2\">"
@@ -1686,8 +1686,8 @@ void serve_pos_stocks_provenance(Serve_Context *sc) {
     any = false;
     if (sql_prepare(db, bq[db->lang], &st)) {
         sb_append_cstr(sb,
-            "<table class=\"mb-4 text-sm border border-gray-200 "
-            "dark:border-gray-700\"><thead><tr>"
+            "<table class=\"mb-4 text-sm border cat:border-gray-300 "
+            "\"><thead><tr>"
             "<th class=\"px-2 py-1 text-left\">Staged</th>"
             "<th class=\"px-2 py-1 text-left\">Batch</th>"
             "<th class=\"px-2 py-1 text-left\">File</th>"
@@ -1741,7 +1741,7 @@ void serve_pos_stocks_provenance(Serve_Context *sc) {
     sql_finalize(&st);
     if (!any)
         sb_append_cstr(sb,
-            "<div class=\"mb-4 text-sm text-subtext0\">No import batches "
+            "<div class=\"mb-4 text-sm cat:text-gray-600\">No import batches "
             "yet.</div>");
 
     sb_append_cstr(sb,

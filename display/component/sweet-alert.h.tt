@@ -16,10 +16,12 @@
         const getSwalConfig = () => {
             const dark = isDarkMode();
             return {
-                background: dark ? '#1f2937' : '#ffffff', // gray-800 vs white
-                color: dark ? '#f3f4f6' : '#1f2937',      // gray-100 vs gray-800
+                // Catppuccin role steps: 50 = control surface, 700 = ink,
+                // 500 = muted button (values flip with the .dark class).
+                background: dark ? '#1e1e2e' : '#eff1f5', // gray-50
+                color: dark ? '#cdd6f4' : '#4c4f69',      // gray-700
                 confirmButtonColor: '#4f46e5',            // indigo-600
-                cancelButtonColor: dark ? '#4b5563' : '#9ca3af', // gray-600 vs gray-400
+                cancelButtonColor: dark ? '#6c7086' : '#9ca0b0', // gray-500
             };
         };
 

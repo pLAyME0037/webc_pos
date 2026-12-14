@@ -10,15 +10,15 @@ String_View page_query = sc->query_string;
      data-tab="<c> STR(config->children[ti].table); </c>"
      data-master-id="<c> STR(rows->items[rc].id); </c>">
     <table class="w-full text-left border-collapse text-sm">
-        <thead class="bg-slate-100 dark:bg-slate-900 dark:text-white text-slate-800">
-            <tr class="border-b border-gray-200 dark:border-gray-700">
+        <thead class="cat:bg-gray-200 cat:text-gray-700">
+            <tr class="border-b cat:border-gray-300">
                 <c> for (size_t cci = 0; cci < config->children[ti].column_count; ++cci) { </c>
-                <th class="px-3 py-1.5 font-medium text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                <th class="px-3 py-1.5 font-medium text-xs uppercase tracking-wide cat:text-gray-500">
                     <c> ESCAPED(tr(config->children[ti].columns[cci].label,
                                    config->children[ti].columns[cci].label)); </c>
                 </th>
                 <c> } </c>
-                <th class="px-3 py-1.5 font-medium text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400 w-20">
+                <th class="px-3 py-1.5 font-medium text-xs uppercase tracking-wide cat:text-gray-500 w-20">
                     Actions
                 </th>
             </tr>
@@ -28,7 +28,7 @@ String_View page_query = sc->query_string;
             <c> if (rows->items[rc].children[ti].count == 0) { </c>
                 <tr>
                     <td colspan="<c> INT(config->children[ti].column_count + 1); </c>"
-                        class="px-3 py-1.5 text-sm text-gray-400 dark:text-gray-500 text-center">
+                        class="px-3 py-1.5 text-sm cat:text-gray-500 text-center">
                         No records
                     </td>
                 </tr>
@@ -56,7 +56,7 @@ String_View page_query = sc->query_string;
     <c> } </c>
 
     <c> if (page_info.total > 0) { </c>
-    <div class="px-3 py-1 text-xs text-gray-500 dark:text-gray-400">
+    <div class="px-3 py-1 text-xs cat:text-gray-500">
         <c> INT(page_info.total); </c> record(s)
     </div>
     <c> } </c>

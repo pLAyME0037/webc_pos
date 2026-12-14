@@ -314,7 +314,7 @@ def main():
     # SD-FINANCE grant moving off the manager (wiki/finance.md 4.3) does
     # not move this count - role_test pins that side.
     header_cls = ('class="px-2 py-1 text-xs font-semibold uppercase '
-                  'tracking-wide text-overlay0 bg-surface0/60 nav-label"')
+                  'tracking-wide cat:text-gray-500 cat:bg-gray-300/60 nav-label"')
     t.chk("sidebar group headers (color-step)", html.count(header_cls), 11)
     t.chk("sidebar nav links (31 entries + accounts + logout)",
           html.count('class="nav-link'), 33)

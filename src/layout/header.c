@@ -8,9 +8,9 @@
 static const char *sidebar_avatar_html(const Auth_User *au) {
     const char *ring = "";
     if (au && au->status && au->status[0]) {
-        if (strcmp(au->status, "ACTIVE") == 0)         ring = " ring-2 ring-blue";
-        else if (strcmp(au->status, "INACTIVE") == 0)  ring = " ring-2 ring-peach";
-        else if (strcmp(au->status, "SUSPENDED") == 0) ring = " ring-2 ring-red";
+        if (strcmp(au->status, "ACTIVE") == 0)         ring = " ring-2 cat:ring-blue";
+        else if (strcmp(au->status, "INACTIVE") == 0)  ring = " ring-2 cat:ring-peach";
+        else if (strcmp(au->status, "SUSPENDED") == 0) ring = " ring-2 cat:ring-red";
     }
     if (au && au->profile_pic && au->profile_pic[0]) {
         String_Builder sb = {0};
@@ -35,7 +35,7 @@ static const char *sidebar_avatar_html(const Auth_User *au) {
     return temp_sprintf(
         "<span class=\"h-10 w-10 rounded-full shrink-0 inline-flex"
         " items-center justify-center text-sm font-semibold"
-        " bg-surface1 text-subtext0%s\">%s</span>",
+        " cat:bg-gray-400 cat:text-gray-600%s\">%s</span>",
         ring, initial[0] ? initial : "?");
 }
 

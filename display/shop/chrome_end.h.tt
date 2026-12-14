@@ -1,6 +1,6 @@
 </main>
-<footer class="bg-mantle border-t border-surface0 mt-auto">
-  <div class="max-w-7xl mx-auto px-3 py-2 text-sm text-overlay0">
+<footer class="cat:bg-gray-100 border-t cat:border-gray-300 mt-auto">
+  <div class="max-w-7xl mx-auto px-3 py-2 text-sm cat:text-gray-500">
     <c> ESCAPED(tr("shop.footer", "POS · ហាងលក់រាយ")); </c>
   </div>
 </footer>

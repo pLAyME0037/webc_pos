@@ -22,16 +22,16 @@
          view is active. orders hides Live + the add form
          (MD_MasterConfig.no_live/no_create: rows come from sales). -->
     <c> if (config->soft_delete) { </c>
-    <div class="mb-2 inline-flex text-sm border border-gray-200 dark:border-gray-700 divide-x divide-gray-200 dark:divide-gray-700">
+    <div class="mb-2 inline-flex text-sm border cat:border-gray-300 divide-x cat:divide-gray-300">
         <c> if (!config->no_live) { </c>
         <a href="<c> STR(md_path); </c>"
            title="Plain list of live rows"
-           class="px-2 py-1.5 font-medium <c> if (!show_deleted) { </c>bg-blue text-onbase<c> } else { </c>text-subtext0 hover:text-text hover:bg-surface0<c> } </c>">
+           class="px-2 py-1.5 font-medium <c> if (!show_deleted) { </c>cat:bg-blue cat:text-gray-50<c> } else { </c>cat:text-gray-600 cat:hover:text-gray-700 cat:hover:bg-gray-300<c> } </c>">
             Live</a>
         <c> } </c>
         <a href="<c> STR(md_path); </c>?deleted=1"
            title="Soft-deleted rows - restore or leave them here"
-           class="px-2 py-1.5 font-medium <c> if (show_deleted) { </c>bg-red text-onbase<c> } else { </c>text-subtext0 hover:text-text hover:bg-surface0<c> } </c>">
+           class="px-2 py-1.5 font-medium <c> if (show_deleted) { </c>cat:bg-red cat:text-gray-50<c> } else { </c>cat:text-gray-600 cat:hover:text-gray-700 cat:hover:bg-gray-300<c> } </c>">
             Trash (<span data-trash-total><c> INT(trash_total); </c></span>)</a>
     </div>
     <c> } </c>
@@ -84,8 +84,8 @@
           data-md-kind="master"
           data-md-scope="<c> STR(config->table); </c>"
           data-md-op="create"
-          class="mb-3 p-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
-        <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3">
+          class="mb-3 p-2 cat:bg-gray-100 border cat:border-gray-300">
+        <h3 class="text-sm font-semibold cat:text-gray-700 mb-3">
             <c> ESCAPED(tr("Add", "Add")); </c> <c> ESCAPED(tr(config->title, config->title)); </c>
         </h3>
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -99,8 +99,8 @@
                 int fw_always_none  = 1;
 
                 const char *fw_form     = NULL;
-                const char *fw_cls      = "w-full px-0.5 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white";
-                const char *fw_imglabel = "relative inline-flex items-center gap-1 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 cursor-pointer";
+                const char *fw_cls      = "w-full px-0.5 py-1.5 border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700";
+                const char *fw_imglabel = "relative inline-flex items-center gap-1 px-2 py-1 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:hover:bg-gray-300 cat:text-gray-700 cursor-pointer";
             </c>
             <c> if (!md_col_computed(fw)) { </c>
                 <c> if (md_col_composite(fw)) { </c>
@@ -115,7 +115,7 @@
                         fw_always_none = 0;
                     </c>
                     <div>
-                        <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">
+                        <label class="block text-sm cat:text-gray-500 mb-1">
                             <c> ESCAPED(tr(fw->label, fw->label)); </c>
                         </label>
                             <c> 
@@ -140,7 +140,7 @@
                 </div>
                 <c> } else { </c>
                 <div>
-                    <label class="block text-sm text-gray-600 dark:text-gray-300 mb-1">
+                    <label class="block text-sm cat:text-gray-600 mb-1">
                         <c> ESCAPED(tr(fw->label, fw->label)); </c>
                     </label>
                         <c> 
@@ -168,11 +168,11 @@
         </div>
         <div class="flex items-center gap-3 justify-end">
             <button type="submit"
-                    class="bg-gray-200 hover:bg-gray-200/30 dark:bg-gray-700 hover:dark:bg-gray-700/30 text-sky-900 hover:text-sky-950 dark:text-sky-200 hover:dark:text-sky-700 border-b-3 border-b-sky-200 hover:border-b-sky-700 mt-1 px-1 py-0.5 font-medium">
+                    class="cat:bg-gray-300 cat:hover:bg-gray-300/30 text-sky-900 hover:text-sky-950 dark:text-sky-200 hover:dark:text-sky-700 border-b-3 border-b-sky-200 hover:border-b-sky-700 mt-1 px-1 py-0.5 font-medium">
                 Confirm
             </button>
             <button type="reset"
-                    class="bg-gray-200 hover:bg-gray-200/30 dark:bg-gray-700 hover:dark:bg-gray-700/30 text-orange-900 hover:text-orange-950 dark:text-orange-200 hover:dark:text-orange-700 border-b-3 border-b-orange-200 hover:border-b-orange-700 mt-1 px-1 py-0.5">
+                    class="cat:bg-gray-300 cat:hover:bg-gray-300/30 text-orange-900 hover:text-orange-950 dark:text-orange-200 hover:dark:text-orange-700 border-b-3 border-b-orange-200 hover:border-b-orange-700 mt-1 px-1 py-0.5">
                 Discard
             </button>
         </div>
@@ -185,10 +185,10 @@
     <table data-pg-rows="<c> STR(page_container); </c>">
         <tbody id="<c> STR(page_container); </c>">
 <c> } else { </c>
-<div class="bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 overflow-scroll border">
+<div class="cat:bg-gray-100 cat:border-gray-300 overflow-scroll border">
     <table class="w-full text-left border-collapse master-table">
-        <thead class="bg-slate-100 dark:bg-slate-900 dark:text-white text-slate-800">
-            <tr class="border-b border-gray-200 dark:border-gray-700">
+        <thead class="cat:bg-gray-200 cat:text-gray-700">
+            <tr class="border-b cat:border-gray-300">
                 <th class="py-1 pl-3 font-semibold">
                     &numero;
                 </th>
@@ -206,26 +206,26 @@
             <c> md_query_row(sb, config, &form_cols, md_path, sc->query_string,
                              q_text, qcol_name, md_search_on(&search)); </c>
         </thead>
-        <tbody id="<c> STR(page_container); </c>" class="divide-y divide-gray-200 dark:divide-gray-700">
+        <tbody id="<c> STR(page_container); </c>" class="divide-y cat:divide-gray-300">
 <c> } </c>
 
          <c> if (rows->count == 0) { </c>
             <tr>
                 <td colspan="<c> INT(md_display_count(config) + 2); </c>"
-                    class="pl-3 py-1.5 text-sm text-gray-500 dark:text-gray-400 text-center">
+                    class="pl-3 py-1.5 text-sm cat:text-gray-500 text-center">
                     <c> ESCAPED(tr("No", "No")); </c> <c> ESCAPED(tr(config->title, config->title)); </c> <c> ESCAPED(tr("yet.", "yet.")); </c>
                 </td>
             </tr>
             <c> } else { </c>
                 <c> for (size_t rc = 0; rc < rows->count; ++rc) { </c>
-                <tr class="<c> if (show_deleted) { </c>hover:bg-red-100 dark:hover:bg-red-800 bg-red-50 dark:bg-red-900<c> } else { </c>hover:bg-gray-100 dark:hover:bg-gray-700<c> } </c>"
+                <tr class="<c> if (show_deleted) { </c>hover:bg-red-100 dark:hover:bg-red-800 bg-red-50 dark:bg-red-900<c> } else { </c>cat:hover:bg-gray-300<c> } </c>"
                     data-row-id="<c> STR(rows->items[rc].id); </c>">
-                    <td class="pl-3 py-1 text-gray-700 dark:text-gray-200 align-top">
+                    <td class="pl-3 py-1 cat:text-gray-700 align-top">
                         <c> INT(page_info.offset + rc + 1); </c>
                     </td>
                     <c> for (size_t cfg_colc = 0; cfg_colc < config->column_count; ++cfg_colc) { </c>
                         <c> if (md_col_form_only(&config->columns[cfg_colc])) continue; </c>
-                        <td class="pl-3 py-1 text-gray-700 dark:text-gray-200">
+                        <td class="pl-3 py-1 cat:text-gray-700">
                             <c>
                             switch (md_cell_kind(&config->columns[cfg_colc])) {
                             case MDC_COMPOSITE: {
@@ -342,7 +342,7 @@
                 </tr>
             <c> if (!config->read_only && !config->create_only) { </c>
             <tr class="md-master-edit-row hidden">
-                <td colspan="<c> INT(md_display_count(config) + 2); </c>" class="pl-3 py-1 bg-amber-50 dark:bg-gray-900">
+                <td colspan="<c> INT(md_display_count(config) + 2); </c>" class="pl-3 py-1 bg-amber-50 darkcat:bg-gray-200">
                     <form id="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[rc].id); </c>"
                           method="POST"
                           action="<c> STR(config->crud_path); </c>/<c> STR(rows->items[rc].id); </c>/update?redirect=<c> STR(md_path); </c>"
@@ -364,8 +364,8 @@
                         int fw_always_none  = 0;
                         const char *fw_form = temp_sprintf("md-m-%s-%s", config->table, rows->items[rc].id);
 
-                        const char *fw_cls      = "px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white";
-                        const char *fw_imglabel = "inline-flex items-center gap-1 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 cursor-pointer";
+                        const char *fw_cls      = "px-0.5 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700";
+                        const char *fw_imglabel = "inline-flex items-center gap-1 px-2 py-1 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:hover:bg-gray-300 cat:text-gray-700 cursor-pointer";
                     </c>
                         <c> if (md_col_computed(fw)) { </c>
                             // NOTE: Diagnostic
@@ -383,7 +383,7 @@
                                 fw_opt_count = fw->opt_count;
                                 fw_fallback  = 0;
                             </c>
-                            <label class="text-sm text-gray-500 dark:text-gray-400">
+                            <label class="text-sm cat:text-gray-500">
                                 <c> ESCAPED(tr(fw->label, fw->label)); </c>
                             </label>
                                 <c> 
@@ -412,7 +412,7 @@
                             fw_val  = raw ? raw : "";
                             fw_disp = rows->items[rc].disp[val_idx];
                             </c>
-                            <label class="text-sm text-gray-500 dark:text-gray-400">
+                            <label class="text-sm cat:text-gray-500">
                                 <c> ESCAPED(tr(fw->label, fw->label)); </c>
                             </label>
                                 <c> 
@@ -438,7 +438,7 @@
                                 class="p-1 text-green-600 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-900/40">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
                         </button>
-                        <button type="button" class="md-discard p-1 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"
+                        <button type="button" class="md-discard p-1 cat:text-gray-500 cat:hover:bg-gray-300"
                                 title="Discard" aria-label="Discard">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
                         </button>
@@ -451,12 +451,12 @@
                 style="display: none;">
                 <td colspan="<c> INT(md_display_count(config) + 2); </c>" 
                     class="px-0 py-0">
-                    <div class="detail-panel bg-gray-50 dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700">
-                        <div class="flex border-b border-gray-200 dark:border-gray-700 flex-wrap">
+                    <div class="detail-panel cat:bg-gray-200 border-t cat:border-gray-300">
+                        <div class="flex border-b cat:border-gray-300 flex-wrap">
                             <c> for (size_t ti = 0; ti < config->children_count; ++ti) { </c>
                             <button
                                 type="button"
-                                class="tab-btn px-3 py-1.5 text-sm font-medium <c> if (ti == 0) { </c>text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400<c> } else { </c>text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200<c> } </c>"
+                                class="tab-btn px-3 py-1.5 text-sm font-medium <c> if (ti == 0) { </c>text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400<c> } else { </c>cat:text-gray-500 cat:hover:text-gray-700  <c> } </c>"
                                 data-tab="<c> STR(config->children[ti].table); </c>"
                                 data-fk="<c> STR(config->children[ti].fk_column ? config->children[ti].fk_column : ""); </c>">
                                 <c> ESCAPED(config->children[ti].title); </c>
