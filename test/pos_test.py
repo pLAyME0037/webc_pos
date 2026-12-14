@@ -18,7 +18,7 @@ import time
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from testlib import Client, Checker  # noqa: E402
+from testlib import Client, Checker, multipart_body  # noqa: E402
 
 HOST = sys.argv[1]
 PORT = int(sys.argv[2])
@@ -1826,9 +1826,12 @@ def main():
     st, body, _ = c.get("/dashboard")
     own = body.decode()
     t.chk("owner = owner workspace", "Owner workspace" in own, True)
-    t.chk("owner queue = DRAFT + alerts, no stock rows",
+    # 0019 grants the owner role SD.STOCK.ADJUST (the second pair of
+    # hands for maker/checker CSV imports), so - unlike the finance role
+    # above - the owner dashboard now carries the stock cards too.
+    t.chk("owner queue = DRAFT + alerts + stock (0019 SD.STOCK.ADJUST)",
           ("Journal entries in DRAFT" in own and "Alerts unseen" in own
-           and "Products out of stock" not in own), True)
+           and "Products out of stock" in own), True)
 
     # back to the manager session for everything below (sales, shifts, ...)
     st, _ = c.login_as("sd.staff1", "posadmin1")
@@ -2733,13 +2736,59 @@ def main():
     t.chk("trial balance carries the posted cash account (1010)",
           b"1010" in body, True)
 
+    # A4 web sheets: the raw doc is handed to the iframe with a JSON
+    # chrome config + the paginator (report_append_sheet_envelope); only
+    # the raw handler gets it, the PDF/DOCX conversion stays plain.
+    t.chk("raw doc carries the A4 sheet envelope",
+          (b'id="rpt-cfg"' in body and b"/js/ReportSheets.js" in body),
+          True)
+    t.chk("raw doc sheet config carries the imprint chrome + page label",
+          (b'"chrome":true' in body
+           and "សាខាក្រុងតាខ្មៅ".encode() in body
+           and "ទំព័រ".encode() in body), True)
+    # Fit invariants: scale via CSS zoom (layout == paint, so the wrap
+    # height always matches the paper -- no dead scroll layer, no
+    # scrollbar strip at the paper's right edge), wrap overflow hidden in
+    # both axes (never a user-scrollable box), margin:0 auto centers the
+    # paper when narrower than the viewport (no right-hand gap).
+    with open(os.path.join(project, "js", "ReportSheets.js"),
+              encoding="utf-8") as f:
+        sheets_js = f.read()
+    t.chk("ReportSheets zooms via CSS zoom (no dead scroll, no right gap)",
+          ("sheetsEl.style.zoom" in sheets_js
+           and "overflow-x:hidden;overflow-y:hidden" in sheets_js
+           and "#rpt-sheets{width:\" + W + \"px;margin:0 auto;}" in sheets_js),
+          True)
+    t.chk("ReportSheets has zoom + fullscreen reading-mode controls",
+          ("rpt-tools" in sheets_js
+           and "requestFullscreen" in sheets_js
+           and "Fit to width" in sheets_js), True)
+
+    # ---- statement bar + top-bar history arrows (UI/UX drive) ------------
+    # The bar is the shared display/component/statement_bar.h template: it
+    # sits on /pos/finance AND every report view page (the tabs used to
+    # vanish once a statement opened), highlights the open report, folds
+    # into a triple-dot popover under md: and stays OUT of the print doc.
+    st, body, _ = c.get(
+        "/reports/trial_balance.html?from=2026-01-01&to=2026-12-31")
+    html = body.decode()
+    t.chk("report view carries the statement bar",
+          '/reports/balance_sheet.html' in html, True)
+    t.chk("statement bar highlights the open report",
+          'bg-blue text-onbase">តារាងតុល្យបញ្ជី</a>' in html, True)
+    t.chk("statement bar folds to a triple-dot popover (narrow)",
+          ("<details" in html and "md:hidden" in html), True)
+    t.chk("top bar has history back/forward arrows",
+          (b'onclick="history.back()"' in body
+           and b'onclick="history.forward()"' in body), True)
+
     # stock_flow: ?period= picks a whitelisted bucket column (4.1)
     st, body, _ = c.get("/reports/stock_flow.html?period=month")
     html = body.decode()
     t.chk("stock_flow bucket selector (4 whitelisted values)",
           (st, html.count("<option") >= 4), (200, True))
     t.chk("picked bucket is selected",
-          'value="month" selected' in html, True)
+          re.search(r'value="month"\s+selected', html) is not None, True)
     t.chk("downloads carry the bucket",
           'href="/reports/stock_flow.pdf?period=month&amp;from=' in html,
           True)
@@ -2825,6 +2874,8 @@ def main():
     t.chk("stocks toolbar: import form",
           ('action="/pos/stocks/import"' in html
            and 'name="csv"' in html), True)
+    t.chk("stocks toolbar: audit trail link (0019 provenance)",
+          'href="/pos/stocks/provenance"' in html, True)
 
     # -- export ----------------------------------------------------------
     st, hdr, body, ctype = c.req_full("GET", "/pos/stocks/export.csv")
@@ -2853,11 +2904,34 @@ def main():
     t.chk("movements.csv malformed date param -> 400",
           c.get("/pos/stocks/movements.csv?from=2026-13")[0], 400)
 
-    # -- import ----------------------------------------------------------
+    # -- import (0019: maker/checker batch + signed receipt) --------------
+    # The maker (manager) only STAGES - nothing moves to stock until a
+    # second user with SD.STOCK.ADJUST (the owner, granted by 0019 for
+    # exactly this SoD pair) approves. Every helper restores the manager
+    # session so the surrounding tests keep their login.
     def import_csv(csv_text):
         return c.post_multipart(
             "/pos/stocks/import", {},
             {"csv": ("stocks.csv", csv_text.encode(), "text/csv")})
+
+    def import_stage(csv_text):
+        """POST the file as the maker: (302, body, batch_id) when staged."""
+        body_b, hdrs = multipart_body(
+            {}, {"csv": ("stocks.csv", csv_text.encode(), "text/csv")})
+        st, hdr, data, _ = c.req_full(
+            "POST", "/pos/stocks/import", body_b, hdrs)
+        bid = ""
+        if st == 302:
+            bid = hdr.get("Location", "").split("batch=", 1)[-1]
+        return st, data, bid
+
+    def import_approve(bid):
+        """The owner (second pair of hands) approves; back to manager."""
+        c.login_as("sd.staff10", "posadmin1")
+        st, body, _ = c.post_urlencoded(
+            "/pos/stocks/import/apply", {"batch": bid})
+        c.login_as("sd.staff1", "posadmin1")
+        return st, body
 
     HDR = "org_unit_id,sku,quantity_milli\r\n"
 
@@ -2879,15 +2953,48 @@ def main():
           (st, b'data-csv-reject="2"' in body and b"unknown SKU" in body),
           (400, True))
 
-    # Excel BOM on the happy path: the funnel takes the target quantity.
-    # org rides the row - the manager's session org is sd-ou-phm while the
-    # fixture stock lives in pos-ou-1 (the importer's session fallback
-    # would (correctly) find no row for it).
-    st, body, _ = import_csv("\ufeff" + HDR
-                             + "pos-ou-1,POS-CSV-1,12000\r\n")
-    t.chk("import: applied row (BOM stripped)", st, 200)
-    t.chk("import: applied summary",
-          b"Applied 1 row(s), 0 unchanged, 0 rejected." in body, True)
+    # Excel BOM on the happy path: staged as the manager, approved by the
+    # owner (SoD: maker <> checker lives in the guarded UPDATE's WHERE),
+    # and only then does the funnel take the target quantity. org rides
+    # the row - the manager's session org is sd-ou-phm while the fixture
+    # stock lives in pos-ou-1 (the importer's session fallback would
+    # (correctly) find no row for it).
+    st, body, bid = import_stage("\ufeff" + HDR
+                                 + "pos-ou-1,POS-CSV-1,12000\r\n")
+    t.chk("import: happy path stages a batch (nothing applied yet)",
+          (st, bid != "",
+           db_row("SELECT quantity_milli FROM inventory_stocks "
+                  "WHERE id = ?", (csv_sid,))),
+          (302, True, (5000,)))
+    t.chk("import: staged row pending, made by the manager, hashed",
+          db_row("SELECT b.status, u.username, LENGTH(b.file_sha256), "
+                 "b.file_name FROM import_batches b "
+                 "JOIN users u ON u.id = b.maker_id WHERE b.id = ?",
+                 (bid,)),
+          ("pending", "sd.staff1", 64, "stocks.csv"))
+    t.chk("import: staged counts frozen with the payload",
+          db_row("SELECT clean_rows, reject_rows, total_rows FROM "
+                 "import_batches WHERE id = ?", (bid,)),
+          (1, 0, 1))
+
+    st, body, _ = c.get("/pos/stocks/import?batch=%s" % bid)
+    html = body.decode()
+    t.chk("import preview: pending banner + counts",
+          (st, "Staged - waiting for a checker." in html,
+           "1 clean &middot; 0 rejected" in html), (200, True, True))
+    t.chk("import preview: payload sha on display",
+          re.search(r"\b[0-9a-f]{64}\b", html) is not None, True)
+    t.chk("import preview: maker sees no approve buttons",
+          ("Approve &amp; apply" in html,
+           "maker cannot check their own" in html), (False, True))
+
+    st, body, _ = c.post_urlencoded(
+        "/pos/stocks/import/apply", {"batch": bid})
+    t.chk("import: maker approving own batch -> 403 SoD",
+          (st, b"separation of duties" in body), (403, True))
+
+    st, body = import_approve(bid)
+    t.chk("import: second user approves (302 to the receipt)", st, 302)
     t.chk("import: quantity moved to the target",
           db_row("SELECT quantity_milli FROM inventory_stocks "
                  "WHERE id = ?", (csv_sid,)),
@@ -2898,19 +3005,49 @@ def main():
                  "ORDER BY created_at DESC, id DESC LIMIT 1", (csv_sid,)),
           (12000, "CSV import line 2"))
 
-    st, body, _ = import_csv(HDR + "pos-ou-1,POS-CSV-1,12000\r\n")
-    t.chk("import: target == current -> unchanged, still 200",
-          (st, b"Applied 0 row(s), 1 unchanged, 0 rejected." in body),
-          (200, True))
+    owner_id = db_row("SELECT id FROM users WHERE username = ?",
+                      ("sd.staff10",))[0]
+    st, receipt, _ = c.get("/pos/stocks/import/receipt?batch=%s" % bid)
+    t.chk("import receipt: standalone signed document",
+          (st, b"CSV import receipt" in receipt,
+           b">Maker<" in receipt, b">Checker<" in receipt),
+          (200, True, True, True))
+    t.chk("import receipt: payload hash + receipt hash (2x64 hex)",
+          len(re.findall(rb"\b[0-9a-f]{64}\b", receipt)) >= 2, True)
+    t.chk("import receipt: outcome summary",
+          b"Applied 1 row(s), 0 unchanged, 0 rejected." in receipt, True)
+    t.chk("import receipt: checker signature = the owner",
+          owner_id.encode() in receipt, True)
+    t.chk("import: batch row applied with checker = owner",
+          db_row("SELECT b.status, b.applied_rows, u.username "
+                 "FROM import_batches b JOIN users u "
+                 "ON u.id = b.checker_id WHERE b.id = ?", (bid,)),
+          ("applied", 1, "sd.staff10"))
 
-    st, body, _ = import_csv(HDR + "pos-ou-1,POS-CSV-1,13000\r\n"
-                             "pos-ou-1,POS-CSV-1,abc\r\n")
-    t.chk("import: partial batch applies the clean row", st, 200)
-    t.chk("import: partial summary",
-          b"Applied 1 row(s), 0 unchanged, 1 rejected." in body, True)
+    st, body, _ = c.post_urlencoded(
+        "/pos/stocks/import/apply", {"batch": bid})
+    t.chk("import: re-approve of an applied batch -> 400",
+          (st, b"no longer pending" in body), (400, True))
+
+    st, body, bid = import_stage(HDR + "pos-ou-1,POS-CSV-1,12000\r\n")
+    st2, _ = import_approve(bid)
+    r_st, receipt, _ = c.get("/pos/stocks/import/receipt?batch=%s" % bid)
+    t.chk("import: target == current -> unchanged, receipt says so",
+          (st, st2, b"Applied 0 row(s), 1 unchanged, 0 rejected." in receipt),
+          (302, 302, True))
+
+    st, body, bid = import_stage(HDR + "pos-ou-1,POS-CSV-1,13000\r\n"
+                                 "pos-ou-1,POS-CSV-1,abc\r\n")
+    t.chk("import: partial batch stages (clean row + reject)", st, 302)
+    p_st, p_body, _ = c.get("/pos/stocks/import?batch=%s" % bid)
     t.chk("import: bad line reported with its physical number",
-          (b'data-csv-reject="3"' in body and b"bad quantity" in body),
+          (b'data-csv-reject="3"' in p_body and b"bad quantity" in p_body),
           True)
+    st2, _ = import_approve(bid)
+    t.chk("import: partial batch applies the clean row", st2, 302)
+    r_st, receipt, _ = c.get("/pos/stocks/import/receipt?batch=%s" % bid)
+    t.chk("import: partial summary",
+          b"Applied 1 row(s), 0 unchanged, 1 rejected." in receipt, True)
     t.chk("import: clean row landed",
           db_row("SELECT quantity_milli FROM inventory_stocks "
                  "WHERE id = ?", (csv_sid,)),
@@ -2931,13 +3068,18 @@ def main():
           (b'data-csv-reject="2"' in body
            and b"integer milli-units required" in body), True)
 
-    st, body, _ = import_csv(HDR + "pos-ou-1,POS-CSV-1,14000\r\n"
-                             "pos-ou-1,POS-CSV-1,15000\r\n")
+    st, body, bid = import_stage(HDR + "pos-ou-1,POS-CSV-1,14000\r\n"
+                                 "pos-ou-1,POS-CSV-1,15000\r\n")
+    t.chk("import: duplicate batch stages with the dup rejected", st, 302)
+    p_st, p_body, _ = c.get("/pos/stocks/import?batch=%s" % bid)
     t.chk("import: duplicate target rejected, first row wins",
-          (st, b'data-csv-reject="3"' in body and b"duplicate row" in body
-           and db_row("SELECT quantity_milli FROM inventory_stocks "
-                      "WHERE id = ?", (csv_sid,)) == (14000,)),
-          (200, True))
+          (b'data-csv-reject="3"' in p_body and b"duplicate row" in p_body),
+          True)
+    st2, _ = import_approve(bid)
+    t.chk("import: duplicate batch approved -> first row lands",
+          (st2, db_row("SELECT quantity_milli FROM inventory_stocks "
+                       "WHERE id = ?", (csv_sid,))),
+          (302, (14000,)))
 
     st, _, _ = c.post_urlencoded(
         "/pos/products/create?redirect=/pos/products",
@@ -2960,7 +3102,21 @@ def main():
     db_exec("DELETE FROM inventory_stocks WHERE product_id = ? "
             "AND quantity_milli = 1000", (csv_pid,))
 
-    # ---- Phase 10/11/13/14/16 + finance: schema completeness (0001..0016) --
+    # ---- provenance (0019): append-only export logs + audit trail -------
+    t.chk("export.csv wrote an append-only provenance row",
+          db_row("SELECT COUNT(*) FROM export_logs "
+                 "WHERE kind = 'stocks' AND user_id = (SELECT id FROM "
+                 "users WHERE username = 'sd.staff1')")[0] > 0, True)
+    t.chk("movements.csv wrote a provenance row too",
+          db_row("SELECT COUNT(*) FROM export_logs "
+                 "WHERE kind = 'stock_movements'")[0] > 0, True)
+
+    st, body, _ = c.get("/pos/stocks/provenance")
+    t.chk("provenance page lists exports + import batches",
+          (st, b"data-export-log" in body, b"data-import-batch" in body),
+          (200, True, True))
+
+    # ---- Phase 10/11/13/14/16 + finance + 0019: schema (0001..0019) -----
     want = sorted((
         "Migrations", "approval_logs", "approval_rules", "ar_invoices",
         "ar_receipt_allocations", "ar_receipts", "asset_depreciation_runs",
@@ -2970,9 +3126,11 @@ def main():
         "customer_credit_accounts", "customer_interaction_kinds",
         "customer_interactions", "customers", "deliveries", "dictionaries",
         "districts", "dividend_payouts", "dividends", "equity_investments",
-        "exchange_rates", "expense_requests", "financing_loans",
+        "exchange_rates", "expense_requests", "export_logs",
+        "financing_loans",
         "fiscal_periods", "fixed_assets", "goods_receipt_items",
-        "goods_receipts", "interaction_kind_dicts", "inventory_stocks",
+        "goods_receipts", "import_batches", "interaction_kind_dicts",
+        "inventory_stocks",
         "journal_entries", "journal_lines", "languages", "loan_payments",
         "loan_schedules", "notes", "nssf_insurance_rules", "order_items",
         "orders", "org_units", "payments", "payroll_component_types",
@@ -2993,7 +3151,7 @@ def main():
     got = sorted(db_row(
         "SELECT GROUP_CONCAT(name) FROM sqlite_master "
         "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")[0].split(","))
-    t.chk("all 88 tables exist after migrations 0001-0018", got, want)
+    t.chk("all 90 tables exist after migrations 0001-0019", got, want)
     t.chk("financial_ledgers dropped (replaced by the journal)",
           "financial_ledgers" in got, False)
 
@@ -3002,7 +3160,8 @@ def main():
     # cannot call it: the documented fallback tables keep their Khmer
     # literal in source and pair it with an ASCII key at the consumption
     # site (report_title/report_col_label/report_bucket_label, the finance
-    # toolbar, auth's signup_fields via display/auth/signup.h.tt). Every
+    # toolbar, auth's signup_fields via display/auth/signup.h.tt, the report
+    # cols_* label arrays). Every
     # other Khmer byte in code or templates must sit inside a tr( ... )
     # call or a comment; migrations/ and test fixtures are not scanned.
     def _khmer_outside_tr(path, rel):
@@ -3058,7 +3217,8 @@ def main():
                 if not line.rstrip().endswith("\\"):
                     macro = False
                 continue
-            if re.search(r"(signup_fields|h_\w+|b_\w+)\[\] = \{", line):
+            if re.search(r"(signup_fields|bar_items|cols_\w+|h_\w+|b_\w+)"
+                         r"\[\] = \{", line):
                 in_tbl = True
                 continue
             if re.match(r"\s*\.khmer_title\s*=", line):

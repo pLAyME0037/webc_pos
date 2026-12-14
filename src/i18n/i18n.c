@@ -179,8 +179,8 @@ const char *i18n_html_lang(void) {
     return code[0] ? code : "km";
 }
 
-const char *tr(const char *key, const char *fallback) {
-    if (!key) return fallback;
+const char *tr(const char *key, const char *diagnostic) {
+    if (!key) return diagnostic;
     i18n_resolve();
     for (size_t i = 0; i < g_i18n.nrows; ++i) {
         if (strcmp(g_i18n.rows[i].key, key) != 0) continue;
@@ -192,7 +192,7 @@ const char *tr(const char *key, const char *fallback) {
         if (g_i18n.drows[i].val[0]) return g_i18n.drows[i].val;
         break;
     }
-    return fallback;
+    return diagnostic;
 }
 
 // The switcher markup lives in display/i18n/lang_form.h.tt (design rule:

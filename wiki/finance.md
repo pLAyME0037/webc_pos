@@ -1716,6 +1716,28 @@ Build order: (1) stock write funnel -> (2) role/permission cleanup -> (3) CSV im
 - GRN dev-only: route registered behind a dev flag, absent from the production nav; receiving creates lots that FIFO then consumes (allocation rows prove the chain).
 - Dialects: sqlite is the test surface; mysql chain re-validated on mariadbd (/tmp/opencode/myval/s.sock) after each migration edit; postgres stays spec-only.
 
+## 4.6 Report API, workspace UI, and signed CSV provenance (decided 2026-12-13)
+
+### Report-making API (`src/report/report.h`)
+- Report_Column (name/title/align/width/min_width/max_width/kind) is now the single column descriptor for report tables and reports; REPORT_(HEADER|FOOTER)_DEFAULT are the shared chrome defaults every report inherits, and the report elements mask (REPORT_ELEMENT_*) selects which chrome pieces a report prints (A4 sheet rendering only - the API itself never knows about pagination).
+- No behaviour change: the three dialect renderers and all seeded report definitions keep their output byte-identical.
+
+### Workspace UI (Part II)
+- Persistent statement bar (`display/component/statement_bar.h.tt`): the finance workspace keeps a bar with the statement title, the date-range select, and Download - it survives every tab switch (the URL params `from`/`to` re-hydrate the selects; JS keeps them in sync with the table data), and turns into a compact popover below 900px.
+- Back/forward arrows precede the page title after the hamburger: they drive history.back/forward and fade to 40% when there is no sibling page in that direction.
+- A4 web preview (`js/ReportSheets.js` + `display/report/doc.h.tt`): a report opened with `?format=a4` is paginated into discrete `.sheet` pages client-side - content that would straddle a page break starts on a fresh page, the letterhead/colophon imprint repeats on every sheet, and a print stylesheet drops the app chrome. Falls back to the scroll layout where JS is unavailable.
+
+### CSV maker/checker + provenance (Part III, migration 0019_import_provenance)
+- Import is now a two-person operation: POST /pos/stocks/import stages an import_batches row (payload written once, SHA-256 of the CSV + per-row counts frozen, status=pending, maker = the posting user) and redirects to GET /pos/stocks/import?batch=<id> - the validation preview showing the frozen counts and the maker's reject report.
+- The checker (any user holding SD.STOCK.ADJUST except the maker - separation of duties, 403 for the maker's own batch) approves or rejects from the preview: apply runs every row in ONE transaction and only flips the batch to applied when the guarded UPDATE (`status='pending' AND checker_id=<them>`) matches; reject records the report and marks rejected. Either way GET /pos/stocks/import/receipt?batch=<id> prints the signed receipt: maker + checker signature blocks, the outcome summary, the payload SHA-256 and the receipt SHA-256.
+- Every CSV export (stocks, movements) now appends a row to export_logs (kind, row count, user, time); GET /pos/stocks/provenance is the audit trail listing both batches and exports. Owner role gains SD.STOCK.ADJUST via sd-rp-o3 so the second pair of hands always exists.
+- Receipts and the audit page are English-only (no new Khmer literals), so the Khmer scanner stays clean.
+
+### Verification (2026-12-13)
+- build zero warnings; suite 1304 PASS / 0 FAIL (http 127, pos 650, shop 187, role 109, crud 184, mysql 41, https 6); smoke 14/14.
+- Import smoke: stage -> maker preview (no buttons) -> maker approve 403 SoD -> owner approve 302 -> qty moved + ADJUST ledger row -> receipt (2 hashes, summary) -> re-apply 400 -> second batch reject -> rejected receipt (qty unchanged) -> re-reject 400 -> maker can read receipt -> provenance lists both.
+- MySQL chain re-validated on mariadbd (schema history = 19).
+
 
 
 

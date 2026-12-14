@@ -67,46 +67,21 @@ static MD_ChildTab md_finance_children[] = {
 };
 
 // Workspace toolbar (design rule from master_child.h: classes must already
-// exist under display/ - these are the /pos/stocks toolbar's classes).
-// Every statement is a deep link into /reports/<id>.html (the Stage 4
-// picker), so a finance user lands on date presets, not a bare table.
-// Built at render time: a file-scope `const char *` initializer runs before
-// the DB exists, so the labels go through tr() here instead (Stage 7).
+// exist under display/ - these are the statement bar's classes). The seven
+// statements + Periods live in the shared display/component/statement_bar.h
+// template, which also renders at the top of every /reports/*.html view
+// page, so the tabs no longer vanish when a statement opens. Built at
+// render time: a file-scope `const char *` initializer runs before the DB
+// exists, so the labels go through tr() here instead (Stage 7).
 static const char *md_finance_toolbar(void) {
-    return temp_sprintf(
-        "<div class=\"mb-3 flex flex-wrap items-center gap-2 text-sm\">"
-          "<a href=\"/reports/trial_balance.html\" "
-             "class=\"px-2 py-1.5 font-medium bg-blue text-onbase\">%s</a>"
-          "<a href=\"/reports/income_statement.html\" "
-             "class=\"px-2 py-1.5 font-medium text-subtext0 "
-             "hover:text-text hover:bg-surface0\">%s</a>"
-          "<a href=\"/reports/balance_sheet.html\" "
-             "class=\"px-2 py-1.5 font-medium text-subtext0 "
-             "hover:text-text hover:bg-surface0\">%s</a>"
-          "<a href=\"/reports/ar_aging.html\" "
-             "class=\"px-2 py-1.5 font-medium text-subtext0 "
-             "hover:text-text hover:bg-surface0\">%s</a>"
-          "<a href=\"/reports/ap_aging.html\" "
-             "class=\"px-2 py-1.5 font-medium text-subtext0 "
-             "hover:text-text hover:bg-surface0\">%s</a>"
-          "<a href=\"/reports/budget_vs_actual.html\" "
-             "class=\"px-2 py-1.5 font-medium text-subtext0 "
-             "hover:text-text hover:bg-surface0\">%s</a>"
-          "<a href=\"/reports/payroll_run.html\" "
-             "class=\"px-2 py-1.5 font-medium text-subtext0 "
-             "hover:text-text hover:bg-surface0\">%s</a>"
-          "<a href=\"/pos/finance/periods\" "
-             "class=\"px-2 py-1.5 font-medium text-subtext0 "
-             "hover:text-text hover:bg-surface0\">%s</a>"
-        "</div>",
-        tr("finance.nav.trial_balance", "តារាងតុល្យបញ្ជី"),
-        tr("finance.nav.income_statement", "ចំណូលចំណាយ"),
-        tr("finance.nav.balance_sheet", "ស្ថានភាពហិរញ្ញវត្ថុ"),
-        tr("finance.nav.ar_aging", "អាយុកាលបំណុលអតិថិជន"),
-        tr("finance.nav.ap_aging", "អាយុកាលបំណុលអ្នកផ្គត់ផ្គង់"),
-        tr("finance.nav.budget_vs_actual", "ថវិកាប្រឆាំងនឹងពិតប្រាកដ"),
-        tr("finance.nav.payroll_run", "ការទូទាត់ប្រាក់ខែ"),
-        tr("finance.nav.periods", "រយៈពេលហិរញ្ញវត្ថុ"));
+    String_Builder buf = {0};
+    String_Builder *sb = &buf;
+    const char *bar_active = NULL; // the workspace itself is not a statement
+#include "build/h_to_html/component/statement_bar.h"
+    sb_append_null(&buf);
+    const char *bar = temp_strdup(buf.items ? buf.items : "");
+    sb_free(buf);
+    return bar;
 }
 
 void serve_pos_finance(Serve_Context *sc) {

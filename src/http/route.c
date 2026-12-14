@@ -287,11 +287,19 @@ void route_initialize(void) {
     route_new(&routes, "/pos/stocks", "/update",  "POST", ROUTE_ID_ACTION, serve_pos_stocks_update);
     route_new(&routes, "/pos/stocks", "/delete",  "POST", ROUTE_ID_ACTION, serve_pos_stocks_soft_delete);
     route_new(&routes, "/pos/stocks", "/restore", "POST", ROUTE_ID_ACTION, serve_pos_stocks_restore);
-    // CSV in/out (wiki/finance.md 4.1): same /pos/stocks prefix, so
-    // auth_gate gates them with SD.STOCK.ADJUST like the page itself.
+    // CSV in/out (wiki/finance.md 4.1 + 0019 maker/checker): same
+    // /pos/stocks prefix, so auth_gate gates them with SD.STOCK.ADJUST
+    // like the page itself. POST /import stages the maker's batch; the
+    // preview/apply/reject/receipt/provenance routes carry the checker
+    // workflow and the audit trail.
     route_new(&routes, "/pos/stocks/export.csv",   NULL, "GET",  ROUTE_EXACT, serve_pos_stocks_export_csv);
     route_new(&routes, "/pos/stocks/movements.csv", NULL, "GET",  ROUTE_EXACT, serve_pos_stocks_movements_csv);
     route_new(&routes, "/pos/stocks/import",        NULL, "POST", ROUTE_EXACT, serve_pos_stocks_import);
+    route_new(&routes, "/pos/stocks/import",        NULL, "GET",  ROUTE_EXACT, serve_pos_stocks_import_batch);
+    route_new(&routes, "/pos/stocks/import/apply",  NULL, "POST", ROUTE_EXACT, serve_pos_stocks_import_apply);
+    route_new(&routes, "/pos/stocks/import/reject", NULL, "POST", ROUTE_EXACT, serve_pos_stocks_import_reject);
+    route_new(&routes, "/pos/stocks/import/receipt", NULL, "GET", ROUTE_EXACT, serve_pos_stocks_import_receipt);
+    route_new(&routes, "/pos/stocks/provenance",    NULL, "GET",  ROUTE_EXACT, serve_pos_stocks_provenance);
 
     route_new(&routes, "/pos/ledger/create", NULL, "POST", ROUTE_EXACT,    serve_pos_ledger_create);
     route_new(&routes, "/pos/ledger", "/update",  "POST", ROUTE_ID_ACTION, serve_pos_ledger_update);

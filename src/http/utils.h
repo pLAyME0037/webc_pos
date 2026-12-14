@@ -21,7 +21,9 @@ typedef enum {
 } Field_Kind;
 
 typedef struct {
-    String_View value;  // field bytes; {0} when nothing was provided
+    String_View value;      // field bytes; {0} when nothing was provided
+    String_View filename;   // original filename of a file part (provenance
+                            // for the 0019 import batches); {0} otherwise
     Field_Kind  kind;
 } Form_Field;
 

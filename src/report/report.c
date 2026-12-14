@@ -19,119 +19,139 @@
 // views exist.
 // =========================================================================
 
-static const char *const h_sales_summary[] = {
-    "លេខបញ្ជាទិញ", "កាលបរិច្ឆេទ", "សាខា", "អតិថិជន",
-    "អ្នកលក់", "តម្លៃសរុប", "បានបង់", "ដឹកជញ្ជូន",
+static const Report_Column cols_sales_summary[] = {
+    { "លេខបញ្ជាទិញ", REPORT_COL_TEXT },
+    { "កាលបរិច្ឆេទ", REPORT_COL_DATE },
+    { "សាខា", REPORT_COL_TEXT },
+    { "អតិថិជន", REPORT_COL_TEXT },
+    { "អ្នកលក់", REPORT_COL_TEXT },
+    { "តម្លៃសរុប", REPORT_COL_MONEY },
+    { "បានបង់", REPORT_COL_MONEY },
+    { "ដឹកជញ្ជូន", REPORT_COL_TEXT },
 };
-static const char *const h_daily_orders[] = {
-    "លេខបញ្ជាទិញ", "កាលបរិច្ឆេទ", "តម្លៃសរុប", "ស្ថានភាព",
+static const Report_Column cols_daily_orders[] = {
+    { "លេខបញ្ជាទិញ", REPORT_COL_TEXT },
+    { "កាលបរិច្ឆេទ", REPORT_COL_DATE },
+    { "តម្លៃសរុប", REPORT_COL_MONEY },
+    { "ស្ថានភាព", REPORT_COL_TEXT },
 };
-static const char *const h_low_stock[] = {
-    "ផលិតផល", "SKU", "ចំនួនសល់", "កម្រិតអប្បបរមា", "កម្រិតអតិបរមា",
+static const Report_Column cols_low_stock[] = {
+    { "ផលិតផល", REPORT_COL_TEXT },
+    { "SKU", REPORT_COL_TEXT },
+    { "ចំនួនសល់", REPORT_COL_NUM },
+    { "កម្រិតអប្បបរមា", REPORT_COL_NUM },
+    { "កម្រិតអតិបរមា", REPORT_COL_NUM },
 };
-static const char *const h_product_ranking[] = {
-    "ផលិតផល", "ចំនួនលក់", "ប្រាក់ចំណូល",
+static const Report_Column cols_product_ranking[] = {
+    { "ផលិតផល", REPORT_COL_TEXT },
+    { "ចំនួនលក់", REPORT_COL_NUM },
+    { "ប្រាក់ចំណូល", REPORT_COL_MONEY },
 };
 
-// Per-column print types, parallel to each header array above. Ordering is
-// positional: NUM/MONEY columns right-align, group by thousands and feed the
-// totals row; DATE columns humanize the ISO stamp.
-static const Report_Col_Type t_sales_summary[] = {
-    REPORT_COL_TEXT, REPORT_COL_DATE, REPORT_COL_TEXT, REPORT_COL_TEXT,
-    REPORT_COL_TEXT, REPORT_COL_MONEY, REPORT_COL_MONEY, REPORT_COL_TEXT,
-};
-static const Report_Col_Type t_daily_orders[] = {
-    REPORT_COL_TEXT, REPORT_COL_DATE, REPORT_COL_MONEY, REPORT_COL_TEXT,
-};
-static const Report_Col_Type t_low_stock[] = {
-    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_NUM, REPORT_COL_NUM,
-    REPORT_COL_NUM,
-};
-static const Report_Col_Type t_product_ranking[] = {
-    REPORT_COL_TEXT, REPORT_COL_NUM, REPORT_COL_MONEY,
-};
+// Per-column print types live WITH each label now: Report_Column groups the
+// label and its type, so cols_* arrays above declare both together.
+
+
+
+
 
 // ---- Stage 5 (wiki/finance.md 4.2): statements over the 0016 views -----
-static const char *const h_trial_balance[] = {
-    "លេខគណនី", "ឈ្មោះគណនី", "ប្រភេទគណនី", "ទិសធម្មតា",
-    "សរុបឥណទាន", "សរុបឥណពន្ធ", "តុល្យសេសសល់",
-};
-static const Report_Col_Type t_trial_balance[] = {
-    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT,
-    REPORT_COL_MONEY, REPORT_COL_MONEY, REPORT_COL_MONEY,
-};
-static const char *const h_income_statement[] = {
-    "រយៈពេល", "សាខា", "ប្រភេទគណនី", "លេខគណនី", "ឈ្មោះគណនី",
-    "ចំនួនទឹកប្រាក់",
-};
-static const Report_Col_Type t_income_statement[] = {
-    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT,
-    REPORT_COL_TEXT, REPORT_COL_MONEY,
-};
-static const char *const h_balance_sheet[] = {
-    "ប្រភេទគណនី", "លេខគណនី", "ឈ្មោះគណនី", "ចំនួនទឹកប្រាក់",
-};
-static const Report_Col_Type t_balance_sheet[] = {
-    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_MONEY,
-};
-static const char *const h_ar_aging[] = {
-    "លេខវិក្កយបត្រ", "អតិថិជន", "កាលបរិច្ឆេទដល់",
-    "ឥណទាននៅសល់", "ថ្ងៃហួសកាល", "ក្រុមអាយុកាល",
-};
-static const Report_Col_Type t_ar_aging[] = {
-    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_DATE, REPORT_COL_MONEY,
-    REPORT_COL_NUM, REPORT_COL_TEXT,
-};
-static const char *const h_ap_aging[] = {
-    "លេខវិក្កយបត្រ", "អ្នកផ្គត់ផ្គង់", "កាលបរិច្ឆេទដល់",
-    "បំណុលនៅសល់", "ថ្ងៃហួសកាល", "ក្រុមអាយុកាល",
-};
-static const Report_Col_Type t_ap_aging[] = {
-    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_DATE, REPORT_COL_MONEY,
-    REPORT_COL_NUM, REPORT_COL_TEXT,
-};
-static const char *const h_budget_vs_actual[] = {
-    "រយៈពេល", "មូលដ្ឋានចំណាយ", "ឈ្មោះមូលដ្ឋានចំណាយ",
-    "លេខគណនី", "ឈ្មោះគណនី", "ថវិកា", "ពិតប្រាកដ", "នៅសល់",
-};
-static const Report_Col_Type t_budget_vs_actual[] = {
-    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT,
-    REPORT_COL_TEXT, REPORT_COL_MONEY, REPORT_COL_MONEY, REPORT_COL_MONEY,
-};
-static const char *const h_payroll_run[] = {
-    "លេខការងារ", "រយៈពេល", "លេខបុគ្គលិក", "ឈ្មោះ",
-    "ប្រាក់ខែគោល", "ប្រាក់ខែសរុប", "ពន្ធលើប្រាក់ខែ",
-    "NSSF បុគ្គលិក", "ប្រាក់ខែទទួលបាន", "ចំណាយសរុបរបស់ក្រុមហ៊ុន",
-    "ស្ថានភាព",
-};
-static const Report_Col_Type t_payroll_run[] = {
-    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT,
-    REPORT_COL_MONEY, REPORT_COL_MONEY, REPORT_COL_MONEY, REPORT_COL_MONEY,
-    REPORT_COL_MONEY, REPORT_COL_MONEY, REPORT_COL_TEXT,
+static const Report_Column cols_trial_balance[] = {
+    { "លេខគណនី", REPORT_COL_TEXT },
+    { "ឈ្មោះគណនី", REPORT_COL_TEXT },
+    { "ប្រភេទគណនី", REPORT_COL_TEXT },
+    { "ទិសធម្មតា", REPORT_COL_TEXT },
+    { "សរុបឥណទាន", REPORT_COL_MONEY },
+    { "សរុបឥណពន្ធ", REPORT_COL_MONEY },
+    { "តុល្យសេសសល់", REPORT_COL_MONEY },
 };
 
+static const Report_Column cols_income_statement[] = {
+    { "រយៈពេល", REPORT_COL_TEXT },
+    { "សាខា", REPORT_COL_TEXT },
+    { "ប្រភេទគណនី", REPORT_COL_TEXT },
+    { "លេខគណនី", REPORT_COL_TEXT },
+    { "ឈ្មោះគណនី", REPORT_COL_TEXT },
+    { "ចំនួនទឹកប្រាក់", REPORT_COL_MONEY },
+};
+
+static const Report_Column cols_balance_sheet[] = {
+    { "ប្រភេទគណនី", REPORT_COL_TEXT },
+    { "លេខគណនី", REPORT_COL_TEXT },
+    { "ឈ្មោះគណនី", REPORT_COL_TEXT },
+    { "ចំនួនទឹកប្រាក់", REPORT_COL_MONEY },
+};
+
+static const Report_Column cols_ar_aging[] = {
+    { "លេខវិក្កយបត្រ", REPORT_COL_TEXT },
+    { "អតិថិជន", REPORT_COL_TEXT },
+    { "កាលបរិច្ឆេទដល់", REPORT_COL_DATE },
+    { "ឥណទាននៅសល់", REPORT_COL_MONEY },
+    { "ថ្ងៃហួសកាល", REPORT_COL_NUM },
+    { "ក្រុមអាយុកាល", REPORT_COL_TEXT },
+};
+
+static const Report_Column cols_ap_aging[] = {
+    { "លេខវិក្កយបត្រ", REPORT_COL_TEXT },
+    { "អ្នកផ្គត់ផ្គង់", REPORT_COL_TEXT },
+    { "កាលបរិច្ឆេទដល់", REPORT_COL_DATE },
+    { "បំណុលនៅសល់", REPORT_COL_MONEY },
+    { "ថ្ងៃហួសកាល", REPORT_COL_NUM },
+    { "ក្រុមអាយុកាល", REPORT_COL_TEXT },
+};
+
+static const Report_Column cols_budget_vs_actual[] = {
+    { "រយៈពេល", REPORT_COL_TEXT },
+    { "មូលដ្ឋានចំណាយ", REPORT_COL_TEXT },
+    { "ឈ្មោះមូលដ្ឋានចំណាយ", REPORT_COL_TEXT },
+    { "លេខគណនី", REPORT_COL_TEXT },
+    { "ឈ្មោះគណនី", REPORT_COL_TEXT },
+    { "ថវិកា", REPORT_COL_MONEY },
+    { "ពិតប្រាកដ", REPORT_COL_MONEY },
+    { "នៅសល់", REPORT_COL_MONEY },
+};
+
+static const Report_Column cols_payroll_run[] = {
+    { "លេខការងារ", REPORT_COL_TEXT },
+    { "រយៈពេល", REPORT_COL_TEXT },
+    { "លេខបុគ្គលិក", REPORT_COL_TEXT },
+    { "ឈ្មោះ", REPORT_COL_TEXT },
+    { "ប្រាក់ខែគោល", REPORT_COL_MONEY },
+    { "ប្រាក់ខែសរុប", REPORT_COL_MONEY },
+    { "ពន្ធលើប្រាក់ខែ", REPORT_COL_MONEY },
+    { "NSSF បុគ្គលិក", REPORT_COL_MONEY },
+    { "ប្រាក់ខែទទួលបាន", REPORT_COL_MONEY },
+    { "ចំណាយសរុបរបស់ក្រុមហ៊ុន", REPORT_COL_MONEY },
+    { "ស្ថានភាព", REPORT_COL_TEXT },
+};
+
+
 // ---- Stage 4/5 (wiki/finance.md 4.1): periodic stock reports -----------
-static const char *const h_stock_flow[] = {
-    "រយៈពេល", "ទិញចូល", "ថ្លៃដើមលក់", "ខូចខាត",
+static const Report_Column cols_stock_flow[] = {
+    { "រយៈពេល", REPORT_COL_TEXT },
+    { "ទិញចូល", REPORT_COL_MONEY },
+    { "ថ្លៃដើមលក់", REPORT_COL_MONEY },
+    { "ខូចខាត", REPORT_COL_MONEY },
 };
-static const Report_Col_Type t_stock_flow[] = {
-    REPORT_COL_TEXT, REPORT_COL_MONEY, REPORT_COL_MONEY, REPORT_COL_MONEY,
+
+static const Report_Column cols_stock_value[] = {
+    { "SKU", REPORT_COL_TEXT },
+    { "ផលិតផល", REPORT_COL_TEXT },
+    { "សាខា", REPORT_COL_TEXT },
+    { "ម៉ូដ", REPORT_COL_TEXT },
+    { "ចំនួនសល់", REPORT_COL_NUM },
+    { "តម្លៃ FIFO", REPORT_COL_MONEY },
 };
-static const char *const h_stock_value[] = {
-    "SKU", "ផលិតផល", "សាខា", "ម៉ូដ", "ចំនួនសល់", "តម្លៃ FIFO",
+
+static const Report_Column cols_stock_reconciliation[] = {
+    { "សាខា", REPORT_COL_TEXT },
+    { "SKU", REPORT_COL_TEXT },
+    { "ម៉ូដ", REPORT_COL_TEXT },
+    { "ស្តុកតាមបញ្ជី", REPORT_COL_NUM },
+    { "ស្តុកតាមកាតាឡុក", REPORT_COL_NUM },
+    { "ផលខុស", REPORT_COL_NUM },
 };
-static const Report_Col_Type t_stock_value[] = {
-    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT,
-    REPORT_COL_NUM, REPORT_COL_MONEY,
-};
-static const char *const h_stock_reconciliation[] = {
-    "សាខា", "SKU", "ម៉ូដ", "ស្តុកតាមបញ្ជី", "ស្តុកតាមកាតាឡុក",
-    "ផលខុស",
-};
-static const Report_Col_Type t_stock_reconciliation[] = {
-    REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_TEXT, REPORT_COL_NUM,
-    REPORT_COL_NUM, REPORT_COL_NUM,
-};
+
 
 // Period selector for stock_flow: the query value, the whitelisted
 // v_finance_stock_flow_daily column it substitutes for {bucket}, and the
@@ -174,15 +194,8 @@ const Report_Def report_registry[] = {
             "FROM v_pos_sales_delivery_report "
             "WHERE order_date >= {from} AND order_date < {to_excl} "
             "ORDER BY order_date;",
-        .headers = h_sales_summary,
-        .header_count = ARRAY_LEN(h_sales_summary),
-        .col_types = t_sales_summary,
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
-    },
+        .columns = cols_sales_summary,
+        .column_count = ARRAY_LEN(cols_sales_summary),    },
     {
         .id = "daily_orders",
         .khmer_title = "របាយការណ៍បញ្ជាទិញប្រចាំថ្ងៃ",
@@ -197,15 +210,8 @@ const Report_Def report_registry[] = {
             "WHERE o.deleted_at IS NULL "
             "AND o.created_at >= {from} AND o.created_at < {to_excl} "
             "ORDER BY o.created_at DESC;",
-        .headers = h_daily_orders,
-        .header_count = ARRAY_LEN(h_daily_orders),
-        .col_types = t_daily_orders,
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
-    },
+        .columns = cols_daily_orders,
+        .column_count = ARRAY_LEN(cols_daily_orders),    },
     {
         .id = "low_stock",
         .khmer_title = "របាយការណ៍ស្តុកទាប",
@@ -218,15 +224,8 @@ const Report_Def report_registry[] = {
             "WHERE s.deleted_at IS NULL AND p.deleted_at IS NULL "
             "AND s.quantity_milli <= s.min_threshold_milli "
             "ORDER BY s.quantity_milli;",
-        .headers = h_low_stock,
-        .header_count = ARRAY_LEN(h_low_stock),
-        .col_types = t_low_stock,
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
-    },
+        .columns = cols_low_stock,
+        .column_count = ARRAY_LEN(cols_low_stock),    },
     {
         .id = "product_ranking",
         .khmer_title = "ចំណាត់ថ្នាក់កំពូលផលិតផល",
@@ -238,15 +237,8 @@ const Report_Def report_registry[] = {
             "AND o.created_at >= {from} AND o.created_at < {to_excl} "
             "WHERE oi.deleted_at IS NULL AND p.deleted_at IS NULL "
             "GROUP BY p.id, p.name ORDER BY 2 DESC;",
-        .headers = h_product_ranking,
-        .header_count = ARRAY_LEN(h_product_ranking),
-        .col_types = t_product_ranking,
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
-    },
+        .columns = cols_product_ranking,
+        .column_count = ARRAY_LEN(cols_product_ranking),    },
     // ---- Stage 5 (wiki/finance.md 4.2): statements over the 0016 views ----
     {
         .id = "trial_balance",
@@ -275,15 +267,8 @@ const Report_Def report_registry[] = {
             "GROUP BY coa.id, coa.account_code, coa.account_name, "
             "coa.account_type, coa.normal_balance "
             "ORDER BY coa.account_code;",
-        .headers = h_trial_balance,
-        .header_count = ARRAY_LEN(h_trial_balance),
-        .col_types = t_trial_balance,
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
-    },
+        .columns = cols_trial_balance,
+        .column_count = ARRAY_LEN(cols_trial_balance),    },
     {
         .id = "income_statement",
         .khmer_title = "របាយការណ៍ចំណូលចំណាយ",
@@ -299,15 +284,8 @@ const Report_Def report_registry[] = {
             "AND e.posted_at >= {from} AND e.posted_at < {to_excl} "
             "GROUP BY e.period_id, o.ou_code, a.account_type, a.account_code, "
             "a.account_name ORDER BY e.period_id, a.account_code;",
-        .headers = h_income_statement,
-        .header_count = ARRAY_LEN(h_income_statement),
-        .col_types = t_income_statement,
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
-    },
+        .columns = cols_income_statement,
+        .column_count = ARRAY_LEN(cols_income_statement),    },
     {
         .id = "balance_sheet",
         .khmer_title = "តារាងស្ថានភាពហិរញ្ញវត្ថុ",
@@ -326,15 +304,8 @@ const Report_Def report_registry[] = {
             "AND e.posted_at >= {from} AND e.posted_at < {to_excl} "
             "GROUP BY a.account_type, a.account_code, a.account_name "
             "ORDER BY a.account_type, a.account_code;",
-        .headers = h_balance_sheet,
-        .header_count = ARRAY_LEN(h_balance_sheet),
-        .col_types = t_balance_sheet,
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
-    },
+        .columns = cols_balance_sheet,
+        .column_count = ARRAY_LEN(cols_balance_sheet),    },
     {
         .id = "ar_aging",
         .khmer_title = "អាយុកាលបំណុលអតិថិជន",
@@ -348,15 +319,8 @@ const Report_Def report_registry[] = {
             "FROM v_ar_aging v "
             "WHERE v.due_date >= {from} AND v.due_date < {to_excl} "
             "ORDER BY v.due_date;",
-        .headers = h_ar_aging,
-        .header_count = ARRAY_LEN(h_ar_aging),
-        .col_types = t_ar_aging,
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
-    },
+        .columns = cols_ar_aging,
+        .column_count = ARRAY_LEN(cols_ar_aging),    },
     {
         .id = "ap_aging",
         .khmer_title = "អាយុកាលបំណុលអ្នកផ្គត់ផ្គង់",
@@ -368,15 +332,8 @@ const Report_Def report_registry[] = {
             "LEFT JOIN vendors vd ON vd.id = v.vendor_id "
             "WHERE v.due_date >= {from} AND v.due_date < {to_excl} "
             "ORDER BY v.due_date;",
-        .headers = h_ap_aging,
-        .header_count = ARRAY_LEN(h_ap_aging),
-        .col_types = t_ap_aging,
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
-    },
+        .columns = cols_ap_aging,
+        .column_count = ARRAY_LEN(cols_ap_aging),    },
     {
         .id = "budget_vs_actual",
         .khmer_title = "ថវិកាប្រឆាំងនឹងពិតប្រាកដ",
@@ -388,15 +345,8 @@ const Report_Def report_registry[] = {
             "WHERE date(v.period_code || '-01', '+1 month', '-1 day') "
             ">= {from} AND v.period_code || '-01' < {to_excl} "
             "ORDER BY v.period_code, v.account_code;",
-        .headers = h_budget_vs_actual,
-        .header_count = ARRAY_LEN(h_budget_vs_actual),
-        .col_types = t_budget_vs_actual,
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
-    },
+        .columns = cols_budget_vs_actual,
+        .column_count = ARRAY_LEN(cols_budget_vs_actual),    },
     {
         .id = "payroll_run",
         .khmer_title = "ការទូទាត់ប្រាក់ខែ",
@@ -409,15 +359,8 @@ const Report_Def report_registry[] = {
             "WHERE date(v.period_code || '-01', '+1 month', '-1 day') "
             ">= {from} AND v.period_code || '-01' < {to_excl} "
             "ORDER BY v.run_code;",
-        .headers = h_payroll_run,
-        .header_count = ARRAY_LEN(h_payroll_run),
-        .col_types = t_payroll_run,
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
-    },
+        .columns = cols_payroll_run,
+        .column_count = ARRAY_LEN(cols_payroll_run),    },
     // ---- Stage 4/5 (wiki/finance.md 4.1): periodic stock reports ---------
     {
         .id = "stock_flow",
@@ -427,16 +370,9 @@ const Report_Def report_registry[] = {
             "COALESCE(SUM(cogs_khr), 0), COALESCE(SUM(shrinkage_khr), 0) "
             "FROM v_finance_stock_flow_daily "
             "GROUP BY {bucket} ORDER BY {bucket};",
-        .headers = h_stock_flow,
-        .header_count = ARRAY_LEN(h_stock_flow),
-        .col_types = t_stock_flow,
-        .buckets = b_stock_flow,
+        .columns = cols_stock_flow,
+        .column_count = ARRAY_LEN(cols_stock_flow),        .buckets = b_stock_flow,
         .bucket_count = ARRAY_LEN(b_stock_flow),
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
     },
     {
         .id = "stock_value",
@@ -456,15 +392,8 @@ const Report_Def report_registry[] = {
             "LEFT JOIN product_variants v ON s.variant_id = v.id "
             "WHERE s.deleted_at IS NULL AND p.deleted_at IS NULL "
             "ORDER BY o.ou_code, v.sku;",
-        .headers = h_stock_value,
-        .header_count = ARRAY_LEN(h_stock_value),
-        .col_types = t_stock_value,
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
-    },
+        .columns = cols_stock_value,
+        .column_count = ARRAY_LEN(cols_stock_value),    },
     {
         // Drift = stock_ledger book sum minus inventory_stocks on-hand.
         // (wiki/finance.md 4.1 says SUM(balance_after); that would
@@ -488,15 +417,8 @@ const Report_Def report_registry[] = {
             "GROUP BY stock_id) l ON l.stock_id = s.id "
             "WHERE s.deleted_at IS NULL AND p.deleted_at IS NULL "
             "ORDER BY o.ou_code, v.sku;",
-        .headers = h_stock_reconciliation,
-        .header_count = ARRAY_LEN(h_stock_reconciliation),
-        .col_types = t_stock_reconciliation,
-        .lheader = REPORT_HEADER_LEFT,
-        .mheader = REPORT_HEADER_MID,
-        .lfooter = REPORT_FOOTER_LEFT,
-        .mfooter = REPORT_FOOTER_MID,
-        .rfooter = REPORT_FOOTER_RIGHT,
-    },
+        .columns = cols_stock_reconciliation,
+        .column_count = ARRAY_LEN(cols_stock_reconciliation),    },
 };
 const size_t report_registry_count = ARRAY_LEN(report_registry);
 
@@ -602,9 +524,9 @@ static const char *report_format_number(const char *v, bool money) {
 // Column type for result column `ci`; extra columns beyond the declared list
 // fall back to text.
 static Report_Col_Type report_col_type(const Report_Def *rep, int ci) {
-    if (!rep->col_types || (size_t)ci >= rep->header_count)
+    if (!rep->columns || (size_t)ci >= rep->column_count)
         return REPORT_COL_TEXT;
-    return rep->col_types[ci];
+    return rep->columns[ci].type;
 }
 
 // i18n wrappers for the registry strings (Stage 7). The registry itself is
@@ -612,16 +534,16 @@ static Report_Col_Type report_col_type(const Report_Def *rep, int ci) {
 // the Khmer literals stay in the registry as fallbacks and every consumer
 // pairs them with an ASCII key HERE, at render time. Keys are derived from
 // the report id (+ column index / bucket value), so no parallel key array
-// has to be kept in sync with headers[].
+// has to be kept in sync with the columns[].
 static const char *report_title(const Report_Def *rep) {
     return tr(temp_sprintf("report.%s.title", rep->id), rep->khmer_title);
 }
 
 static const char *report_col_label(const Report_Def *rep, int ci) {
-    if (!rep->headers || ci < 0 || (size_t)ci >= rep->header_count)
+    if (!rep->columns || ci < 0 || (size_t)ci >= rep->column_count)
         return NULL;
     return tr(temp_sprintf("report.%s.col.%d", rep->id, ci),
-              rep->headers[ci]);
+              rep->columns[ci].label);
 }
 
 static const char *report_bucket_label(const Report_Def *rep, size_t bi) {
@@ -629,6 +551,48 @@ static const char *report_bucket_label(const Report_Def *rep, size_t bi) {
     const Report_Bucket *b = &rep->buckets[bi];
     return tr(temp_sprintf("report.%s.bucket.%s", rep->id, b->value),
               b->label);
+}
+
+// Does element `el` render for this report? A zero `elements` mask means
+// "everything on" so untouched registry entries keep their old output.
+static bool report_has_element(const Report_Def *rep, unsigned el) {
+    return rep->elements == 0 || (rep->elements & el) != 0;
+}
+
+// Effective running chrome: a NULL field falls back to the shared default
+// block (REPORT_HEADER_*/REPORT_FOOTER_*), so registry entries only carry
+// a line when they genuinely override it. `rheader` keeps its NULL ->
+// dynamic timestamp+row-count cell (that default is computed at the
+// injection site, it is not a constant).
+typedef struct {
+    const char *lheader, *mheader, *rheader;
+    const char *lfooter, *mfooter, *rfooter;
+} Report_Chrome;
+
+static Report_Chrome report_chrome(const Report_Def *rep) {
+    Report_Chrome c = {
+        .lheader = REPORT_HEADER_LEFT,
+        .mheader = REPORT_HEADER_MID,
+        .rheader = rep->rheader,
+        .lfooter = REPORT_FOOTER_LEFT,
+        .mfooter = REPORT_FOOTER_MID,
+        .rfooter = REPORT_FOOTER_RIGHT,
+    };
+    if (rep->lheader) c.lheader = rep->lheader;
+    if (rep->mheader) c.mheader = rep->mheader;
+    if (rep->lfooter) c.lfooter = rep->lfooter;
+    if (rep->mfooter) c.mfooter = rep->mfooter;
+    if (rep->rfooter) c.rfooter = rep->rfooter;
+    return c;
+}
+
+// Centered report title element (REPORT_EL_TITLE): split out of the
+// letterhead template so a report can print one without the other.
+static void report_render_title(String_Builder *out, const Report_Def *rep) {
+    if (!report_has_element(rep, REPORT_EL_TITLE)) return;
+    sb_append_cstr(out, "<p align=\"center\" style=\"margin:8px 0\"><b>");
+    sb_append_html_escaped(out, report_title(rep));
+    sb_append_cstr(out, "</b></p>\n");
 }
 
 // =========================================================================
@@ -682,8 +646,12 @@ static bool report_logo_data(String_Builder *b64, const char **mime) {
 // Emit the letterhead + report title at the top of the body (page 1). The
 // markup and the Cambodian copy live in display/report/letterhead.h.tt
 // (design rule: state-driven HTML belongs to a template); this host feeds it
-// the logo bytes, the shop name and the report title.
+// the logo bytes, the shop name and the report title. The centered title is
+// a separate element (report_render_title) -- a report may print one
+// without the other via its `elements` mask.
 static void report_append_letterhead(String_Builder *out, const Report_Def *rep) {
+    if (!report_has_element(rep, REPORT_EL_LETTERHEAD)) return;
+    (void)rep; // the template no longer prints the title (own element now)
 String_Builder *sb = out;
 #include "build/h_to_html/report/letterhead.h"
 }
@@ -1113,36 +1081,36 @@ static void sb_append_hf_table(String_Builder *sb, const char *cell_style,
 // ODF styles for the header/footer tables: fixed column widths, a divider
 // rule (bottom border on header cells, top border on footer cells) and small
 // grey text. Injected into <office:automatic-styles>.
-#define REPORT_HF_STYLES                                                     \
-    "<style:style style:name=\"RptHFT\" style:family=\"table\">"             \
-    "<style:table-properties style:width=\"18.2cm\" table:align=\"left\"/>"   \
-    "</style:style>"                                                         \
-    "<style:style style:name=\"RptCol1\" style:family=\"table-column\">"      \
-    "<style:table-column-properties style:column-width=\"8.5cm\"/>"          \
-    "</style:style>"                                                         \
-    "<style:style style:name=\"RptCol2\" style:family=\"table-column\">"      \
-    "<style:table-column-properties style:column-width=\"4.5cm\"/>"          \
-    "</style:style>"                                                         \
-    "<style:style style:name=\"RptCol3\" style:family=\"table-column\">"      \
-    "<style:table-column-properties style:column-width=\"5.2cm\"/>"          \
-    "</style:style>"                                                         \
-    "<style:style style:name=\"RptCellHdr\" style:family=\"table-cell\">"     \
-    "<style:table-cell-properties fo:border-bottom=\"0.75pt solid #334155\"" \
-    " fo:padding=\"0.01in 0.04in 0.05in 0.04in\"/></style:style>"            \
-    "<style:style style:name=\"RptCellFtr\" style:family=\"table-cell\">"     \
-    "<style:table-cell-properties fo:border-top=\"0.75pt solid #334155\""    \
-    " fo:padding=\"0.05in 0.04in 0.01in 0.04in\"/></style:style>"            \
-    "<style:style style:name=\"RptL\" style:family=\"paragraph\">"            \
-    "<style:paragraph-properties fo:text-align=\"start\"/>"                  \
-    "<style:text-properties fo:font-size=\"8pt\" fo:color=\"#475569\"/>"     \
-    "</style:style>"                                                         \
-    "<style:style style:name=\"RptC\" style:family=\"paragraph\">"            \
-    "<style:paragraph-properties fo:text-align=\"center\"/>"                 \
-    "<style:text-properties fo:font-size=\"8pt\" fo:color=\"#475569\"/>"     \
-    "</style:style>"                                                         \
-    "<style:style style:name=\"RptR\" style:family=\"paragraph\">"            \
-    "<style:paragraph-properties fo:text-align=\"end\"/>"                    \
-    "<style:text-properties fo:font-size=\"8pt\" fo:color=\"#475569\"/>"     \
+#define REPORT_HF_STYLES                                                    \
+    "<style:style style:name=\"RptHFT\" style:family=\"table\">"            \
+    "<style:table-properties style:width=\"18.2cm\" table:align=\"left\"/>" \
+    "</style:style>"                                                        \
+    "<style:style style:name=\"RptCol1\" style:family=\"table-column\">"    \
+    "<style:table-column-properties style:column-width=\"8.5cm\"/>"         \
+    "</style:style>"                                                        \
+    "<style:style style:name=\"RptCol2\" style:family=\"table-column\">"    \
+    "<style:table-column-properties style:column-width=\"4.5cm\"/>"         \
+    "</style:style>"                                                        \
+    "<style:style style:name=\"RptCol3\" style:family=\"table-column\">"    \
+    "<style:table-column-properties style:column-width=\"5.2cm\"/>"         \
+    "</style:style>"                                                        \
+    "<style:style style:name=\"RptCellHdr\" style:family=\"table-cell\">"   \
+    "<style:table-cell-properties fo:border-bottom=\"0.75pt solid #334155\""\
+    " fo:padding=\"0.01in 0.04in 0.05in 0.04in\"/></style:style>"           \
+    "<style:style style:name=\"RptCellFtr\" style:family=\"table-cell\">"   \
+    "<style:table-cell-properties fo:border-top=\"0.75pt solid #334155\""   \
+    " fo:padding=\"0.05in 0.04in 0.01in 0.04in\"/></style:style>"           \
+    "<style:style style:name=\"RptL\" style:family=\"paragraph\">"          \
+    "<style:paragraph-properties fo:text-align=\"start\"/>"                 \
+    "<style:text-properties fo:font-size=\"8pt\" fo:color=\"#475569\"/>"    \
+    "</style:style>"                                                        \
+    "<style:style style:name=\"RptC\" style:family=\"paragraph\">"          \
+    "<style:paragraph-properties fo:text-align=\"center\"/>"                \
+    "<style:text-properties fo:font-size=\"8pt\" fo:color=\"#475569\"/>"    \
+    "</style:style>"                                                        \
+    "<style:style style:name=\"RptR\" style:family=\"paragraph\">"          \
+    "<style:paragraph-properties fo:text-align=\"end\"/>"                   \
+    "<style:text-properties fo:font-size=\"8pt\" fo:color=\"#475569\"/>"    \
     "</style:style>"
 
 // Inject the running header/footer into the generated FODT (already
@@ -1157,12 +1125,12 @@ static bool report_fodt_decorate(const char *path, const Report_Def *rep,
     if (!read_entire_file(path, &sb)) return false;
     sb_append_buf(&sb, "", 1); // NUL-terminate for the scanners below
 
-    // Imprint header: shop block (left) / report title (mid) / generated
-    // date + row count (right), repeated on every page. The Kingdom/logo/
-    // memo letterhead is separate BODY content starting the document on
-    // page 1 (report_append_letterhead); the page style carries both the
-    // imprint header and the footer (live page numbers).
-    const char *shop = report_shop_name();
+    // Imprint header: shared-default address block (left) / report title
+    // label (mid) / generated date + row count (right), repeated on every
+    // page; footer carries the live page numbers. Per-report overrides come
+    // from report_chrome(); REPORT_EL_CHROME suppresses the chrome
+    // entirely. The Kingdom/logo/memo letterhead is separate BODY content
+    // starting the document on page 1 (report_append_letterhead).
     char right_hdr[120];
     {
         char when[32] = {0};
@@ -1174,25 +1142,27 @@ static bool report_fodt_decorate(const char *path, const Report_Def *rep,
                  tr("report.hdr.right_fmt",
                     "ថ្ងៃទាញយក: %s · ចំនួនស៊េរី: %zu"), when, n_rows);
     }
+    Report_Chrome ch = report_chrome(rep);
+    bool chrome_on = report_has_element(rep, REPORT_EL_CHROME);
 
     String_Builder hdr = {0};
     sb_append_cstr(&hdr, "<style:header>");
-    sb_append_hf_table(&hdr, "RptCellHdr",
-                       rep->lheader ? tr("report.hdr.left", rep->lheader)
-                                    : shop,
-                       rep->mheader ? tr("report.hdr.mid", rep->mheader)
-                                    : report_title(rep),
-                       rep->rheader ? rep->rheader : right_hdr, false);
+    if (chrome_on) {
+        sb_append_hf_table(&hdr, "RptCellHdr",
+                           tr("report.hdr.left", ch.lheader),
+                           tr("report.hdr.mid", ch.mheader),
+                           ch.rheader ? ch.rheader : right_hdr, false);
+    }
     sb_append_cstr(&hdr, "</style:header>");
 
     String_Builder ftr = {0};
     sb_append_cstr(&ftr, "<style:footer>");
-    sb_append_hf_table(&ftr, "RptCellFtr",
-                       rep->lfooter ? tr("report.hdr.foot_left", rep->lfooter)
-                                    : "",
-                       rep->mfooter ? tr("report.hdr.foot_mid", rep->mfooter)
-                                    : "",
-                       rep->rfooter ? rep->rfooter : "", true);
+    if (chrome_on) {
+        sb_append_hf_table(&ftr, "RptCellFtr",
+                           tr("report.hdr.foot_left", ch.lfooter),
+                           tr("report.hdr.foot_mid", ch.mfooter),
+                           ch.rfooter, true);
+    }
     sb_append_cstr(&ftr, "</style:footer>");
 
     // Scan the FODT: inject the styles after <office:automatic-styles> and
@@ -1323,6 +1293,93 @@ void serve_reports_index(Serve_Context *sc) {
     http_render_response(sc, 200, "text/html", sb_to_sv(*sb));
 }
 
+// Web A4 sheet envelope for ?raw=1 (UI/UX drive). The preview iframe gets
+// a JSON config (translated imprint chrome + row count) and the sheet
+// paginator; js/ReportSheets.js splits the continuous document into
+// discrete A4 sheets (1240x1754 = A4 @150dpi, the same ratio as the
+// iframe frame) with the imprint header/footer repeated on every sheet.
+// The PDF/DOCX path never sees either -- report_convert() runs on the
+// plain document, so LibreOffice cannot choke on the script.
+static void json_append_str(String_Builder *sb, const char *s) {
+    sb_append_cstr(sb, "\"");
+    for (const unsigned char *p = (const unsigned char *)(s ? s : "");
+         *p; ++p) {
+        switch (*p) {
+        case '"':  sb_append_cstr(sb, "\\\""); break;
+        case '\\': sb_append_cstr(sb, "\\\\"); break;
+        case '\n': sb_append_cstr(sb, "\\n");  break;
+        case '\r': sb_append_cstr(sb, "\\r");  break;
+        case '\t': sb_append_cstr(sb, "\\t");  break;
+        default:
+            if (*p < 0x20) sb_appendf(sb, "\\u%04x", *p);
+            else sb_append_buf(sb, (const char *)p, 1);
+        }
+    }
+    sb_append_cstr(sb, "\"");
+}
+
+static void report_append_sheet_envelope(String_Builder *doc,
+                                         const Report_Def *rep,
+                                         size_t n_rows) {
+    // Imprint chrome: same shared defaults, translations and dynamic
+    // right cell as the FODT path in report_fodt_decorate().
+    Report_Chrome ch = report_chrome(rep);
+    char right_hdr[120];
+    {
+        char when[32] = {0};
+        time_t now = time(NULL);
+        struct tm tm_buf;
+        localtime_r(&now, &tm_buf);
+        strftime(when, sizeof when, "%Y-%m-%d %H:%M", &tm_buf);
+        snprintf(right_hdr, sizeof right_hdr,
+                 tr("report.hdr.right_fmt",
+                    "ថ្ងៃទាញយក: %s · ចំនួនស៊េរី: %zu"), when, n_rows);
+    }
+    const char *hdr_right = ch.rheader ? ch.rheader : right_hdr;
+
+    String_Builder cfg = {0};
+    sb_append_cstr(&cfg,
+        "<script type=\"application/json\" id=\"rpt-cfg\">{\"title\":");
+    json_append_str(&cfg, report_title(rep));
+    sb_appendf(&cfg, ",\"chrome\":%s",
+               report_has_element(rep, REPORT_EL_CHROME) ? "true" : "false");
+    sb_append_cstr(&cfg, ",\"hdr\":{\"left\":");
+    json_append_str(&cfg, tr("report.hdr.left", ch.lheader));
+    sb_append_cstr(&cfg, ",\"mid\":");
+    json_append_str(&cfg, tr("report.hdr.mid", ch.mheader));
+    sb_append_cstr(&cfg, ",\"right\":");
+    json_append_str(&cfg, hdr_right);
+    sb_append_cstr(&cfg, "},\"ftr\":{\"left\":");
+    json_append_str(&cfg, tr("report.hdr.foot_left", ch.lfooter));
+    sb_append_cstr(&cfg, ",\"mid\":");
+    json_append_str(&cfg, tr("report.hdr.foot_mid", ch.mfooter));
+    sb_append_cstr(&cfg, ",\"page\":");
+    json_append_str(&cfg, tr("report.sheet.page", "ទំព័រ"));
+    sb_append_cstr(&cfg, "}}</script>"
+                         "<script src=\"/js/ReportSheets.js\"></script>");
+
+    // Splice the envelope in before </body> (append at EOF if a future
+    // template drops the tag). The trailing NUL from report_build_html is
+    // excluded from the search and re-attached so the raw handler's
+    // strip-one-byte rule still holds.
+    String_View sv = sb_to_sv(*doc);
+    size_t n = sv.count;
+    bool nul = n > 0 && sv.data[n - 1] == 0;
+    if (nul) --n;
+    size_t off = n;
+    for (size_t i = 0; i + 7 <= n; ++i) {
+        if (memcmp(sv.data + i, "</body>", 7) == 0) { off = i; break; }
+    }
+    String_Builder out = {0};
+    sb_append_buf(&out, sv.data, off);
+    sb_append_buf(&out, cfg.items, cfg.count);
+    sb_append_buf(&out, sv.data + off, n - off);
+    if (nul) sb_append_null(&out);
+    sb_free(cfg);
+    sb_free(*doc);
+    *doc = out;
+}
+
 // /reports/<id>.html -- the range picker sitting above the downloadable
 // report (wiki/finance.md 4.4): period preset links, the two downloads
 // carrying the picked range, the row count, and a live preview of the A4
@@ -1339,6 +1396,10 @@ static void serve_report_html(Serve_Context *sc, const Report_Def *rep,
     String_View raw = {0};
     form_find(sc->query_string, "raw", &raw);
     if (raw.count == 1 && raw.data[0] == '1') {
+        // Web A4 sheets: hand the iframe the chrome config + paginator
+        // (report_append_sheet_envelope above). The PDF/DOCX path below
+        // never calls this -- it converts the plain document.
+        report_append_sheet_envelope(&doc, rep, n_rows);
         // report_build_html() appends a NUL for report_convert()'s strlen;
         // that byte must not ride along in an HTTP body.
         String_View body = sb_to_sv(doc);

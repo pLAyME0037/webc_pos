@@ -13,6 +13,27 @@ typedef enum {
     REPORT_COL_DATE,
 } Report_Col_Type;
 
+// One result column: the label AND how it prints, grouped in a single entry
+// so a report declares both in one array (this used to be two parallel
+// arrays, headers[] + col_types[], which could drift apart). The label is
+// the Khmer fallback; at render time it pairs with the derived tr() key
+// report.<id>.col.<i> (i = position in this array).
+typedef struct {
+    const char     *label;
+    Report_Col_Type type;
+} Report_Column;
+
+// Render elements of a document, individually suppressible per report via
+// Report_Def.elements (0 = everything renders, the default). Splitting the
+// document into named elements lets one report swap a single piece -- e.g.
+// drop the letterhead for an internal listing -- without forking the build.
+typedef enum {
+    REPORT_EL_LETTERHEAD = 1u << 0, // Cambodian letterhead block (page 1)
+    REPORT_EL_TITLE      = 1u << 1, // centered report title
+    REPORT_EL_TABLE      = 1u << 2, // data table + totals row
+    REPORT_EL_CHROME     = 1u << 3, // running imprint header/footer
+} Report_Element;
+
 // One entry of a report's period selector (wiki/finance.md 4.4/4.1):
 // `value` is what the link puts in ?period=, `column` is the whitelisted
 // view column it substitutes for {bucket}, `label` is the UI text. Only
@@ -31,20 +52,27 @@ typedef struct {
     const char        *id;           // url segment: sales_summary -> /reports/sales_summary.pdf
     const char        *khmer_title;
     const char        *sql;
-    const char *const *headers;
-    size_t             header_count;
-    const Report_Col_Type *col_types; // parallel to headers; NULL => all TEXT
+    const Report_Column *columns;    // label + print type, per result column
+    size_t             column_count; // extra result columns fall back to TEXT
 
     // Period selector (NULL/0 = none): the report's SQL carries {bucket}.
     const Report_Bucket *buckets;
     size_t               bucket_count;
 
-    // Running page chrome, printed on EVERY page via an ODF page-style
-    // header/footer (injected into the FODT at convert time). The HEADER is
-    // the 3-column imprint (left address / center label / right date+row
-    // count) -- `lheader`/`mheader` fall back to the shop block / report
-    // title; a NULL `rheader` falls back to the generation timestamp+count.
-    // The FOOTER is a 3-column table too; `rfooter` is injected as ODF MARKUP
+    // Per-report render elements; 0 = render every element (see
+    // Report_Element). One report can suppress/swap a single piece --
+    // e.g. drop the letterhead for an internal listing.
+    unsigned elements;
+
+    // Optional chrome overrides. Every field NULL means "shared default"
+    // (the REPORT_HEADER_*/REPORT_FOOTER_* block in report.c, applied by
+    // report_chrome()), so registry entries only state a real override.
+    // The chrome prints on EVERY page via an ODF page-style header/footer
+    // (injected into the FODT at convert time) and as the web sheet
+    // header/footer (Stage C). The HEADER is the 3-column imprint (left
+    // address / center label / right date+row count); a NULL `rheader`
+    // keeps the dynamic generation timestamp+count cell. The FOOTER is a
+    // 3-column table too; `rfooter` is injected as ODF MARKUP
     // (not escaped text) because it embeds the live PAGE_CURR/PAGE_LAST fields.
     // (The Kingdom/logo/memo letterhead is separate BODY content on page 1.)
     const char        *lheader;

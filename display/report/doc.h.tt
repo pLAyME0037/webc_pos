@@ -11,6 +11,8 @@
   </head>
   <body>
     <c> report_append_letterhead(out, rep); </c>
+    <c> report_render_title(out, rep); </c>
+    <c> if (report_has_element(rep, REPORT_EL_TABLE)) { </c>
     <table border="1" cellpadding="1" cellspacing="0" width="100%">
       <tbody>
         <tr>
@@ -20,23 +22,28 @@
           </c>
           <th bgcolor="#1f2937" <c> if (hdr_num) { </c> class="num" <c> } </c>>
             <font color="#ffffff">
-              <c> if (label) {</c>
-              <c> ESCAPED(label); </c>
-              <c> } else {</c>
-              <c> INT(ci + 1); </c>
-              <c> } </c>
+              <c> 
+              if (label) {
+                  ESCAPED(label);
+              } else {
+                  INT(ci + 1);
+              } </c>
             </font>
           </th>
           <c> } </c>
         </tr>
-        <c> for (size_t ri = 0; ri < n_rows; ++ri) {</c>
-          <c> if (ri % 2) {</c>
+        <c> 
+        for (size_t ri = 0; ri < n_rows; ++ri) {
+            if (ri % 2) { </c>
         <tr bgcolor="#f3f4f6">
-          <c> } else {</c>
+        <c>
+        } else { </c>
         <tr>
-          <c> } </c>
-          <c> for (int ci = 0; ci < ncols; ++ci) {</c>
-          <c> if (is_num[ci]) {</c>
+        <c>
+        }
+        for (int ci = 0; ci < ncols; ++ci) {
+            if (is_num[ci]) {
+        </c>
           <td class="num">
             <c> STR(CELL(ri, ci)); </c>
             <c> } else {</c>
@@ -75,5 +82,6 @@
         <c> } </c>
       </tbody>
     </table>
+    <c> } </c>
   </body>
 </html>
