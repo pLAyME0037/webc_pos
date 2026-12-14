@@ -16,6 +16,17 @@
 
 #define DAY_SECS 86400
 #define BAR_H    72
+// Fixed POS rate: 4,000.00 KHR per 1 USD -> fx_rate_x100 = 400000
+// (src/pos/sale.c:42; exchange_rates seeds the same number). The chart
+// converts riel spending into house $ units with it so both bar series
+// share one scale.
+#define POS_USD_KHR_X100 400000
+// Growth sparkline geometry: 100x28 user units, mid = flat growth,
+// +/-100% maps to +/-12 units from the midline.
+#define SPARK_W   100.0
+#define SPARK_H   28
+#define SPARK_MID 14.0
+#define SPARK_AMP 12.0
 
 // ---------------------------------------------------------------------------
 // Tiny helpers (strings are formatted once, the template only STR()s them)
@@ -158,6 +169,71 @@ static const char *const q_days[SQL_LANG_COUNT] = {
         "WHERE deleted_at IS NULL "
           "AND substr(created_at, 1, 10) >= $3 "
         "GROUP BY 1 ORDER BY 1;"
+    ),
+};
+
+// 7-day revenue vs spending chart (manager + Finance/Owner): order
+// totals in house $ units (same formula as q_days), sales COGS frozen
+// in riel per order item, and posted EXPENSE ledger lines by business
+// date. Three queries merged in C over one 14-day window - the second
+// week feeds the "vs prior 7 days" growth chip and the first
+// day-over-day sparkline point.
+static const char *const q_chart_rev[SQL_LANG_COUNT] = {
+    Q_DIA(
+        "SELECT substr(created_at, 1, 10), "
+               "COALESCE(SUM(CASE WHEN currency_code = 'USD' "
+               "THEN total_amount_minor / 100.0 "
+               "ELSE total_amount_minor END), 0) "
+        "FROM orders "
+        "WHERE deleted_at IS NULL "
+          "AND substr(created_at, 1, 10) >= ? "
+        "GROUP BY 1;",
+        "SELECT substr(created_at, 1, 10), "
+               "COALESCE(SUM(CASE WHEN currency_code = 'USD' "
+               "THEN total_amount_minor / 100.0 "
+               "ELSE total_amount_minor END), 0) "
+        "FROM orders "
+        "WHERE deleted_at IS NULL "
+          "AND substr(created_at, 1, 10) >= $1 "
+        "GROUP BY 1;"
+    ),
+};
+
+static const char *const q_chart_cogs[SQL_LANG_COUNT] = {
+    Q_DIA(
+        "SELECT substr(o.created_at, 1, 10), "
+               "COALESCE(SUM(oi.cogs_khr), 0) "
+        "FROM order_items oi JOIN orders o ON o.id = oi.order_id "
+        "WHERE o.deleted_at IS NULL AND oi.deleted_at IS NULL "
+          "AND substr(o.created_at, 1, 10) >= ? "
+        "GROUP BY 1;",
+        "SELECT substr(o.created_at, 1, 10), "
+               "COALESCE(SUM(oi.cogs_khr), 0) "
+        "FROM order_items oi JOIN orders o ON o.id = oi.order_id "
+        "WHERE o.deleted_at IS NULL AND oi.deleted_at IS NULL "
+          "AND substr(o.created_at, 1, 10) >= $1 "
+        "GROUP BY 1;"
+    ),
+};
+
+static const char *const q_chart_exp[SQL_LANG_COUNT] = {
+    Q_DIA(
+        "SELECT substr(e.entry_date, 1, 10), "
+               "COALESCE(SUM(l.base_amount_khr), 0) "
+        "FROM journal_lines l "
+        "JOIN journal_entries e ON e.id = l.journal_entry_id "
+        "JOIN chart_of_accounts a ON a.id = l.account_id "
+        "WHERE e.status = 'POSTED' AND a.account_type = 'EXPENSE' "
+          "AND substr(e.entry_date, 1, 10) >= ? "
+        "GROUP BY 1;",
+        "SELECT substr(e.entry_date, 1, 10), "
+               "COALESCE(SUM(l.base_amount_khr), 0) "
+        "FROM journal_lines l "
+        "JOIN journal_entries e ON e.id = l.journal_entry_id "
+        "JOIN chart_of_accounts a ON a.id = l.account_id "
+        "WHERE e.status = 'POSTED' AND a.account_type = 'EXPENSE' "
+          "AND substr(e.entry_date, 1, 10) >= $1 "
+        "GROUP BY 1;"
     ),
 };
 
@@ -845,33 +921,114 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         }
     }
 
-    // ---- 7-day bars (manager) --------------------------------------------
-    if (ws->kind == 0 && ndays > 0) {
-        double vals[7], maxv = 0;
-        for (int i = 0; i < 7; ++i) {
-            char d[11];
-            iso_day(d, now - (time_t) (6 - i) * DAY_SECS);
-            vals[i] = 0;
-            for (int j = 0; j < ndays; ++j)
-                if (!strcmp(drows[j].d, d)) { vals[i] = drows[j].sales; break; }
-            if (vals[i] > maxv) maxv = vals[i];
-        }
-        for (int i = 0; i < 7; ++i) {
-            money(ws->bars[i].value, sizeof(ws->bars[i].value), vals[i]);
-            if (vals[i] <= 0) {
-                ws->bars[i].pct = 0;
-            } else {
-                int pct = maxv > 0 ? (int) (vals[i] / maxv * BAR_H) : BAR_H;
-                ws->bars[i].pct = pct < 2 ? 2 : pct;
+    // ---- 7-day revenue vs spending chart (manager + Finance/Owner) ------
+    // Revenue = order totals in house $ units (same formula as q_days);
+    // spending = sales COGS + posted EXPENSE ledger lines, riel converted
+    // at the fixed POS rate so both series share ONE scale. The growth
+    // sparkline plots day-over-day revenue change; every point has its
+    // prior day inside the 14-day window.
+    if (ws->kind == 0 || ws->kind == 4) {
+        char w14[11], keys[14][11];
+        iso_day(w14, now - 13 * DAY_SECS);
+        for (int i = 0; i < 14; ++i)
+            iso_day(keys[i], now - (time_t) i * DAY_SECS);
+
+        double rev[14] = {0}, spend[14] = {0};
+        sql_stmt stmt = {0};
+
+        // pass 0 revenue ($), pass 1 COGS (riel), pass 2 expenses (riel)
+        for (int pass = 0; pass < 3; ++pass) {
+            const char *q = pass == 0 ? q_chart_rev[db->lang]
+                         : pass == 1 ? q_chart_cogs[db->lang]
+                                     : q_chart_exp[db->lang];
+            double *dst = pass == 0 ? rev : spend;
+            if (sql_prepare(db, q, &stmt)
+                && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(w14)))) {
+                while (sql_step(&stmt) == SQL_ROW) {
+                    const char *d = sql_col_text(&stmt, 0);
+                    double v = col_double(&stmt, 1);
+                    if (!d) continue;
+                    for (int i = 0; i < 14; ++i) {
+                        if (!strcmp(d, keys[i])) {
+                            if (pass == 2) dst[i] += v; else dst[i] = v;
+                            break;
+                        }
+                    }
+                }
             }
+            sql_finalize(&stmt);
         }
+
+        // riel spending -> house $ units (shared bar scale)
+        for (int i = 0; i < 14; ++i)
+            spend[i] = spend[i] * 100.0 / POS_USD_KHR_X100;
+
+        double r7 = 0, r_prev = 0, sp7 = 0, maxv = 0;
+        for (int i = 0; i < 7; ++i) { r7 += rev[i]; sp7 += spend[i]; }
+        for (int i = 7; i < 14; ++i) r_prev += rev[i];
         for (int i = 0; i < 7; ++i) {
-            char d[11];
-            iso_day(d, now - (time_t) (6 - i) * DAY_SECS);
-            snprintf(ws->bars[i].day, sizeof(ws->bars[i].day),
-                     "%c%c/%c%c", d[8], d[9], d[5], d[6]);
+            if (rev[i] > maxv) maxv = rev[i];
+            if (spend[i] > maxv) maxv = spend[i];
         }
-        money(ws->bars_sum, sizeof(ws->bars_sum), s7);
+
+        char *pts = ws->chart_pts;
+        size_t left = sizeof(ws->chart_pts);
+        for (int i = 0; i < 7; ++i) {
+            int ci = 6 - i;   // chart index 0 = oldest, 6 = today
+            snprintf(ws->chart[i].day, sizeof(ws->chart[i].day),
+                     "%c%c/%c%c", keys[ci][8], keys[ci][9],
+                     keys[ci][5], keys[ci][6]);
+            money(ws->chart[i].revenue, sizeof(ws->chart[i].revenue),
+                  rev[ci]);
+            money(ws->chart[i].spending, sizeof(ws->chart[i].spending),
+                  spend[ci]);
+
+            ws->chart[i].rev_h = 0;
+            if (rev[ci] > 0) {
+                int h = maxv > 0 ? (int) (rev[ci] / maxv * BAR_H) : BAR_H;
+                ws->chart[i].rev_h = h < 2 ? 2 : h;
+            }
+            ws->chart[i].spend_h = 0;
+            if (spend[ci] > 0) {
+                int h = maxv > 0 ? (int) (spend[ci] / maxv * BAR_H) : BAR_H;
+                ws->chart[i].spend_h = h < 2 ? 2 : h;
+            }
+
+            // day-over-day revenue growth -> sparkline point + tooltip
+            double prev = rev[ci + 1], g_y;
+            if (prev <= 0) {
+                g_y = rev[ci] > 0 ? 100 : 0;
+                snprintf(ws->chart[i].growth_s, sizeof(ws->chart[i].growth_s),
+                         "%s", rev[ci] > 0 ? "new" : "0%");
+            } else {
+                double g = (rev[ci] - prev) / prev * 100.0;
+                snprintf(ws->chart[i].growth_s, sizeof(ws->chart[i].growth_s),
+                         "%+.0f%%", g);
+                g_y = g > 100 ? 100 : (g < -100 ? -100 : g);
+            }
+            double y = SPARK_MID - g_y / 100.0 * SPARK_AMP;
+            int n = snprintf(pts, left, "%s%.1f,%.1f", i ? " " : "",
+                             i * (SPARK_W / 6.0), y);
+            if (n < 0 || (size_t) n >= left) break;
+            pts += n;
+            left -= (size_t) n;
+        }
+
+        money(ws->chart_rev_sum, sizeof(ws->chart_rev_sum), r7);
+        money(ws->chart_spend_sum, sizeof(ws->chart_spend_sum), sp7);
+        double net = r7 - sp7;
+        money(ws->chart_net, sizeof(ws->chart_net), net);
+        ws->chart_net_tone = net >= 0 ? 1 : 0;
+
+        if (r_prev <= 0) {
+            snprintf(ws->chart_growth, sizeof(ws->chart_growth),
+                     "no prior-period data");
+            ws->chart_growth_tone = 2;
+        } else {
+            snprintf(ws->chart_growth, sizeof(ws->chart_growth),
+                     "%+.1f%% vs prior 7 days", (r7 - r_prev) * 100.0 / r_prev);
+            ws->chart_growth_tone = r7 >= r_prev ? 1 : 0;
+        }
     }
 
     // ---- attention queue (manager + Finance/Owner; wiki/finance.md 4.4)

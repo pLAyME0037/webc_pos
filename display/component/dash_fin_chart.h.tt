@@ -1,0 +1,48 @@
+<!-- 7-day revenue vs spending chart: paired bars on one shared scale
+     plus a day-over-day growth sparkline (src/dashboard/dashboard.c
+     precomputes every value; scope contract: Dashboard_Data *ws).
+     Rendered for the manager (kind 0) and Finance/Owner (kind 4). -->
+<div class="border cat:border-gray-300 cat:bg-gray-100 px-2.5 py-2 flex flex-col gap-2">
+    <div class="flex items-center justify-between flex-wrap gap-x-3 gap-y-1">
+        <span class="text-xs cat:text-gray-500 uppercase tracking-wide">Revenue vs spending - last 7 days</span>
+        <div class="flex items-center gap-2 text-xs flex-wrap">
+            <span class="flex items-center gap-1 cat:text-gray-600">
+                <span class="inline-block w-2.5 h-2.5 cat:bg-blue"></span>Revenue
+            </span>
+            <span class="flex items-center gap-1 cat:text-gray-600">
+                <span class="inline-block w-2.5 h-2.5 cat:bg-peach"></span>Spending
+            </span>
+            <span class="px-1.5 py-0.5 font-medium <c> STR(ws->chart_growth_tone == 1 ? "cat:bg-green/15 cat:text-green" : (ws->chart_growth_tone == 0 ? "cat:bg-red/15 cat:text-red" : "cat:bg-gray-300 cat:text-gray-700")) </c>"><c> STR(ws->chart_growth); </c></span>
+        </div>
+    </div>
+    <div class="flex items-center gap-3 text-xs flex-wrap">
+        <span class="cat:text-gray-600">Revenue
+            <span class="font-semibold cat:text-gray-700"><c> STR(ws->chart_rev_sum); </c></span></span>
+        <span class="cat:text-gray-600">Spending
+            <span class="font-semibold cat:text-gray-700"><c> STR(ws->chart_spend_sum); </c></span></span>
+        <span class="cat:text-gray-600">Net
+            <span class="font-semibold <c> STR(ws->chart_net_tone ? "cat:text-green" : "cat:text-red") </c>"><c> STR(ws->chart_net); </c></span></span>
+    </div>
+    <div class="flex items-end gap-1.5" style="height: 72px">
+        <c> for (int bi = 0; bi < 7; ++bi) { </c>
+        <div class="flex-1 h-full flex gap-0.5 items-end justify-center" data-chart-day
+             title="<c> STR(ws->chart[bi].revenue); </c> rev &middot; <c> STR(ws->chart[bi].spending); </c> spend &middot; <c> STR(ws->chart[bi].growth_s); </c> day-over-day">
+            <div class="w-1/2 cat:bg-blue" style="height: <c> INT(ws->chart[bi].rev_h); </c>px"></div>
+            <div class="w-1/2 cat:bg-peach" style="height: <c> INT(ws->chart[bi].spend_h); </c>px"></div>
+        </div>
+        <c> } </c>
+    </div>
+    <svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"
+         class="w-full h-7 <c> STR(ws->chart_growth_tone == 1 ? "cat:text-green" : (ws->chart_growth_tone == 0 ? "cat:text-red" : "cat:text-gray-500")) </c>">
+        <line x1="0" y1="14" x2="100" y2="14" stroke="currentColor" stroke-opacity="0.35"
+              stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+        <polyline points="<c> STR(ws->chart_pts); </c>" fill="none" stroke="currentColor"
+                  stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"
+                  vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="flex gap-1.5">
+        <c> for (int bi = 0; bi < 7; ++bi) { </c>
+        <span class="flex-1 text-center text-xs cat:text-gray-500"><c> STR(ws->chart[bi].day); </c></span>
+        <c> } </c>
+    </div>
+</div>

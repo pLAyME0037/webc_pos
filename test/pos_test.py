@@ -252,6 +252,13 @@ def main():
     t.chk("manager queue has no DRAFT row (no SD.FINANCE)",
           "/pos/finance?status=DRAFT" in dash, False)
     t.chk("dashboard 7-day bars", dash.count('style="height:') >= 7, True)
+    # revenue vs spending component replaced the plain net-sales bars
+    t.chk("dashboard revenue/spending chart",
+          "Revenue vs spending" in dash, True)
+    t.chk("chart has 7 day groups",
+          dash.count("data-chart-day"), 7)
+    t.chk("chart carries the growth sparkline",
+          "<polyline" in dash, True)
     t.chk("dashboard recent orders rows",
           dash.count("data-order-row") >= 1, True)
     t.chk("dashboard quick actions", "New sale" in dash, True)
@@ -1798,6 +1805,8 @@ def main():
           "Journal entries in DRAFT" in fin, True)
     t.chk("finance queue drops stock rows (no SD.STOCK.ADJUST)",
           "Products at/below minimum" not in fin, True)
+    t.chk("finance sees revenue/spending chart",
+          "Revenue vs spending" in fin, True)
     t.chk("finance period card + budget burn",
           ("Fiscal period" in fin and "Budget burn" in fin), True)
     fin_hrefs = sorted(set(re.findall(
