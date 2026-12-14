@@ -3,7 +3,7 @@
      wiki/templates.md). Host: render_login() in src/auth/auth.c. Width is
      auto - no max-w clamp, only page padding. -->
 <div class="min-h-screen flex items-center justify-center cat:bg-gray-50 px-4 sm:px-6 lg:px-8 py-6">
-    <form method="POST" action="/login" data-login-form class="w-3/5 cat:bg-gray-100 border cat:border-gray-300">
+    <form method="POST" action="/login" data-login-form class="w-full md:w-3/5 cat:bg-gray-100 border cat:border-gray-300">
         <div class="cat:bg-gray-700 cat:text-gray-50 px-3 py-2">
             <div class="text-base font-semibold"><c> ESCAPED(tr("auth.title", "កត់ឈ្មោះចូល")); </c></div>
             <div class="text-base cat:text-gray-50/70">POS Admin</div>

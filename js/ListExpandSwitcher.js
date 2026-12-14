@@ -312,7 +312,10 @@ window.masterDetailController = {
             btn.setAttribute('aria-expanded', 'true');
             btn.innerHTML = EYE_CLOSE;
             if (rows.length) {
-                rows.forEach(function (row) { row.style.display = 'table-row'; });
+                // '' (not 'table-row'): under 640px the phone card CSS
+                // owns this row's display, desktop falls back to the UA
+                // table-row default.
+                rows.forEach(function (row) { row.style.display = ''; });
                 rows.forEach(function (row) {
                     row.querySelectorAll('.tab-content tbody[id]').forEach(function (tb) {
                         const cached = tb.getAttribute('data-cached-html');

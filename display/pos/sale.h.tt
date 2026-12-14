@@ -34,7 +34,7 @@
                 <label class="text-xs cat:text-gray-600">Barcode<select id="sale-bar" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></select></label>
             </div>
             <div class="flex flex-wrap items-end gap-3 mt-3">
-                <label class="flex-1 text-xs cat:text-gray-600">Product<select id="sale-product" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></select></label>
+                <label class="flex-1 min-w-40 text-xs cat:text-gray-600">Product<select id="sale-product" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></select></label>
                 <div class="text-xs cat:text-gray-600">Price<div id="sale-price" class="mt-1 px-3 py-2 text-sm font-mono cat:bg-gray-300 border cat:border-gray-300 cat:text-gray-700">-</div></div>
                 <label class="w-24 text-xs cat:text-gray-600">Qty<input id="sale-qty" type="number" value="1" min="1" step="1" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></label>
                 <button type="button" id="sale-add" class="text-sm cat:text-blue border cat:border-gray-300 px-3 py-2">+ Add line</button>

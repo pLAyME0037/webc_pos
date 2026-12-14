@@ -3,6 +3,7 @@
     <c> ESCAPED(tr("report.doc_hint",
                   "ឯកសារ PDF/DOCX បង្កើតតាមរយៈ LibreOffice · A4 · ភាសាខ្មែរ")); </c>
   </p>
+  <div class="overflow-x-auto">
   <table class="w-full text-sm border cat:border-gray-300">
     <thead>
       <tr class="cat:bg-gray-200 text-xs uppercase tracking-wide cat:text-gray-500">
@@ -38,4 +39,5 @@
       <c> } </c>
     </tbody>
   </table>
+  </div>
 </section>

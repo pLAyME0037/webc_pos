@@ -213,7 +213,8 @@
                 <a href="/pos/orders" class="text-xs cat:text-blue hover:underline">View all</a>
             </div>
             <c> if (ws->recent_count > 0) { </c>
-            <table class="w-full text-sm">
+            <div class="overflow-x-auto">
+<table class="w-full text-sm">
                 <thead>
                     <tr class="text-left text-xs cat:text-gray-500 border-b cat:border-gray-300">
                         <th class="py-1 pr-2 font-medium"><c> ESCAPED(tr("Order", "Order"));</c></th>
@@ -237,6 +238,7 @@
                     <c> } </c>
                 </tbody>
             </table>
+</div>
             <c> } </c>
             <c> if (ws->recent_count == 0) { </c>
             <span class="text-xs cat:text-gray-600">No orders yet.</span>
@@ -257,7 +259,8 @@
             </div>
         </div>
         <c> if (ws->deliv_count > 0) { </c>
-        <table class="w-full text-sm">
+        <div class="overflow-x-auto">
+<table class="w-full text-sm">
             <thead>
                 <tr class="text-left text-xs cat:text-gray-500 border-b cat:border-gray-300">
                     <th class="py-1 pr-2 font-medium"><c> ESCAPED(tr("Order", "Order"));</c></th>
@@ -281,6 +284,7 @@
                 <c> } </c>
             </tbody>
         </table>
+</div>
         <c> } </c>
         <c> if (ws->deliv_count == 0) { </c>
         <span class="text-xs cat:text-gray-600">No deliveries assigned right now.</span>
