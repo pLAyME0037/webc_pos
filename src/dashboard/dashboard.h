@@ -5,12 +5,13 @@
 
 // Phase 14 enterprise role workspaces: /dashboard loads one Dashboard_Data
 // and the template renders the center matching the signed-in role -
-// kind 0 = manager (KPI strip + attention queue + 7-day bars + stock
-// widgets + recent orders), kind 1 = counter (my shift + my numbers +
-// my recent orders), kind 2 = driver (assigned deliveries run),
+// kind 0 = manager (KPI strip + attention queue + revenue/spending chart
+// + stock widgets + recent orders), kind 1 = counter (my shift + my
+// numbers + my recent orders), kind 2 = driver (assigned deliveries run),
 // kind 3 = generic welcome (no role, or nobody signed in - no queries
 // run), kind 4 = Finance/Owner workspace (wiki/finance.md 4.4: cash
-// position, DRAFT entries, balance chip, AP/AR due, period + budget burn).
+// position, DRAFT entries, balance chip, AP/AR due, period + budget burn
+// + the same revenue/spending chart).
 // Every string is preformatted for the template; labels, chip classes and
 // tones are literal pointers (tailwind scans this file's literals).
 
@@ -93,12 +94,27 @@ typedef struct {
     char        burn_spent[40];
     char        burn_cap[40];
 
+    // 7-day revenue vs spending chart (kind 0 manager + kind 4
+    // Finance/Owner): two bars per day on ONE shared scale, plus a
+    // day-over-day revenue growth sparkline. Revenue = order totals in
+    // house $ units; spending = sales COGS (order_items.cogs_khr) +
+    // posted EXPENSE ledger lines, riel converted at the fixed POS rate
+    // (4,000 KHR/USD - src/pos/sale.c). Every string preformatted.
     struct {
         char day[8];             // "dd/mm"
-        char value[32];          // money
-        int  pct;                // bar height px (0..72)
-    } bars[7];
-    char        bars_sum[32];
+        char revenue[32];        // money()
+        char spending[32];       // money()
+        char growth_s[12];       // "+12%" / "new" / "0%" (tooltip)
+        int  rev_h;              // bar height px (0..BAR_H)
+        int  spend_h;
+    } chart[7];
+    char        chart_pts[160];     // sparkline polyline points, precomputed
+    char        chart_rev_sum[32];
+    char        chart_spend_sum[32];
+    char        chart_net[32];      // revenue - spending
+    int         chart_net_tone;     // 0 red, 1 green
+    char        chart_growth[64];   // "+x.x% vs prior 7 days"
+    int         chart_growth_tone;  // 0 red, 1 green, 2 neutral
 
     Dash_Order  recent[8];
     int         recent_count;

@@ -162,29 +162,15 @@
             <a href="/reports/budget_vs_actual.html" class="text-xs cat:text-blue hover:underline">Budget vs actual &rarr;</a>
         </div>
     </div>
+    <!-- same revenue/spending chart the manager sees, full width -->
+    <c> #include "../component/dash_fin_chart.h" </c>
     <c> } </c>
 
     <!-- manager: 7-day bars + recent orders | counter: my shift + my orders -->
     <c> if (ws->kind == 0 || ws->kind == 1) { </c>
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-2">
         <c> if (ws->kind == 0) { </c>
-        <div class="border cat:border-gray-300 cat:bg-gray-100 px-2.5 py-2 flex flex-col gap-2">
-            <div class="flex items-center justify-between">
-                <span class="text-xs cat:text-gray-500 uppercase tracking-wide">Net sales - last 7 days</span>
-                <span class="text-xs font-semibold cat:text-gray-700"><c> STR(ws->bars_sum); </c></span>
-            </div>
-            <div class="flex items-end gap-1.5" style="height: 72px">
-                <c> for (int bi = 0; bi < 7; ++bi) { </c>
-                <div class="flex-1 cat:bg-blue" style="height: <c> INT(ws->bars[bi].pct); </c>px"
-                     title="<c> STR(ws->bars[bi].value); </c>"></div>
-                <c> } </c>
-            </div>
-            <div class="flex gap-1.5">
-                <c> for (int bi = 0; bi < 7; ++bi) { </c>
-                <span class="flex-1 text-center text-xs cat:text-gray-500"><c> STR(ws->bars[bi].day); </c></span>
-                <c> } </c>
-            </div>
-        </div>
+        <c> #include "../component/dash_fin_chart.h" </c>
         <c> } </c>
         <c> if (ws->kind == 1) { </c>
         <div class="border cat:border-gray-300 cat:bg-gray-100 px-2.5 py-2 flex flex-col gap-2">

@@ -52,6 +52,8 @@ def main():
     t.chk("cashier = counter workspace", "Counter workspace" in d, True)
     t.chk("cashier KPI = my numbers", "My sales (7d)" in d, True)
     t.chk("cashier sees no manager KPI", "Net sales (7d)" not in d, True)
+    t.chk("cashier sees no revenue/spending chart",
+          "Revenue vs spending" not in d, True)
     t.chk("cashier shift card", "My shift" in d, True)
     t.chk("cashier owns the seeded open shift", "Open since" in d, True)
     t.chk("cashier role chip (Khmer)", "អ្នកគិតលុយ" in d, True)
