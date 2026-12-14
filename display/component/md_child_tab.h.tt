@@ -9,7 +9,7 @@ String_View page_query = sc->query_string;
 <div class="tab-content <c> if (ti == 0) { </c><c> } else { </c>hidden<c> } </c>"
      data-tab="<c> STR(config->children[ti].table); </c>"
      data-master-id="<c> STR(rows->items[rc].id); </c>">
-    <table class="w-full text-left border-collapse text-sm">
+    <table class="w-full text-left border-collapse text-sm child-table">
         <thead class="cat:bg-gray-200 cat:text-gray-700">
             <tr class="border-b cat:border-gray-300">
                 <c> for (size_t cci = 0; cci < config->children[ti].column_count; ++cci) { </c>

@@ -220,12 +220,14 @@
                 <c> for (size_t rc = 0; rc < rows->count; ++rc) { </c>
                 <tr class="<c> if (show_deleted) { </c>hover:bg-red-100 dark:hover:bg-red-800 bg-red-50 dark:bg-red-900<c> } else { </c>cat:hover:bg-gray-300<c> } </c>"
                     data-row-id="<c> STR(rows->items[rc].id); </c>">
-                    <td class="pl-3 py-1 cat:text-gray-700 align-top">
+                    <td data-label="№" class="pl-3 py-1 cat:text-gray-700 align-top">
                         <c> INT(page_info.offset + rc + 1); </c>
                     </td>
                     <c> for (size_t cfg_colc = 0; cfg_colc < config->column_count; ++cfg_colc) { </c>
                         <c> if (md_col_form_only(&config->columns[cfg_colc])) continue; </c>
-                        <td class="pl-3 py-1 cat:text-gray-700">
+                        <td data-label="<c> ESCAPED(tr(config->columns[cfg_colc].label,
+                                                       config->columns[cfg_colc].label)); </c>"
+                            class="pl-3 py-1 cat:text-gray-700">
                             <c>
                             switch (md_cell_kind(&config->columns[cfg_colc])) {
                             case MDC_COMPOSITE: {
@@ -247,7 +249,7 @@
                             } </c>
                         </td>
                         <c> } </c>
-                    <td class="pl-3 py-1 whitespace-nowrap">
+                    <td data-label="Actions" class="pl-3 py-1 whitespace-nowrap">
                         <div class="flex items-center gap-1">
                             <c> if (!config->read_only   &&
                                     !config->create_only &&

@@ -35,7 +35,7 @@
 <body class="h-full cat:bg-gray-50 cat:text-gray-700 transition-colors duration-300">
     <div class="flex flex-col h-screen">
         <header class="shrink-0 sticky top-0 z-30 cat:bg-gray-100 shadow-sm border-b cat:border-gray-300">
-            <div class="flex items-center justify-between px-4 py-1">
+            <div class="flex flex-wrap gap-y-1 items-center justify-between px-4 py-1">
 
                 <div class="flex items-center gap-2">
                     <button data-sidebar-toggle 
@@ -96,7 +96,7 @@
                     </h1>
                 </div>
 
-                <div class="flex items-center space-x-3">
+                <div class="flex items-center space-x-3 ml-auto">
                     <div class="flex items-center gap-1">
                         <c> {
                             char *theme_btn = "px-2 py-1 rounded text-sm cat:text-gray-600 cat:hover:bg-gray-300 cat:hover:text-gray-700"; </c>

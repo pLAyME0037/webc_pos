@@ -346,3 +346,126 @@ main::-webkit-scrollbar-thumb:hover {
     }
 }
 
+/* ===== Phone view: master/child tables ================================
+   <640px (sm tier): rows reflow into stacked cards - same DOM, CSS
+   only; each td prints its column label from data-label via ::before.
+   640-767px: the table keeps its shape but min-width (48rem) engages
+   the wrapper's horizontal scroll instead of squashing columns.
+   >=768px: min-width never binds - desktop unchanged.
+   Child tables carry .child-table, NOT .master-table: js/ListExpand-
+   Switcher scopes its master-row lookups on the .master-table class. */
+.master-table,
+.child-table {
+    min-width: 48rem;
+}
+
+@media (max-width: 639.98px) {
+    .master-table,
+    .child-table,
+    .list-table {
+        display: block;
+        min-width: 0;
+    }
+
+    .master-table > thead,
+    .master-table > tbody,
+    .child-table > thead,
+    .child-table > tbody,
+    .list-table > thead,
+    .list-table > tbody {
+        display: block;
+    }
+
+    /* column labels come from td::before, not the header row */
+    .master-table > thead > tr:first-child,
+    .child-table > thead > tr:first-child,
+    .list-table > thead > tr:first-child {
+        display: none;
+    }
+
+    /* per-column filter row: inputs stack full width (their placeholders
+       are the labels); the "0" index cell disappears with the header */
+    .master-table > thead > tr:not(:first-child) {
+        display: block;
+        margin: 0.5rem;
+        border-radius: 0.5rem;
+    }
+
+    .master-table > thead > tr:not(:first-child) > td {
+        display: block;
+        padding: 0.125rem 0;
+    }
+
+    .master-table > thead > tr:not(:first-child) > td:first-child {
+        display: none;
+    }
+
+    .master-table > thead > tr:not(:first-child) > td:last-child > div {
+        width: 100%;
+    }
+
+    /* data row -> card */
+    .master-table > tbody > tr[data-row-id]:not(.hidden),
+    .child-table > tbody > tr[data-row-id]:not(.hidden) {
+        display: block;
+        margin: 0.5rem;
+        border: 1px solid var(--ctp-surface0);
+        border-radius: 0.5rem;
+        background: var(--ctp-base);
+        overflow: hidden;
+    }
+
+    /* list tables carry no data-row-id (no panels/JS) - every row is a
+       card, empty state included */
+    .list-table > tbody > tr:not(.hidden) {
+        display: block;
+        margin: 0.5rem;
+        border: 1px solid var(--ctp-surface0);
+        border-radius: 0.5rem;
+        background: var(--ctp-base);
+        overflow: hidden;
+    }
+
+    /* every labeled cell: label left, value right */
+    .master-table > tbody > tr:not(.hidden) > td[data-label],
+    .child-table > tbody > tr:not(.hidden) > td[data-label],
+    .list-table > tbody > tr:not(.hidden) > td[data-label] {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.375rem 0.625rem;
+        overflow-wrap: anywhere;
+        border-bottom: 1px solid var(--ctp-surface0);
+    }
+
+    .master-table > tbody > tr:not(.hidden) > td[data-label]:last-child,
+    .child-table > tbody > tr:not(.hidden) > td[data-label]:last-child,
+    .list-table > tbody > tr:not(.hidden) > td[data-label]:last-child {
+        border-bottom: 0;
+    }
+
+    .master-table > tbody > tr:not(.hidden) > td[data-label]::before,
+    .child-table > tbody > tr:not(.hidden) > td[data-label]::before,
+    .list-table > tbody > tr:not(.hidden) > td[data-label]::before {
+        content: attr(data-label);
+        flex: 0 0 auto;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--ctp-subtext0);
+    }
+
+    /* non-data rows (empty state, edit/add form panels) stack as blocks;
+       the detail panel's inline display:none still governs visibility */
+    .master-table > tbody > tr:not([data-row-id]):not(.hidden):not(.detail-panel-row),
+    .child-table > tbody > tr:not([data-row-id]):not(.hidden) {
+        display: block;
+        margin: 0.5rem;
+    }
+
+    .master-table > tbody > tr.detail-panel-row {
+        display: block;
+        margin: 0;
+    }
+}
+

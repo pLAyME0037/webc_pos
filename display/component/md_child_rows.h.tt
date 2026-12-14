@@ -8,7 +8,8 @@
     for (size_t cci = 0; cci < config->children[ti].column_count; ++cci) {
         const MD_Column *ccol = &config->children[ti].columns[cci];
     </c>
-    <td class="pl-3 py-1 text-sm cat:text-gray-700">
+    <td data-label="<c> ESCAPED(tr(ccol->label, ccol->label)); </c>"
+        class="pl-3 py-1 text-sm cat:text-gray-700">
         <c>
         if (ccol->subcols != NULL && ccol->subcol_count > 0) {
             STR(md_cell_render(ccol,
@@ -20,7 +21,7 @@
         </c>
     </td>
     <c> } </c>
-    <td class="p-1 whitespace-nowrap">
+    <td data-label="Actions" class="p-1 whitespace-nowrap">
         <div class="flex gap-1 items-center">
             <c> if (config->children[ti].soft_delete && show_deleted) { </c>
             <form method="POST"
@@ -83,7 +84,8 @@
     for (size_t cci = 0; cci < config->children[ti].column_count; ++cci) {
         const MD_Column *ccol = &config->children[ti].columns[cci];
     </c>
-        <td class="p-1">
+        <td data-label="<c> ESCAPED(tr(ccol->label, ccol->label)); </c>"
+            class="p-1">
         <c> if (md_col_computed(ccol)) { </c>
             // NOTE: diagnostic
         <c> } else if (md_col_composite(ccol)) { </c>
@@ -152,7 +154,7 @@
         <c> } </c>
         </td>
     <c> } </c>
-    <td class="p-1">
+    <td data-label="Actions" class="p-1">
         <div class="flex flex-col gap-1 items-start">
             <button type="submit"
                     form="mdf-e-<c> STR(config->children[ti].table); </c>-<c> STR(rows->items[rc].children[ti].items[ci].values[0]); </c>"

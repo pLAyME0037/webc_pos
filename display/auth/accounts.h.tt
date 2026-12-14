@@ -4,7 +4,7 @@
      src/auth/auth.c passes the Acct_Row array. Width is auto - no max-w
      clamp, only page padding. -->
 <div class="min-h-screen flex items-center justify-center cat:bg-gray-50 px-4 sm:px-6 lg:px-8 py-6">
-    <div class="w-3/5 cat:bg-gray-100 border cat:border-gray-300">
+    <div class="w-full md:w-3/5 cat:bg-gray-100 border cat:border-gray-300">
         <div class="cat:bg-gray-700 cat:text-gray-50 px-3 py-2 flex items-center justify-between">
             <div>
                 <div class="text-lg font-semibold"><c> ESCAPED(tr("auth.acct_title", "គណនី")); </c></div>

@@ -5,8 +5,8 @@
     </h2>
 
     <form method="POST" action="/notes/create"
-          class="mb-4 flex gap-2 items-end cat:bg-gray-100 p-4 rounded-lg border cat:border-gray-300">
-        <div>
+          class="mb-4 flex flex-wrap gap-2 items-end cat:bg-gray-100 p-4 rounded-lg border cat:border-gray-300">
+        <div class="w-full sm:w-auto">
             <label class="block text-sm cat:text-gray-600 mb-1">Title</label>
             <input name="title" type="text" required
                    class="px-3 py-2 rounded border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700">
@@ -28,6 +28,7 @@
         <table data-pg-rows="<c> STR(page_container); </c>">
             <tbody id="<c> STR(page_container); </c>">
 <c> } else { </c>
+    <div class="overflow-x-auto">
     <table class="w-full text-left border-collapse overflow-hidden rounded-lg border cat:border-gray-300 cat:bg-gray-100">
         <thead class="bg-indigo-600 text-white">
             <tr>
@@ -74,5 +75,6 @@
 <c> } else { </c>
         </tbody>
     </table>
+    </div>
     <c> #include "./component/pagination.h" </c>
 <c> } </c>

@@ -86,7 +86,7 @@
         <tbody id="<c> STR(page_container); </c>">
 <c> } else { </c>
 <div class="overflow-x-auto">
-    <table class="min-w-full divide-y cat:divide-gray-300">
+    <table class="min-w-full divide-y cat:divide-gray-300 list-table">
         <thead class="cat:bg-gray-200">
             <tr>
                 <c> const char *th_class = "px-6 py-3 text-xs font-medium cat:text-gray-500 uppercase tracking-wider w-auto text-left"; </c>
@@ -106,12 +106,12 @@
             <c> for (size_t i = 0; i < users.count; ++i) { </c>
             <tr class="cat:hover:bg-gray-300 transition-colors">
                 <div class="flex flex-col gap-1 items-start">
-                    <td class="px-6 py-4 whitespace-nowrap  text-left">
+                    <td data-label="#" class="px-6 py-4 whitespace-nowrap  text-left">
                         <c> STR(users.items[i].id) </c>
                     </td>
                 </div>
                 <div class="flex flex-col gap-1 items-center">
-                    <td class="px-6 py-4 whitespace-nowrap text-left">
+                    <td data-label="Profile" class="px-6 py-4 whitespace-nowrap text-left">
                         <c> const char *pp = users.items[i].profile_pic; bool has_pic = pp != NULL && pp[0] != '\0'; </c>
                         <div class="w-10 h-10 relative rounded-full ring-4 cat:ring-gray-100 shadow-sm cat:bg-gray-200 group">
                             <img src="<c> if (has_pic) { STR(pp); } else { nob_sb_append_cstr(sb, "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='15' r='7' fill='%237F9CF5'/%3E%3Cpath d='M6 36c0-8 6-13 14-13s14 5 14 13' fill='%237F9CF5'/%3E%3C/svg%3E"); } </c>"
@@ -121,27 +121,27 @@
                     </td>
                 </div>
                 <div class="flex flex-col gap-1 items-center">
-                    <td class="px-6 py-4 whitespace-nowrap  text-left">
+                    <td data-label="Name" class="px-6 py-4 whitespace-nowrap  text-left">
                         <c> ESCAPED(users.items[i].name) </c>
                     </td>
                 </div>
                 <div class="flex flex-col gap-1 items-center">
-                    <td class="px-6 py-4 whitespace-nowrap  text-left">
+                    <td data-label="Username" class="px-6 py-4 whitespace-nowrap  text-left">
                         <c> ESCAPED(users.items[i].username) </c>
                     </td>
                 </div>
                 <div class="flex flex-col gap-1 items-end">
-                    <td class="px-6 py-4 whitespace-nowrap  text-left">
+                    <td data-label="Email" class="px-6 py-4 whitespace-nowrap  text-left">
                         <c> ESCAPED(users.items[i].email) </c>
                     </td>
                 </div>
                 <div class="flex flex-col gap-1 items-end">
-                    <td class="px-6 py-4 whitespace-nowrap  text-left">
+                    <td data-label="Phone" class="px-6 py-4 whitespace-nowrap  text-left">
                         <c> ESCAPED(users.items[i].phone) </c>
                     </td>
                 </div>
                 <div class="flex flex-col gap-1 items-end">
-                    <td class="px-6 py-4 whitespace-nowrap text-left">
+                    <td data-label="Action" class="px-6 py-4 whitespace-nowrap text-left">
                         <a href="/users/<c> STR(users.items[i].id); </c>/edit"
                            class="mr-2 px-2 py-1 rounded text-xs bg-amber-500 hover:bg-amber-600 text-white">
                             Edit
