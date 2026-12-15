@@ -243,3 +243,14 @@ WEBC_TLS_CERT=c.pem WEBC_TLS_KEY=k.pem ./build/bin/webc serve   # https
 openssl req -x509 -newkey rsa:2048 -keyout k.pem -out c.pem -days 365 -nodes -subj /CN=localhost
 SKIP_BUILD=1 ./test/run.sh                   # test the current binary
 ```
+
+### Building on Windows
+
+`build.bat` mirrors `build.sh`: it compiles `nob.c` with `gcc` if needed and
+lets nob drive the rest. Needs MinGW-w64 `gcc` and
+`tailwindcss-windows-x64.exe` on PATH; `pkg-config` is optional (MariaDB/https
+features turn on when present). `webc serve` runs natively — sockets are
+Winsock, the coroutine scheduler runs on fibers — but `webc dev`'s
+auto-rebuild watcher needs fork()/exec() and refuses with a message; rebuild
+in another shell instead. Tests (`test/run.sh`) stay POSIX: bash + python3
+via Git Bash or WSL (D15).

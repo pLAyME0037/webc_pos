@@ -3,9 +3,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
+/* OS gate + socket shims: getpeername()/inet_ntop() come from Winsock2 on
+ * Windows and from <sys/socket.h>/<arpa/inet.h> on POSIX. */
+#include "src/platform/platform.h"
 
 #include "src/auth/auth.h"
 #include "src/http/utils.h"

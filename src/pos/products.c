@@ -25,7 +25,7 @@ MD_Column md_products_columns[] = {
         MD_FIELD("cost_price_minor", "Cost Price", COL_TYPE_NUM),
         MD_FIELD("tax_rate_bps", "Tax Rate", COL_TYPE_NUM)
     ),
-    MD_FK("category_id", "Category", "categories", "name", COL_TYPE_FK_SELECT),
+    MD_FK("category_id", "Category", "categories", "name", COL_TYPE_INPUT_SELECT),
     MD_FK("product_type_dict_id", "Type", "dictionaries", "label", COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
           .fk_where = "category = 'PRODUCT_TYPE'"),
 };

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "src/platform/platform.h"
 
 #include "src/http/utils.h"
 #include "src/i18n/i18n.h"
