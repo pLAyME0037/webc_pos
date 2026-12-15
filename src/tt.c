@@ -14,7 +14,10 @@ void compile_byte_array(String_View s) {
     for (uint64_t i = 0; i < s.count; ++i) {
         printf("\\x%02x", s.data[i]);
     }
-    printf("\", %lu);\n", s.count);
+    // %llu + the cast, not %lu: size_t is 32-bit `long` on some Windows
+    // toolchains and 64-bit `long` on Linux, so the bare %lu miscompiles
+    // the generated literal on one side or the other.
+    printf("\", %llu);\n", (unsigned long long) s.count);
 }
 
 #define OPEN_C_TAG "<c>"

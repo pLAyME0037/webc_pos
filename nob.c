@@ -3,8 +3,43 @@
 #define NOB_STRIP_PREFIX
 // nob.c lives at the project root (like webc), so "third_party/nob/nob.h"
 // resolves relative to this file. -I. keeps root-relative includes working.
+//
+// -- host toolchain names ---------------------------------------------------
+// `cc` and extension-less output names are POSIX conventions. Windows
+// toolchains (MinGW/MSYS2) ship `gcc` and no `cc`, and mingw's gcc appends
+// `.exe` to any -o target without an extension -- so a path like
+// "build/bin/webc" would point at a file that never exists and every
+// staleness check would fire forever.
+#ifdef _WIN32
+#  define WEBC_CC "gcc"
+#  define EXE_EXT ".exe"
+// The tailwind v4 CLI is shipped per platform; pick the host's name.
+#  define TAILWIND_BIN "tailwindcss-windows-x64.exe"
+#else
+#  define WEBC_CC "cc"
+#  define EXE_EXT ""
+#  if defined(__APPLE__)
+#    if defined(__aarch64__) || defined(__arm64__)
+#      define TAILWIND_BIN "tailwindcss-macos-arm64"
+#    else
+#      define TAILWIND_BIN "tailwindcss-macos-x64"
+#    endif
+#  elif defined(__aarch64__)
+#    define TAILWIND_BIN "tailwindcss-linux-arm64"
+#  else
+#    define TAILWIND_BIN "tailwindcss-linux-x64"
+#  endif
+#endif
 #define NOB_REBUILD_URSELF(binary_path, source_path) \
-    "cc", "-x", "c", "-I.", "-o", binary_path, source_path
+    WEBC_CC, "-x", "c", "-I.", "-o", binary_path, source_path
+// Where a probe's stderr goes when its output is meaningless: the null
+// device differs per OS, and without it a missing pkg-config prints
+// "could not create child process" once per probe on every build.
+#ifdef _WIN32
+#  define NULL_DEVICE "NUL"
+#else
+#  define NULL_DEVICE "/dev/null"
+#endif
 #include "third_party/nob/nob.h"
 
 #define BUILD_FOLDER "./build/"
@@ -16,8 +51,8 @@
 #define BUNDLE_H_PATH      BUILD_FOLDER"bundle.h"
 #define BUILD_TIME_PATH    BUILD_FOLDER"build_time.txt"
 #define BUILD_TIME_H_PATH  BUILD_FOLDER"build_time.h"
-#define TT_BIN_PATH        BUILD_FOLDER"bin/tt"
-#define WEBC_BIN_PATH      BUILD_FOLDER"bin/webc"
+#define TT_BIN_PATH        BUILD_FOLDER"bin/tt" EXE_EXT
+#define WEBC_BIN_PATH      BUILD_FOLDER"bin/webc" EXE_EXT
 #define OBJ_FOLDER         BUILD_FOLDER"obj/"
 #define LINK_INPUTS_PATH   BUILD_FOLDER"link_inputs.txt"
 
@@ -213,7 +248,21 @@ static bool write_build_time_header(const char *webc_build_time) {
 // or disappearing rebuilds exactly those files and relinks, while an
 // untouched tree stays on the fast path. Missing optional dependency =>
 // warn and build webc without the feature, never a failed compile.
+// Is pkg-config on PATH at all? Typical on Linux, absent on a plain Windows
+// box. Probed once (stderr silenced) so the feature probes below become a
+// single quiet "not found" instead of an error line per call.
+static bool pkg_config_available(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        Cmd probe = {0};
+        cmd_append(&probe, "pkg-config", "--version");
+        cached = cmd_run(&probe, .stderr_path = NULL_DEVICE) ? 1 : 0;
+    }
+    return cached == 1;
+}
+
 static bool pkg_config_exists(const char *package) {
+    if (!pkg_config_available()) return false;
     Cmd probe = {0};
     cmd_append(&probe, "pkg-config", "--exists", package);
     return cmd_run(&probe);  // --exists prints nothing; exit code is the answer
@@ -256,6 +305,7 @@ static bool collect_pkg_config(const char *package, const char *option,
                                Nob_File_Paths *list)
 {
     const char *flags_path = BUILD_FOLDER"pkgconfig.flags";
+    if (!pkg_config_available()) return false;
     Cmd tmp = {0};
     cmd_append(&tmp, "pkg-config", option, package);
     if (!cmd_run(&tmp, .stdout_path = flags_path)) {
@@ -291,13 +341,6 @@ static void append_pkg_config_optional(Cmd *cmd, const char *package,
 }
 
 // Append `pkg-config <option> <package>` output to `cmd`.
-static bool append_pkg_config(Cmd *cmd, const char *package, const char *option) {
-    Nob_File_Paths list = {0};
-    if (!collect_pkg_config(package, option, &list)) return false;
-    for (size_t i = 0; i < list.count; ++i) cmd_append(cmd, list.items[i]);
-    nob_da_free(list);
-    return true;
-}
 
 bool build_sqlite3(void) {
     const char *output_path = SQLITE3_OBJ_PATH;
@@ -308,10 +351,16 @@ bool build_sqlite3(void) {
         // NOTE: We are omitting extension loading because it depends on dlopen
         // which prevents us from making webc statically linked
         Cmd cmd = {0};
-        cmd_append(&cmd, "cc", "-Wall", "-Wextra", "-Wswitch-enum", "-ggdb",
+        cmd_append(&cmd, WEBC_CC, "-Wall", "-Wextra", "-Wswitch-enum", "-ggdb",
                 "-I"SQLITE3_AMALGAMATION_FOLDER,
                 "-DSQLITE_OMIT_LOAD_EXTENSION",
                 "-O3", "-c", "-o", output_path, input_path);
+#ifdef _WIN32
+        // sqlite3's own Win32 lock-timeout helper takes a parameter it does
+        // not use; vendored code stays untouched, so the single warning it
+        // emits on Windows is silenced rather than patched upstream.
+        cmd_append(&cmd, "-Wno-unused-parameter");
+#endif
         if (!cmd_run_sync_and_reset(&cmd)) return false;
     } else {
         nob_log(NOB_INFO, "%s is up to date", output_path);
@@ -321,14 +370,22 @@ bool build_sqlite3(void) {
 
 bool build_coroutine(void) {
     const char *output_path = COROUTINE_OBJ_PATH;
-    const char *input_path = "./third_party/coroutine/coroutine.c";
-    int rebuild_is_needed = needs_rebuild1(output_path, input_path);
+    // coroutine.c textually includes exactly one arch header per CPU, so all
+    // three are inputs here: without them an edit to arch_aarch64.h would
+    // silently leave the old context switch in the binary.
+    const char *input_paths[] = {
+        "./third_party/coroutine/coroutine.c",
+        "./third_party/coroutine/arch_x86_64.h",
+        "./third_party/coroutine/arch_aarch64.h",
+    };
+    int rebuild_is_needed = needs_rebuild(output_path, input_paths,
+                                          sizeof(input_paths)/sizeof(input_paths[0]));
     if (rebuild_is_needed < 0) return false;
     if (rebuild_is_needed) {
         Cmd cmd = {0};
-        cmd_append(&cmd, "cc", "-Wall", "-Wextra", "-Wswitch-enum", "-ggdb",
+        cmd_append(&cmd, WEBC_CC, "-Wall", "-Wextra", "-Wswitch-enum", "-ggdb",
                    "-I./third_party/coroutine",
-                   "-O3", "-c", "-o", output_path, input_path);
+                   "-O3", "-c", "-o", output_path, input_paths[0]);
         if (!cmd_run_sync_and_reset(&cmd)) return false;
     } else {
         nob_log(NOB_INFO, "%s is up to date", output_path);
@@ -597,7 +654,7 @@ static bool collect_c_sources(const char *dir_path, C_Sources *out) {
 static void fill_compile_cmd(Cmd *cmd, const C_Source *s,
                              const Nob_File_Paths *cflags)
 {
-    cmd_append(cmd, "cc", "-Wall", "-Wextra", "-Wswitch-enum", "-ggdb",
+    cmd_append(cmd, WEBC_CC, "-Wall", "-Wextra", "-Wswitch-enum", "-ggdb",
                "-I"BUILD_FOLDER,
                "-I"SQLITE3_AMALGAMATION_FOLDER,
                "-I.");
@@ -735,7 +792,7 @@ int main(int argc, char **argv) {
         int needs = needs_rebuild1(TT_BIN_PATH, "./src/tt.c");
         if (needs < 0) return 1;
         if (needs) {
-            cmd_append(&cmd, "cc", "-Wall", "-Wextra", "-Wswitch-enum", "-ggdb",
+            cmd_append(&cmd, WEBC_CC, "-Wall", "-Wextra", "-Wswitch-enum", "-ggdb",
                        "-o", TT_BIN_PATH, "./src/tt.c");
             if (!cmd_run_sync_and_reset(&cmd)) return 1;
             tt_rebuilt = true;
@@ -760,11 +817,11 @@ int main(int argc, char **argv) {
     //    and so is deliberately not part of this build rework. Its result is
     //    picked up for free below: output.css is a bundled resource, so
     //    build_bundle() reports whether it produced anything new.
-    cmd_append(&cmd, "tailwindcss-linux-x64", "-i", "./css/input.css",
+    cmd_append(&cmd, TAILWIND_BIN, "-i", "./css/input.css",
                "-o", "./css/output.css", "--minify");
     if (!cmd_run_sync_and_reset(&cmd)) {
-        printf("tailwindcss-linux-x64 not found.\n"
-               "[Recommend:] Download tailwindcss-linux-x64 and keep in ~/.local/bin\n"
+        printf(TAILWIND_BIN " not found.\n"
+               "[Recommend:] Download " TAILWIND_BIN " and keep it on PATH\n"
                "Or get href of tailwind web api\n");
         return 1;
     }
@@ -786,6 +843,12 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < sources.count; ++i) {
         da_append(&objs, sources.items[i].obj);
     }
+    // sqlite3 and the coroutine library are linked in below but are not part
+    // of the src/ tree, so they have no .d file for the staleness pass to
+    // read. Recording them here means a rebuilt third_party object actually
+    // relinks the binary instead of leaving a stale webc behind.
+    da_append(&objs, SQLITE3_OBJ_PATH);
+    da_append(&objs, COROUTINE_OBJ_PATH);
 
     // 7. Is anything stale? Source + every header its .d file recorded.
     //    This pass only DECIDES; the stamp below can still invalidate
@@ -879,7 +942,7 @@ int main(int argc, char **argv) {
 
     // 11. Link the objects (skipped entirely by the fast path above).
     Cmd link = {0};
-    cmd_append(&link, "cc", "-Wall", "-Wextra", "-Wswitch-enum", "-ggdb",
+    cmd_append(&link, WEBC_CC, "-Wall", "-Wextra", "-Wswitch-enum", "-ggdb",
             "-I"BUILD_FOLDER,
             "-I"SQLITE3_AMALGAMATION_FOLDER,
             "-I.",

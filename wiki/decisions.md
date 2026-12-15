@@ -448,3 +448,36 @@ static count in the struct cannot work.
 - *Style the table with CSS.* The html→FODT import silently discards CSS
   backgrounds and borders (leaving an invisible white-on-white header row and
   no grid), so presentational attributes are the reliable channel.
+
+## D15 — Cross-platform: Linux + macOS + Windows, loud `#error` elsewhere
+
+**Decision (2026-12-15).** The build targets three platforms: Linux (native,
+fully tested), macOS (shared POSIX gates + reasoned review) and Windows
+(MinGW-w64, compiled and smoke-tested under wine). Any other OS/arch stops the
+compile with `#error` rather than guessing.
+
+- `src/platform/platform.h` is the single OS gate: winsock2 + windows.h on
+  Windows, POSIX sockets/poll/fcntl/signal on everything else, plus the
+  `we_*` shims the HTTP layer uses (`we_poll`, `we_recv`/`we_send`,
+  `we_mkdir`, `we_localtime_r`, …). Nothing else in `src/` touches raw
+  sockets or `errno` differences.
+- The coroutine scheduler has two arch backends, `arch_x86_64.h` and
+  `arch_aarch64.h`, textual-included so they assemble freestanding on both
+  ELF and Mach-O. AArch64 uses top-level `__asm__` (GCC has no `naked` there)
+  and a `coroutine__start` trampoline; x86_64 keeps `__attribute__((naked))`
+  plus an 8-byte stack pad so callee-saved alignment survives the swap.
+  Windows has no arch check: fibers (`CreateFiber`/`SwitchToFiber`) replace
+  the context switch wholesale.
+- `webc serve` runs on all three; `webc dev` is POSIX-only (fork/exec) and
+  prints a clear refusal on Windows instead of half-working.
+- `build.bat` mirrors `build.sh` on Windows; `nob.c` picks the compiler
+  (`gcc` vs `cc`), the `.exe` suffix and the per-platform tailwind binary
+  itself.
+
+**Rejected.**
+
+- *A compatibility layer like pthreads-win32 / winpthreads.* The only
+  primitives in play are sockets, poll and a context switch — a fiber-based
+  coroutine backend is ~100 lines and adds no dependency.
+- *Silently building without a feature on an unsupported OS.* A wrong binary
+  that serves wrong results is worse than a build that refuses to start.

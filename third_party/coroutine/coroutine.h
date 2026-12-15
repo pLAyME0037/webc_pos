@@ -1,6 +1,11 @@
 #ifndef COROUTINE_H_
 #define COROUTINE_H_
 
+/* size_t in the prototypes below; without this every includer has to
+ * remember to bring <stddef.h> first (a portability trap on Windows,
+ * where nothing else pulls it in). */
+#include <stddef.h>
+
 // # What is a Coroutine?
 //
 // Coroutine is a lightweight user space thread with its own stack that can

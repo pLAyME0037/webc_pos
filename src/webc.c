@@ -4,15 +4,13 @@
 #include <string.h>
 #include <time.h>
 #include <stdbool.h>
-#include <signal.h>
-#include <poll.h>
-#include <unistd.h>
 
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
+/* OS gate: sockets for the port probe, and -- on POSIX only -- the
+ * fork()/waitpid() machinery the dev watcher is built on. */
+#include "src/platform/platform.h"
+#ifndef WEBC_WINDOWS
+#  include <sys/wait.h>
+#endif
 
 #define NOB_IMPLEMENTATION
 #define NOB_STRIP_PREFIX
@@ -64,6 +62,11 @@ typedef enum {
     DESCRIPTION_SHORT,
     DESCRIPTION_FULL,
 } Description_Type;
+
+/* The watch-rebuild-relaunch loop below is built on fork()/exec()/
+ * waitpid(), none of which Windows has -- see the dev_run() stub further
+ * down. Everything else in this file is plain C and stays outside. */
+#ifndef WEBC_WINDOWS
 
 static bool dev_visit_file(Walk_Entry entry) {
     if (entry.type != FILE_REGULAR) return true;
@@ -185,6 +188,7 @@ static Dev_Launch_Result dev_launch_server(pid_t      *server_pid,
     printf("dev: server up (pid %d)\n", pid);
     return DEV_LAUNCH_OK;
 }
+#endif /* !WEBC_WINDOWS */
 
 void command_describe(struct Command   command,
                       const char      *program_name,
@@ -237,6 +241,22 @@ bool serve_run(Command *self, const char *program_name, int argc, char **argv) {
     return true;
 }
 
+#ifdef WEBC_WINDOWS
+/* The watcher needs fork()/exec()/waitpid(), which Windows does not have.
+ * Refusing loudly beats half working: `webc serve` still runs, only the
+ * auto-rebuild does not. */
+bool dev_run(Command *self, const char *program_name, int argc, char **argv) {
+    UNUSED(self);
+    UNUSED(program_name);
+    UNUSED(argc);
+    UNUSED(argv);
+    fprintf(stderr,
+            "dev: the auto-rebuild watcher needs fork()/exec(), which Windows lacks.\n"
+            "     Run `webc serve %d` instead and rebuild in another shell.\n",
+            DEFAULT_SERVE_PORT);
+    return false;
+}
+#else
 bool dev_run(Command *self, const char *program_name, int argc, char **argv) {
     UNUSED(self);
     UNUSED(program_name);
@@ -288,6 +308,7 @@ bool dev_run(Command *self, const char *program_name, int argc, char **argv) {
         sleep(1);
     }
 }
+#endif /* WEBC_WINDOWS */
 
 bool help_run(Command *self, const char *program_name, int argc, char **argv);
 
@@ -364,6 +385,12 @@ bool help_run(Command *self, const char *program_name, int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+    // Winsock has to be up before the first socket call (the serve port
+    // probe, TLS, audit's getpeername). POSIX needs no equivalent.
+    if (we_net_init() != 0) {
+        fprintf(stderr, "ERROR: could not initialize the network layer\n");
+        return 1;
+    }
     // Resolution order: see WEBC_DEFAULT_DSN above (documented once).
     db_cfg.default_sql = getenv("WEBC_DEFAULT_SQL");
     const char *webc_db = getenv("WEBC_DB");
@@ -387,7 +414,13 @@ int main(int argc, char **argv) {
             strncmp(db_cfg.dsn, "postgres:", 9) == 0) {
             db_cfg.dir = strdup(".");
         } else {
+            // Both separators count: a Windows DSN may use either, and the
+            // directory is everything before the last one.
             const char *slash = strrchr(db_cfg.dsn, '/');
+            const char *bslash = strrchr(db_cfg.dsn, '\\');
+            if (bslash != NULL && (slash == NULL || bslash > slash)) {
+                slash = bslash;
+            }
             db_cfg.dir = strdup(slash && slash != db_cfg.dsn
                                 ? temp_sprintf("%.*s",
                                                (int) (slash - db_cfg.dsn),

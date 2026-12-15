@@ -2,6 +2,7 @@
 #include "third_party/nob/nob.h"
 
 #include <time.h>
+#include "src/platform/platform.h"
 
 #include "cells.h"
 #include "src/http/serve.h"

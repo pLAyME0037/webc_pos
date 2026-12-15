@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "src/platform/platform.h"
 
 #include "dashboard.h"
 #include "src/db/db.h"

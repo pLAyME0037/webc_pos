@@ -4,6 +4,9 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 
+/* we_mkdir(): mkdir takes a mode on POSIX and none on Windows. */
+#include "src/platform/platform.h"
+
 #define NOB_STRIP_PREFIX
 #include "third_party/nob/nob.h"
 
@@ -86,18 +89,23 @@ bool db_mkdir_recursive(const char *path) {
 
     // Walk the path, creating each prefix (mkdir(2) only makes one level and
     // does not fail on an existing directory, which is exactly what we want).
+    // Windows accepts both separators, so "\" walks the same way "/" does,
+    // and a drive prefix ("C:") is not a directory of its own.
     char *buf = temp_sprintf("%s", path);
-    for (char *p = buf + 1; *p; ++p) {
-        if (*p != '/') continue;
+    char *p = buf + 1;
+    if (strlen(buf) > 3 && buf[1] == ':') p = buf + 3;
+    for (; *p; ++p) {
+        if (*p != '/' && *p != '\\') continue;
+        char sep = *p;
         *p = '\0';
-        if (mkdir(buf, 0755) != 0 && errno != EEXIST) {
+        if (we_mkdir(buf, 0755) != 0 && errno != EEXIST) {
             nob_log(NOB_ERROR, "could not create directory `%s`: %s", buf,
                     strerror(errno));
             return false;
         }
-        *p = '/';
+        *p = sep;
     }
-    if (mkdir(buf, 0755) != 0 && errno != EEXIST) {
+    if (we_mkdir(buf, 0755) != 0 && errno != EEXIST) {
         nob_log(NOB_ERROR, "could not create directory `%s`: %s", buf,
                 strerror(errno));
         return false;

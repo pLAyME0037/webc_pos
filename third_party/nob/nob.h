@@ -164,6 +164,10 @@
 #    include <direct.h>
 #    include <io.h>
 #    include <shellapi.h>
+// Windows keeps <sys/stat.h> out of the include set above, but nob's own
+// staleness logic is written against stat()/struct stat/S_ISREG on every
+// platform -- without this the Windows build stops at "incomplete type".
+#    include <sys/stat.h>
 #else
 #    ifdef __APPLE__
 #        include <mach-o/dyld.h>
@@ -2940,6 +2944,12 @@ NOBDEF char *nob_temp_running_executable_path(void)
         #define ARRAY_GET NOB_ARRAY_GET
         #define INFO NOB_INFO
         #define WARNING NOB_WARNING
+        // windows.h predefines ERROR as an alias for 0; nob wants it as a
+        // log level. Dropping the Windows spelling is safe here: webc never
+        // uses windows.h's ERROR (it is a legacy alias nothing modern reads).
+        #ifdef ERROR
+        #undef ERROR
+        #endif
         #define ERROR NOB_ERROR
         #define NO_LOGS NOB_NO_LOGS
         #define Log_Level Nob_Log_Level

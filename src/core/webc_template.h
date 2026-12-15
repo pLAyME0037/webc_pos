@@ -22,6 +22,12 @@
 // Helper macros for tt template
 // =========================================================================
 
+// windows.h predefines OUT as an empty object-like macro; this header wants
+// it as the append macro below. Drop theirs first so the two definitions do
+// not collide on Windows (nothing after this point uses the Windows OUT).
+#ifdef OUT
+#undef OUT
+#endif
 #define OUT(buf, size)     nob_sb_append_buf(sb, buf, size);
 #define STR(x)             nob_sb_append_cstr(sb, (x) ? (x) : "");
 #define INT(x)             nob_sb_appendf(sb, "%d", (x));

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "src/platform/platform.h"
 
 #include "third_party/nob/nob.h"
 #include "src/auth/auth.h"
