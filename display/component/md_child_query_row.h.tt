@@ -1,7 +1,7 @@
 <tr class="border-b cat:border-gray-300 cat:bg-gray-200">
     <td class="pl-3 py-1">0</td>
-    <c> for (size_t ci = 0; ci < config->column_count; ++ci) { </c>
-        <c> const MD_Column *fcol = &config->columns[ci]; </c>
+    <c> for (size_t ci = 0; ci < config->cols.count; ++ci) { </c>
+        <c> const MD_Column *fcol = &config->cols.items[ci]; </c>
         <td class="pl-3 py-1">
             <c>
             if (md_col_queryable(fcol)) {

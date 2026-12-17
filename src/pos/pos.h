@@ -17,8 +17,7 @@ void serve_pos_users_soft_delete(Serve_Context *sc);
 void serve_pos_users_restore(Serve_Context *sc);
 
 /* users view shared by /pos/customers and /pos/org child tabs */
-extern MD_Column md_pos_users_columns[];
-extern const size_t md_pos_users_columns_count;
+extern MD_Columns md_pos_users_columns;
 
 /* create-only view: the add form + POST /create; no row actions */
 void serve_pos_dict(Serve_Context *sc);

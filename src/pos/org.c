@@ -6,28 +6,27 @@
 #include "src/pos/pos.h"     // md_pos_users_columns (users child tab)
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
-#include "src/pos/pos_util.h"
 #include "src/http/utils.h"
 
-// =========================================================================
-// /pos/org: ou_code + ou_name + ORG_TYPE dict FK + self-FK parent.
-// metadata is not a form column (JSON, stays NULL).
-// Children: users (fk org_unit_id). Staff is a master table and renders
-// only on /pos/staff (Phase 13) - its org link shows on both sides via
-// the staff page's own Org column.
-// =========================================================================
+static const Sql_Fields org_fields = SQL_FIELDS_INIT(
+    { "ou_code", SQLF_TEXT },
+    { "ou_name", SQLF_TEXT },
+    { "parent_id", FLD_OPT|SQLF_NULL_EMPTY },
+    { "ou_type_dict_id", FLD_OPT|SQLF_NULL_EMPTY },
+    { "metadata", FLD_OPT|SQLF_NULL_EMPTY },
+);
 
-MD_Column md_org_columns[] = {
+MD_Columns md_org_columns = MD_COLS_INIT(
     { .name = "ou_code", .label = "Code", .flags = COL_TYPE_TEXT },
     { .name = "ou_name", .label = "Name", .flags = COL_TYPE_TEXT },
     MD_FK("ou_type_dict_id", "Type", "dictionaries", "label", COL_TYPE_FK_SELECT | MD_COL_NULLABLE, 
           .fk_where = "category = 'ORG_TYPE'"),
     MD_FK("parent_id", "Parent", "org_units", "ou_name", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
-};
+);
 
 // DB mutations only -- list loading lives in the master_child engine.
-static bool create_org_unit(db_t *db, String_View *fields, size_t count) {
-    if (count < 5) return false;
+static bool create_org_unit(db_t *db, String_View *values, size_t count) {
+    if (count < org_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO org_units "
                          "(parent_id, ou_code, ou_name, ou_type_dict_id, "
@@ -39,25 +38,19 @@ static bool create_org_unit(db_t *db, String_View *fields, size_t count) {
                          "(parent_id, ou_code, ou_name, ou_type_dict_id, "
                           "metadata) VALUES ($1, $2, $3, $4, $5);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
-    if (!sql_bind(&stmt, 1, sql_fgsv(fields[2]))) return_defer(false); // parent
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[0])))   return_defer(false); // code
-    if (!sql_bind(&stmt, 3, SQL_SV(fields[1])))   return_defer(false); // name
-    if (!sql_bind(&stmt, 4, sql_fgsv(fields[3]))) return_defer(false); // type
-    if (!sql_bind(&stmt, 5, sql_fgsv(fields[4]))) return_defer(false); // meta
-    if (!sql_final_step(&stmt))                   return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        sql_field_val(&org_fields.items[2], values[2]),
+        sql_field_val(&org_fields.items[0], values[0]),
+        sql_field_val(&org_fields.items[1], values[1]),
+        sql_field_val(&org_fields.items[3], values[3]),
+        sql_field_val(&org_fields.items[4], values[4]));
 }
 
 // metadata is not a form column -> not UPDATEd.
-static bool update_org_unit(db_t *db, String_View *fields, size_t count,
+static bool update_org_unit(db_t *db, String_View *values, size_t count,
                             String_View id)
 {
-    if (count < 5) return false;
+    if (count < org_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE org_units SET "
                          "ou_code = COALESCE(NULLIF(?, ''), ou_code), "
@@ -78,18 +71,12 @@ static bool update_org_unit(db_t *db, String_View *fields, size_t count,
                          "ou_type_dict_id = COALESCE(NULLIF($4, ''), "
                          "ou_type_dict_id) WHERE id = $5;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(fields[0])))   return_defer(false);
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[1])))   return_defer(false);
-    if (!sql_bind(&stmt, 3, sql_fgsv(fields[2]))) return_defer(false);
-    if (!sql_bind(&stmt, 4, sql_fgsv(fields[3]))) return_defer(false);
-    if (!sql_bind(&stmt, 5, SQL_SV(id)))          return_defer(false);
-    if (!sql_final_step(&stmt))                   return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        sql_null_if_empty(values[2]),
+        sql_null_if_empty(values[3]),
+        SQL_SV(id));
 }
 
 static bool soft_delete_org_unit(db_t *db, String_View id) {
@@ -100,14 +87,8 @@ static bool soft_delete_org_unit(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE org_units SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE org_units SET deleted_at = now() WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 static bool restore_org_unit(db_t *db, String_View id) {
@@ -116,27 +97,20 @@ static bool restore_org_unit(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE org_units SET deleted_at = NULL WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE org_units SET deleted_at = NULL WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 void serve_pos_org(Serve_Context *sc) {
     MD_ChildTab children[] = {
         {
-            .table        = "users",
-            .title        = "Users",
-            .fk_column    = "org_unit_id",
-            .id_column    = "id",
-            .crud_path    = "/pos/users",
-            .columns      = md_pos_users_columns,
-            .column_count = md_pos_users_columns_count,
-            .soft_delete  = 1,
+            .table       = "users",
+            .title       = "Users",
+            .fk_column   = "org_unit_id",
+            .id_column   = "id",
+            .crud_path   = "/pos/users",
+            .cols        = md_pos_users_columns,
+            .soft_delete = 1,
         },
     };
     MD_MasterConfig config = {
@@ -144,8 +118,7 @@ void serve_pos_org(Serve_Context *sc) {
         .title          = "Org Units",
         .id_column      = "id",
         .crud_path      = "/pos/org",
-        .columns        = md_org_columns,
-        .column_count   = ARRAY_LEN(md_org_columns),
+        .cols           = md_org_columns,
         .children       = children,
         .children_count = ARRAY_LEN(children),
         .soft_delete    = 1,
@@ -153,11 +126,7 @@ void serve_pos_org(Serve_Context *sc) {
     serve_master_child(sc, &config);
 }
 
-static const char *org_fields[] = { "ou_code", "ou_name" };
-static const char *org_opt_fields[] = {
-    "parent_id", "ou_type_dict_id", "metadata",
-};
 
-SERVE_CREATE(pos_org, org_unit, org_fields, org_opt_fields)
-SERVE_UPDATE(pos_org, org_unit, org_fields, org_opt_fields)
+SERVE_CREATE(pos_org, org_unit, org_fields)
+SERVE_UPDATE(pos_org, org_unit, org_fields)
 SERVE_SOFT_DELETE(pos_org, org_unit)

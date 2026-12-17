@@ -10,7 +10,6 @@
 #include "src/auth/auth.h"
 #include "src/db/db.h"
 #include "src/http/utils.h"
-#include "src/pos/pos_util.h"
 #include "src/pos/fifo.h"
 #include "src/pos/journal.h"
 #include "src/core/audit.h"
@@ -288,7 +287,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
         bool got = false;
         char curbuf[8] = {0};
         if (sql_prepare(db, price_q[db->lang], &st)
-            && sql_bind(&st, 1, sql_fgsv(sv_from_cstr(posted[i].vid)))
+            && sql_bind(&st, 1, sql_null_if_empty(sv_from_cstr(posted[i].vid)))
             && sql_bind(&st, 2, SQL_SV(sv_from_cstr(posted[i].pid)))
             && sql_step(&st) == SQL_ROW) {
             const char *b = sql_col_text(&st, 0);
@@ -348,9 +347,6 @@ void serve_pos_sale_post(Serve_Context *sc) {
                  (tmv.tm_year + 1900) % 100, tmv.tm_mon + 1, tmv.tm_mday, tail);
     }
     if (!fail) {
-        const char *sub  = temp_sprintf("%lld", subtotal);
-        const char *fxs  = temp_sprintf("%lld", fx_x100);
-        const char *base = temp_sprintf("%lld", minor_to_khr(subtotal, usd));
         static const char oq_q[] =
             "INSERT INTO orders (id, org_unit_id, staff_id, customer_id, "
             "order_number, order_status_dict_id, currency_code, "
@@ -374,10 +370,10 @@ void serve_pos_sale_post(Serve_Context *sc) {
             && sql_bind(&st, 3, SQL_SV(sv_from_cstr(au->staff_id)))
             && sql_bind(&st, 4, SQL_SV(sv_from_cstr(order_number)))
             && sql_bind(&st, 5, SQL_SV(sv_from_cstr(res[0].cur)))
-            && sql_bind(&st, 6, SQL_SV(sv_from_cstr(fxs)))
-            && sql_bind(&st, 7, SQL_SV(sv_from_cstr(sub)))
-            && sql_bind(&st, 8, SQL_SV(sv_from_cstr(sub)))
-            && sql_bind(&st, 9, SQL_SV(sv_from_cstr(base)))
+            && sql_bind(&st, 6, SQL_I(fx_x100))
+            && sql_bind(&st, 7, SQL_I(subtotal))
+            && sql_bind(&st, 8, SQL_I(subtotal))
+            && sql_bind(&st, 9, SQL_I(minor_to_khr(subtotal, usd)))
             && sql_final_step(&st)) {
             // stored
         } else {
@@ -519,15 +515,10 @@ void serve_pos_sale_post(Serve_Context *sc) {
                     uc_val = unit_cost_khr;
                     tco_val = -((unit_cost_khr * take + 500) / 1000);
                 }
-                const char *take_s = temp_sprintf("%lld", take);
-                const char *chg_s  = temp_sprintf("%lld", -take);
-                const char *bal_s  = temp_sprintf("%lld", bal);
-                const char *tco_s  = temp_sprintf("%lld", tco_val);
-                const char *uc_s   = temp_sprintf("%lld", uc_val);
                 const char *note   = temp_sprintf("POS %s", order_number);
                 st = (sql_stmt) {0};
                 if (sql_prepare(db, dec_q[db->lang], &st)
-                    && sql_bind(&st, 1, SQL_SV(sv_from_cstr(take_s)))
+                    && sql_bind(&st, 1, SQL_I(take))
                     && sql_bind(&st, 2, SQL_SV(sv_from_cstr(rows[r].id)))
                     && sql_final_step(&st)) {
                     // decremented
@@ -540,10 +531,10 @@ void serve_pos_sale_post(Serve_Context *sc) {
                 if (sql_prepare(db, led_q[db->lang], &st)
                     && sql_bind(&st, 1, SQL_SV(sv_from_cstr(rows[r].id)))
                     && sql_bind(&st, 2, SQL_SV(sv_from_cstr(order_id)))
-                    && sql_bind(&st, 3, SQL_SV(sv_from_cstr(chg_s)))
-                    && sql_bind(&st, 4, SQL_SV(sv_from_cstr(bal_s)))
-                    && sql_bind(&st, 5, SQL_SV(sv_from_cstr(uc_s)))
-                    && sql_bind(&st, 6, SQL_SV(sv_from_cstr(tco_s)))
+                    && sql_bind(&st, 3, SQL_I(-take))
+                    && sql_bind(&st, 4, SQL_I(bal))
+                    && sql_bind(&st, 5, SQL_I(uc_val))
+                    && sql_bind(&st, 6, SQL_I(tco_val))
                     && sql_bind(&st, 7, SQL_SV(sv_from_cstr(au->id)))
                     && sql_bind(&st, 8, SQL_SV(sv_from_cstr(note)))
                     && sql_final_step(&st)) {
@@ -564,11 +555,6 @@ void serve_pos_sale_post(Serve_Context *sc) {
                     }
                     for (size_t s = 0; s < nseg; ++s) {
                         char alloc_id[37];
-                        const char *aq = temp_sprintf("%lld", segs[s].qty_milli);
-                        const char *au2 = temp_sprintf("%lld",
-                                                       segs[s].unit_cost_khr);
-                        const char *at = temp_sprintf("%lld",
-                                                      segs[s].total_cost_khr);
                         if (!webc_uuid(alloc_id)) {
                             fail = "Could not record the stock ledger.";
                             break;
@@ -579,9 +565,9 @@ void serve_pos_sale_post(Serve_Context *sc) {
                             && sql_bind(&st, 2, SQL_SV(sv_from_cstr(ledger_id)))
                             && sql_bind(&st, 3, SQL_SV(sv_from_cstr(
                                     segs[s].lot_id)))
-                            && sql_bind(&st, 4, SQL_SV(sv_from_cstr(aq)))
-                            && sql_bind(&st, 5, SQL_SV(sv_from_cstr(au2)))
-                            && sql_bind(&st, 6, SQL_SV(sv_from_cstr(at)))
+                            && sql_bind(&st, 4, SQL_I(segs[s].qty_milli))
+                            && sql_bind(&st, 5, SQL_I(segs[s].unit_cost_khr))
+                            && sql_bind(&st, 6, SQL_I(segs[s].total_cost_khr))
                             && sql_final_step(&st)) {
                             // allocation row
                         } else {
@@ -598,19 +584,15 @@ void serve_pos_sale_post(Serve_Context *sc) {
 
             // The line row: cogs_khr is the FIFO sum (or the legacy
             // figure) the ledger above already recorded.
-            const char *unit = temp_sprintf("%lld", res[i].unit_price_minor);
-            const char *qty  = temp_sprintf("%lld", res[i].qty_milli);
-            const char *line = temp_sprintf("%lld", res[i].line_minor);
-            const char *cogs = temp_sprintf("%lld", line_cogs_khr);
             st = (sql_stmt) {0};
             if (sql_prepare(db, iq[db->lang], &st)
                 && sql_bind(&st, 1, SQL_SV(sv_from_cstr(order_id)))
                 && sql_bind(&st, 2, SQL_SV(sv_from_cstr(res[i].pid)))
-                && sql_bind(&st, 3, sql_fgsv(sv_from_cstr(res[i].vid)))
-                && sql_bind(&st, 4, SQL_SV(sv_from_cstr(unit)))
-                && sql_bind(&st, 5, SQL_SV(sv_from_cstr(qty)))
-                && sql_bind(&st, 6, SQL_SV(sv_from_cstr(line)))
-                && sql_bind(&st, 7, SQL_SV(sv_from_cstr(cogs)))
+                && sql_bind(&st, 3, sql_null_if_empty(sv_from_cstr(res[i].vid)))
+                && sql_bind(&st, 4, SQL_I(res[i].unit_price_minor))
+                && sql_bind(&st, 5, SQL_I(res[i].qty_milli))
+                && sql_bind(&st, 6, SQL_I(res[i].line_minor))
+                && sql_bind(&st, 7, SQL_I(line_cogs_khr))
                 && sql_final_step(&st)) {
                 // stored
             } else {
@@ -624,9 +606,6 @@ void serve_pos_sale_post(Serve_Context *sc) {
 
     // Cash payment for the total (so sales reports + finance see it).
     if (!fail) {
-        const char *tot = temp_sprintf("%lld", subtotal);
-        const char *fxs = temp_sprintf("%lld", fx_x100);
-        const char *bkh = temp_sprintf("%lld", minor_to_khr(subtotal, usd));
         static const char pay_sql[] =
             "INSERT INTO payments (order_id, shift_id, "
             "received_by_staff_id, payment_method_dict_id, payment_type, "
@@ -652,11 +631,11 @@ void serve_pos_sale_post(Serve_Context *sc) {
             && sql_bind(&st, 1, SQL_SV(sv_from_cstr(order_id)))
             && sql_bind(&st, 2, SQL_SV(sv_from_cstr(au->staff_id)))
             && sql_bind(&st, 3, SQL_SV(sv_from_cstr(res[0].cur)))
-            && sql_bind(&st, 4, SQL_SV(sv_from_cstr(fxs)))
-            && sql_bind(&st, 5, SQL_SV(sv_from_cstr(tot)))
+            && sql_bind(&st, 4, SQL_I(fx_x100))
+            && sql_bind(&st, 5, SQL_I(subtotal))
             && sql_bind(&st, 6, SQL_SV(sv_from_cstr(res[0].cur)))
-            && sql_bind(&st, 7, SQL_SV(sv_from_cstr(tot)))
-            && sql_bind(&st, 8, SQL_SV(sv_from_cstr(bkh)))
+            && sql_bind(&st, 7, SQL_I(subtotal))
+            && sql_bind(&st, 8, SQL_I(minor_to_khr(subtotal, usd)))
             && sql_final_step(&st)) {
             // paid
         } else {

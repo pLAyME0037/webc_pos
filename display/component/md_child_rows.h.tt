@@ -5,8 +5,8 @@
         </c> cat:hover:bg-gray-300 <c> } </c>"
         data-row-id="<c> STR(rows->items[rc].children[ti].items[ci].values[0]); </c>">
     <c>
-    for (size_t cci = 0; cci < config->children[ti].column_count; ++cci) {
-        const MD_Column *ccol = &config->children[ti].columns[cci];
+    for (size_t cci = 0; cci < config->children[ti].cols.count; ++cci) {
+        const MD_Column *ccol = &config->children[ti].cols.items[cci];
     </c>
     <td data-label="<c> ESCAPED(tr(ccol->label, ccol->label)); </c>"
         class="pl-3 py-1 text-sm cat:text-gray-700">
@@ -14,9 +14,9 @@
         if (ccol->subcols != NULL && ccol->subcol_count > 0) {
             STR(md_cell_render(ccol,
                 rows->items[rc].children[ti].items[ci].values,
-                md_col_slot(config->children[ti].columns, cci)));
+                md_col_slot(config->children[ti].cols.items, cci)));
         } else {
-            ESCAPED(rows->items[rc].children[ti].items[ci].disp[md_col_slot(config->children[ti].columns, cci)]);
+            ESCAPED(rows->items[rc].children[ti].items[ci].disp[md_col_slot(config->children[ti].cols.items, cci)]);
         }
         </c>
     </td>
@@ -81,8 +81,8 @@
                                        rows->items[rc].children[ti].items[ci].values[0]);
     const char *fw_cls = "w-full px-0.5 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700";
     const char *fw_imglabel = "relative inline-flex items-center gap-1 px-2 py-1 text-xs border cat:border-gray-300 cat:bg-gray-50 cat:hover:bg-gray-300 cat:text-gray-700 cursor-pointer";
-    for (size_t cci = 0; cci < config->children[ti].column_count; ++cci) {
-        const MD_Column *ccol = &config->children[ti].columns[cci];
+    for (size_t cci = 0; cci < config->children[ti].cols.count; ++cci) {
+        const MD_Column *ccol = &config->children[ti].cols.items[cci];
     </c>
         <td data-label="<c> ESCAPED(tr(ccol->label, ccol->label)); </c>"
             class="p-1">
@@ -93,7 +93,7 @@
             <c>
             for (size_t pi = 0; pi < ccol->subcol_count; ++pi) {
                 const MD_Column *fw = &ccol->subcols[pi];
-                size_t s_slot       = md_col_slot(config->children[ti].columns, cci) + pi;
+                size_t s_slot       = md_col_slot(config->children[ti].cols.items, cci) + pi;
                 const char *raw     = rows->items[rc].children[ti].items[ci].values[s_slot];
                 const char *fw_val  = raw ? raw : "";
                 const char *fw_disp = NULL;
@@ -127,7 +127,7 @@
         <c> } else { </c>
             <c>
             const MD_Column *fw = ccol;
-            const char *raw     = rows->items[rc].children[ti].items[ci].values[md_col_slot(config->children[ti].columns, cci)];
+            const char *raw     = rows->items[rc].children[ti].items[ci].values[md_col_slot(config->children[ti].cols.items, cci)];
             const char *fw_val  = raw ? raw : "";
             const char *fw_disp = NULL;
             MD_Option *fw_opt   = fw->opt;

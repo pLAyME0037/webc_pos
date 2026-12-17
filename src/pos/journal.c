@@ -216,24 +216,18 @@ Journal_Result journal_post(db_t *db,
                  "currency_code, amount_minor, fx_rate_x100, base_amount_khr) "
                 "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);",
         };
-        char line_no[24];
-        char amount[24], fx[24], base[24];
-        snprintf(line_no, sizeof line_no, "%zu", i + 1);
-        snprintf(amount, sizeof amount, "%lld", lines[i].amount_minor);
-        snprintf(fx, sizeof fx, "%lld", lines[i].fx_rate_x100);
-        snprintf(base, sizeof base, "%lld", lines[i].base_amount_khr);
         sql_stmt st = {0};
         bool ok = sql_prepare(db, q[db->lang], &st)
                && sql_bind(&st, 1, SQL_SV(sv_from_cstr(jl_id)))
                && sql_bind(&st, 2, SQL_SV(sv_from_cstr(je_id)))
-               && sql_bind(&st, 3, SQL_SV(sv_from_cstr(line_no)))
+               && sql_bind(&st, 3, SQL_I(i + 1))
                && sql_bind(&st, 4, SQL_SV(sv_from_cstr(lines[i].account_id)))
                && sql_bind(&st, 5, SQL_SV(sv_from_cstr(
                        lines[i].is_debit ? "DEBIT" : "CREDIT")))
                && sql_bind(&st, 6, SQL_SV(sv_from_cstr(lines[i].currency)))
-               && sql_bind(&st, 7, SQL_SV(sv_from_cstr(amount)))
-               && sql_bind(&st, 8, SQL_SV(sv_from_cstr(fx)))
-               && sql_bind(&st, 9, SQL_SV(sv_from_cstr(base)))
+               && sql_bind(&st, 7, SQL_I(lines[i].amount_minor))
+               && sql_bind(&st, 8, SQL_I(lines[i].fx_rate_x100))
+               && sql_bind(&st, 9, SQL_I(lines[i].base_amount_khr))
                && sql_final_step(&st);
         sql_finalize(&st);
         if (!ok) {

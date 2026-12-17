@@ -208,6 +208,10 @@ static inline MD_QueryBox md_query_box_kind(const MD_Column *c) {
     return MDQ_TEXT;
 }
 
+#define MD_TAB_COLS(...)                                                      \
+    .columns      = (MD_Column[]) { __VA_ARGS__ },                            \
+    .column_count = sizeof((MD_Column[]) { __VA_ARGS__ }) / sizeof(MD_Column)
+
 /* MD_FIELD's 3rd arg is the whole flag word: kind | boolean bits. */
 #define MD_FIELD(name_, label_, flags_, ...) \
     ((MD_Column) {                           \
@@ -356,8 +360,21 @@ typedef struct {
     size_t       capacity;
 } MD_ChildRows;
 
+typedef struct MD_Column MD_Column;
+
 typedef struct {
-    MD_Column   *columns;
+    MD_Column *items;
+    size_t     count;
+} MD_Columns;
+
+#define MD_COLS_INIT(...) {                                                   \
+    .items = (MD_Column[]) { __VA_ARGS__ },                                   \
+    .count = sizeof((MD_Column[]) { __VA_ARGS__ }) / sizeof(MD_Column),       \
+}
+#define MD_COLS(...) ((MD_Columns) MD_COLS_INIT(__VA_ARGS__))
+
+typedef struct {
+    MD_Columns   cols;
     const char  *table;
     const char  *title;
     const char  *fk_column;
@@ -365,24 +382,19 @@ typedef struct {
     const char  *id_column;
     const char  *crud_path;
     const char **sum_columns;
-    size_t       column_count;
     size_t       sum_column_count;
     int          soft_delete;
-    /* no_delete: the table has no /delete route at all (financial
-     * history: pos_shifts, stock_ledger, payments) - render no delete
-     * form, or the browser would POST into a 404. */
     int          no_delete;
 } MD_ChildTab;
 
 typedef struct {
-    MD_Column    *columns;
+    MD_Columns    cols;
     MD_ChildTab  *children;
     const char   *table;
     const char   *title;
     const char   *id_column;
     const char   *crud_path;   /* POST base: /create, /{id}/update|delete */
     const char  **sum_columns;
-    size_t        column_count;
     size_t        sum_column_count;
 
     size_t        children_count;
@@ -392,11 +404,6 @@ typedef struct {
     int           no_create;
     int           create_only;
     int           no_delete;   /* no /delete route (financial history) */
-    /* Raw HTML rendered above the list (below the Live/Trash strip) -
-     * page-specific toolbars such as the /pos/stocks CSV export/import
-     * bar. NULL/empty renders nothing; classes must already exist under
-     * display/ so tailwind (which only scans ./display) generated them.
-     * NOT escaped: the owner writes trusted constant markup. */
     const char   *toolbar_html;
 
     /* Deep-link flag filters (wiki/finance.md 4.4: every dashboard queue
@@ -416,8 +423,8 @@ typedef struct {
  * form-only inputs (e.g. a geo code + parent FK that the table hides). */
 static inline size_t md_display_count(const MD_MasterConfig *config) {
     size_t count = 0;
-    for (size_t i = 0; i < config->column_count; ++i) {
-        if (!md_col_form_only(&config->columns[i])) ++count;
+    for (size_t i = 0; i < config->cols.count; ++i) {
+        if (!md_col_form_only(&config->cols.items[i])) ++count;
     }
     return count;
 }

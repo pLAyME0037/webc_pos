@@ -3,8 +3,16 @@
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
-#include "src/pos/pos_util.h"
 #include "src/http/utils.h"
+
+static const Sql_Fields pay_fields = SQL_FIELDS_INIT(
+    { "applied_minor", SQLF_TEXT },
+    { "payment_status", SQLF_TEXT },
+    { "transaction_ref", SQLF_NULL_EMPTY },
+    { "payment_method_dict_id", FLD_OPT|SQLF_NULL_EMPTY },
+    { "raw_payload", FLD_OPT|SQLF_NULL_EMPTY },
+    { "order_id", FLD_OPT },
+);
 
 // =========================================================================
 // payments rows: created/edited from the /pos/orders Payments child tab
@@ -50,11 +58,11 @@ defer:
     return result;
 }
 
-static bool create_payment(db_t *db, String_View *fields, size_t count) {
-    if (count < 6) return false;
+static bool create_payment(db_t *db, String_View *values, size_t count) {
+    if (count < pay_fields.count) return false;
     // fields: applied_minor, payment_status, transaction_ref (required),
     //         payment_method_dict_id, raw_payload, order_id (optional).
-    String_View order_id = fields[5];
+    String_View order_id = values[5];
     if (order_id.count == 0) return false;
 
     char currency[8] = {0}, shift_id[40] = {0}, staff_id[40] = {0};
@@ -64,12 +72,16 @@ static bool create_payment(db_t *db, String_View *fields, size_t count) {
                                staff_id, sizeof(staff_id))) {
         return false;
     }
-    long long applied = fields[0].count ? atoll(temp_sprintf(
-        "%.*s", (int) fields[0].count, fields[0].data)) : 0;
+long long applied = 0;
+    if (values[0].count != 0) {
+        applied = atoll(temp_sprintf("%.*s", (int)values[0].count, values[0].data));
+    }
     if (applied < 0) applied = 0;
-    // KHR minor units are riels (already base); USD cents x fx / 10000.
     bool usd = currency[0] == 'U';
-    long long base_khr = usd ? (applied * fx_x100 + 5000) / 10000 : applied;
+    long long base_khr = applied;
+    if (usd) {
+        base_khr = (applied * fx_x100 + 5000) / 10000;
+    }
 
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO payments "
@@ -100,81 +112,69 @@ static bool create_payment(db_t *db, String_View *fields, size_t count) {
                          "VALUES ($1, $2, $3, $4, 'PAYMENT', $5, $6, $7, 0, "
                                  "$8, $9, $10, $11, $12, $13);",
     };
-    const char *fxs = temp_sprintf("%lld", fx_x100);
-    const char *app = temp_sprintf("%lld", applied);
-    const char *bkh = temp_sprintf("%lld", base_khr);
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))           return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(order_id)))          return_defer(false);
-    if (!sql_bind(&stmt, 2, shift_id[0]
-        ? SQL_SV(sv_from_cstr(shift_id)) : SQL_NIL()))  return_defer(false);
-    if (!sql_bind(&stmt, 3, SQL_SV(sv_from_cstr(staff_id))))
-                                                         return_defer(false);
-    if (!sql_bind(&stmt, 4, sql_fgsv(fields[3])))       return_defer(false);
-    if (!sql_bind(&stmt, 5, SQL_SV(sv_from_cstr(currency))))
-                                                         return_defer(false);
-    if (!sql_bind(&stmt, 6, SQL_SV(sv_from_cstr(fxs)))) return_defer(false);
-    if (!sql_bind(&stmt, 7, SQL_SV(sv_from_cstr(app)))) return_defer(false);
-    if (!sql_bind(&stmt, 8, SQL_SV(sv_from_cstr(currency))))
-                                                         return_defer(false);
-    if (!sql_bind(&stmt, 9, SQL_SV(sv_from_cstr(app)))) return_defer(false);
-    if (!sql_bind(&stmt, 10, SQL_SV(sv_from_cstr(bkh)))) return_defer(false);
-    String_View status = fields[1].count ? fields[1] : sv_from_cstr("COMPLETED");
-    if (!sql_bind(&stmt, 11, SQL_SV(status)))            return_defer(false);
-    if (!sql_bind(&stmt, 12, sql_fgsv(fields[2])))       return_defer(false);
-    if (!sql_bind(&stmt, 13, sql_fgsv(fields[4])))       return_defer(false);
-    if (!sql_final_step(&stmt))                         return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    sql_val shift_bind = SQL_NIL();
+    if (shift_id[0] != '\0') {
+        shift_bind = SQL_SV(sv_from_cstr(shift_id));
+    }
+    String_View status = sv_from_cstr("COMPLETED");
+    if (values[1].count != 0) {
+        status = values[1];
+    }
+    return sql_exec(db, q[db->lang],
+        SQL_SV(order_id),
+        shift_bind,
+        SQL_SV(sv_from_cstr(staff_id)),
+        sql_field_val(&pay_fields.items[3], values[3]),
+        SQL_SV(sv_from_cstr(currency)),
+        SQL_I(fx_x100),
+        SQL_I(applied),
+        SQL_SV(sv_from_cstr(currency)),
+        SQL_I(applied),
+        SQL_I(base_khr),
+        SQL_SV(status),
+        sql_field_val(&pay_fields.items[2], values[2]),
+        sql_field_val(&pay_fields.items[4], values[4]));
 }
 
 // raw_payload is not a form column -> not UPDATEd. A changed applied_minor
 // recomputes base_amount_khr in a second statement (fx rides the row).
-static bool update_payment(db_t *db, String_View *fields, size_t count,
+static bool update_payment(db_t *db, String_View *values, size_t count,
                            String_View id)
 {
-    if (count < 6) return false;
+    if (count < pay_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE payments SET "
                          "payment_method_dict_id = COALESCE(NULLIF(?, ''), "
                          "payment_method_dict_id), "
-                         "applied_minor = COALESCE(NULLIF(?, ''), "
-                         "applied_minor), "
+                         "applied_minor = COALESCE(?, applied_minor), "
                          "payment_status = COALESCE(NULLIF(?, ''), payment_status), "
                          "transaction_ref = COALESCE(NULLIF(?, ''), transaction_ref) "
                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE payments SET "
                          "payment_method_dict_id = COALESCE(NULLIF(?, ''), "
                          "payment_method_dict_id), "
-                         "applied_minor = COALESCE(NULLIF(?, ''), "
-                         "applied_minor), "
+                         "applied_minor = COALESCE(?, applied_minor), "
                          "payment_status = COALESCE(NULLIF(?, ''), payment_status), "
                          "transaction_ref = COALESCE(NULLIF(?, ''), transaction_ref) "
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE payments SET "
                          "payment_method_dict_id = COALESCE(NULLIF($1, ''), "
                          "payment_method_dict_id), "
-                         "applied_minor = COALESCE(NULLIF($2, ''), "
-                         "applied_minor), "
+                         "applied_minor = COALESCE($2, applied_minor), "
                          "payment_status = COALESCE(NULLIF($3, ''), payment_status), "
                          "transaction_ref = COALESCE(NULLIF($4, ''), transaction_ref) "
                          "WHERE id = $5;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
-    if (!sql_bind(&stmt, 1, sql_fgsv(fields[3]))) return_defer(false);  // method
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[0])))   return_defer(false);  // applied
-    if (!sql_bind(&stmt, 3, SQL_SV(fields[1])))   return_defer(false);  // status
-    if (!sql_bind(&stmt, 4, sql_fgsv(fields[2]))) return_defer(false);  // ref
-    if (!sql_bind(&stmt, 5, SQL_SV(id)))          return_defer(false);
-    if (!sql_final_step(&stmt))                   return_defer(false);
+    if (!sql_exec(db, q[db->lang],
+            sql_null_if_empty(values[3]),
+            sql_null_or_int(values[0]),
+            SQL_SV(values[1]),
+            sql_null_if_empty(values[2]),
+            SQL_SV(id))) {
+        return false;
+    }
 
-    if (fields[0].count) {
-        sql_finalize(&stmt);
-        stmt = (sql_stmt) {0};
+    if (values[0].count != 0) {
         static const char *const bq[SQL_LANG_COUNT] = {
             [SQL_SQLITE] = "UPDATE payments SET base_amount_khr = "
                            "CASE WHEN currency_code = 'USD' "
@@ -192,23 +192,14 @@ static bool update_payment(db_t *db, String_View *fields, size_t count,
                            "ELSE applied_minor END "
                            "WHERE id = $1;",
         };
-        if (!sql_prepare(db, bq[db->lang], &stmt)) return_defer(false);
-        if (!sql_bind(&stmt, 1, SQL_SV(id)))       return_defer(false);
-        if (!sql_final_step(&stmt))                return_defer(false);
+        return sql_exec(db, bq[db->lang], SQL_SV(id));
     }
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return true;
 }
 
 // Financial history: payments carry no deleted_at (Phase 1) - deleting a
 // payment would silently erase money. 0010 additionally freezes posted
 // amounts behind trg_payments_immutable_amount.
 
-static const char *pay_fields[] = { "applied_minor", "payment_status",
-                                    "transaction_ref" };
-static const char *pay_opt_fields[] = {
-    "payment_method_dict_id", "raw_payload", "order_id",
-};
-SERVE_CREATE(pos_payments, payment, pay_fields, pay_opt_fields)
-SERVE_UPDATE(pos_payments, payment, pay_fields, pay_opt_fields)
+SERVE_CREATE(pos_payments, payment, pay_fields)
+SERVE_UPDATE(pos_payments, payment, pay_fields)

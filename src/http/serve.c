@@ -281,12 +281,24 @@ static bool read_until_double_crlf(Conn *c, String_Builder *request) {
     return true;
 }
 
+// Case-insensitive ASCII compare of `a` against the first `b_len` bytes of
+// a C string (header names per RFC 7230 are case-insensitive).
+static bool sv_ci_eq_prefix(String_View a, const char *b, size_t b_len) { if (a.count != b_len) return false;
+    for (size_t i = 0; i < b_len; ++i) {
+        char x = a.data[i], y = b[i];
+        if ('A' <= x && x <= 'Z') x = (char) (x - 'A' + 'a');
+        if ('A' <= y && y <= 'Z') y = (char) (y - 'A' + 'a');
+        if (x != y) return false;
+    }
+    return true;
+}
+
 static long parse_content_length(String_View headers) {
     String_View rest = headers;
     while (rest.count) {
         String_View line = sv_trim(sv_chop_by_delim(&rest, '\n'));
         String_View name = sv_trim(sv_chop_by_delim(&line, ':'));
-        if (sv_eq(name, sv_from_cstr("Content-Length"))) {
+        if (sv_ci_eq_prefix(name, "content-length", 14)) {
             char buf[32] = {0};
             snprintf(buf, sizeof(buf), "%.*s", (int)line.count, line.data);
             return strtol(buf, NULL, 10);
@@ -635,19 +647,6 @@ const char *http_redirect_target(Serve_Context *sc, const char *fallback) {
         return temp_sprintf("%.*s", (int)target.count, target.data);
     }
     return fallback;
-}
-
-// Case-insensitive ASCII compare of `a` against the first `b_len` bytes of
-// a C string (header names per RFC 7230 are case-insensitive).
-static bool sv_ci_eq_prefix(String_View a, const char *b, size_t b_len) {
-    if (a.count != b_len) return false;
-    for (size_t i = 0; i < b_len; ++i) {
-        char x = a.data[i], y = b[i];
-        if ('A' <= x && x <= 'Z') x = (char) (x - 'A' + 'a');
-        if ('A' <= y && y <= 'Z') y = (char) (y - 'A' + 'a');
-        if (x != y) return false;
-    }
-    return true;
 }
 
 String_View http_req_header(Serve_Context *sc, const char *name) {

@@ -11,7 +11,6 @@
 #include "src/core/audit.h"
 #include "src/pos/fifo.h"
 #include "src/pos/journal.h"
-#include "src/pos/pos_util.h"
 
 // Phase 1 fixed POS rate until exchange_rates feeds back: 400,000 x100
 // KHR per USD (same figure sale.c and checkout.c use).

@@ -15,57 +15,6 @@
 #include "src/layout/header.h"
 #include "src/layout/master_child.h"
 
-// =========================================================================
-// /pos/finance: journal_entries headers, read_only (mirrors
-// /pos/dictionaries). 0016_finance_core dropped financial_ledgers (legacy
-// REAL dollars); the double-entry journal replaces it. entry_no/source are
-// stack cells; no create form, edit/delete or restore buttons render and
-// no write routes are registered. Stage 5 (wiki/finance.md 4.2) turns it
-// into the finance workspace: a Lines child tab (posted journal lines) and
-// a toolbar linking the seven statements + the fiscal period lock page.
-// =========================================================================
-
-static MD_Column md_finance_columns[] = {
-    { .name = "org_unit_id", .label = "Org", .flags = COL_TYPE_FK_SELECT,
-      .fk_table = "org_units", .fk_label = "ou_name" },
-    { .name = "entry_no", .label = "Entry", .flags = COL_TYPE_TEXT },
-    MD_STACK("Source",
-        MD_FIELD("source_type", "Type", COL_TYPE_TEXT),  // POS_SALE | VENDOR_BILL | MANUAL_ADJ | ...
-        MD_FIELD("status", "Status", COL_TYPE_TEXT)      // DRAFT | POSTED | REVERSED
-    ),
-    { .name = "entry_date", .label = "Date", .flags = COL_TYPE_TEXT },
-    { .name = "description", .label = "Description", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
-};
-static const size_t md_finance_columns_count = ARRAY_LEN(md_finance_columns);
-
-// journal_lines: read-only (no /pos/journal_lines routes exist - the
-// parent's read_only suppresses every add/edit/delete form anyway).
-static MD_Column md_je_line_columns[] = {
-    { .name = "line_no", .label = "Line", .flags = COL_TYPE_NUM },
-    { .name = "account_id", .label = "Account", .flags = COL_TYPE_FK_SELECT,
-      .fk_table = "chart_of_accounts", .fk_label = "account_code",
-      .fk_no_soft_delete = 1 }, // chart_of_accounts has no deleted_at
-    { .name = "entry_type", .label = "Dr/Cr", .flags = COL_TYPE_TEXT },
-    { .name = "amount_minor", .label = "Amount", .flags = COL_TYPE_NUM },
-    { .name = "base_amount_khr", .label = "KHR", .flags = COL_TYPE_NUM },
-    { .name = "memo", .label = "Memo", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
-};
-static const size_t md_je_line_columns_count = ARRAY_LEN(md_je_line_columns);
-
-static MD_ChildTab md_finance_children[] = {
-    {
-        .table        = "journal_lines",
-        .title        = "Lines",
-        .fk_column    = "journal_entry_id",
-        .id_column    = "id",
-        .crud_path    = "/pos/journal_lines", // never POSTed: read_only hides the forms
-        .columns      = md_je_line_columns,
-        .column_count = md_je_line_columns_count,
-        .soft_delete  = 0, // journal history has no deleted_at
-        .no_delete    = 1,
-    },
-};
-
 // Workspace toolbar (design rule from master_child.h: classes must already
 // exist under display/ - these are the statement bar's classes). The seven
 // statements + Periods live in the shared display/component/statement_bar.h
@@ -84,14 +33,49 @@ static const char *md_finance_toolbar(void) {
     return bar;
 }
 
+MD_Columns md_finance_columns = MD_COLS_INIT(
+    { .name = "org_unit_id", .label = "Org", .flags = COL_TYPE_FK_SELECT,
+      .fk_table = "org_units", .fk_label = "ou_name" },
+    { .name = "entry_no", .label = "Entry", .flags = COL_TYPE_TEXT },
+    MD_STACK("Source",
+        MD_FIELD("source_type", "Type", COL_TYPE_TEXT),  // POS_SALE | VENDOR_BILL | MANUAL_ADJ | ...
+        MD_FIELD("status", "Status", COL_TYPE_TEXT)      // DRAFT | POSTED | REVERSED
+    ),
+    { .name = "entry_date", .label = "Date", .flags = COL_TYPE_TEXT },
+    { .name = "description", .label = "Description", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
+);
+
 void serve_pos_finance(Serve_Context *sc) {
+    // file-scope would not allow the by-value .cols copy (non-constant
+    // initializer); every other module keeps children in the serve fn.
+    MD_ChildTab md_finance_children[] = {
+        {
+            .table        = "journal_lines",
+            .title        = "Lines",
+            .fk_column    = "journal_entry_id",
+            .id_column    = "id",
+            .crud_path    = "/pos/journal_lines", // never POSTed: read_only hides the forms
+            .cols         = MD_COLS(
+                { .name = "line_no", .label = "Line", .flags = COL_TYPE_NUM },
+                { .name = "account_id", .label = "Account", .flags = COL_TYPE_FK_SELECT,
+                .fk_table = "chart_of_accounts", .fk_label = "account_code",
+                .fk_no_soft_delete = 1 }, // chart_of_accounts has no deleted_at
+                { .name = "entry_type", .label = "Dr/Cr", .flags = COL_TYPE_TEXT },
+                { .name = "amount_minor", .label = "Amount", .flags = COL_TYPE_NUM },
+                { .name = "base_amount_khr", .label = "KHR", .flags = COL_TYPE_NUM },
+                { .name = "memo", .label = "Memo", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
+            ),
+            .soft_delete  = 0, // journal history has no deleted_at
+            .no_delete    = 1,
+        },
+    };
+
     MD_MasterConfig config = {
         .table          = "journal_entries",
         .title          = "Finance",
         .id_column      = "id",
         .crud_path      = "/pos/finance",
-        .columns        = md_finance_columns,
-        .column_count   = md_finance_columns_count,
+        .cols           = md_finance_columns,
         .children       = md_finance_children,
         .children_count = ARRAY_LEN(md_finance_children),
         .read_only      = 1,
@@ -145,6 +129,7 @@ void serve_pos_finance_periods(Serve_Context *sc) {
                      "COALESCE(locked_at, '') "
                      "FROM fiscal_periods ORDER BY period_code",
                      &stmt)) {
+        db_close(db);
         serve_error(sc, 500);
         return;
     }
@@ -182,23 +167,37 @@ void serve_pos_finance_periods(Serve_Context *sc) {
         const char *status    = sql_col_text(&stmt, 4);
         const char *locked_by = sql_col_text(&stmt, 5);
         bool open = status && strcmp(status, "OPEN") == 0;
-        const char *status_txt = !status        ? ""
-                                : open           ? tr("finance.status_open", "បើក")
-                                : strcmp(status, "LOCKED") == 0
-                                    ? tr("finance.status_locked", "ចាក់សោ")
-                                : tr("finance.status_closed", "កំពុងបិទ");
+
+        const char *status_txt = "";
+        if (status) {
+            if (open) {
+                status_txt = tr("finance.status_open", "បើក");
+            } else if (strcmp(status, "LOCKED") == 0) {
+                status_txt = tr("finance.status_locked", "ចាក់សោ");
+            } else {
+                status_txt = tr("finance.status_closed", "កំពុងបិទ");
+            }
+        }
+        const char *code_s = "";
+        if (code) code_s = code;
+        const char *start_s = "";
+        if (start) start_s = start;
+        const char *end_s = "";
+        if (end) end_s = end;
+        const char *locked_s = "";
+        if (locked_by) locked_s = locked_by;
         sb_append_cstr(sb, "<tr class=\"border-b cat:border-gray-300 "
                            "\">"
                            "<td class=\"px-3 py-1.5\">");
-        sb_append_cstr(sb, code ? code : "");
+        sb_append_cstr(sb, code_s);
         sb_append_cstr(sb, "</td><td class=\"px-3 py-1.5\">");
-        sb_append_cstr(sb, start ? start : "");
+        sb_append_cstr(sb, start_s);
         sb_append_cstr(sb, "</td><td class=\"px-3 py-1.5\">");
-        sb_append_cstr(sb, end ? end : "");
+        sb_append_cstr(sb, end_s);
         sb_append_cstr(sb, "</td><td class=\"px-3 py-1.5\">");
         sb_append_cstr(sb, status_txt);
         sb_append_cstr(sb, "</td><td class=\"px-3 py-1.5\">");
-        sb_append_cstr(sb, locked_by ? locked_by : "");
+        sb_append_cstr(sb, locked_s);
         sb_append_cstr(sb, "</td><td class=\"px-3 py-1.5\">");
         if (open && pid) {
             sb_append_cstr(sb, "<form method=\"POST\" "
@@ -215,6 +214,7 @@ void serve_pos_finance_periods(Serve_Context *sc) {
         sb_append_cstr(sb, "</td></tr>");
     }
     sql_finalize(&stmt);
+    db_close(db);
 
     sb_append_cstr(sb, "</tbody></table></section>");
     render_page_footer(sb);
@@ -222,94 +222,139 @@ void serve_pos_finance_periods(Serve_Context *sc) {
 }
 
 void serve_pos_finance_lock(Serve_Context *sc) {
-    // /pos/finance/periods/<id>/lock -- <id> is fiscal_periods.id
-    // (FP-2026-06). route_id_parse() already charset-checked it, but it
-    // still travels as a bound parameter, never string-concatenated.
-    String_View idv = sc->route_id.raw;
-    if (!idv.count || idv.count >= 64) { serve_error(sc, 400); return; }
+     // /pos/finance/periods/<id>/lock -- <id> is fiscal_periods.id
+     // (FP-2026-06). route_id_parse() already charset-checked it, but it
+     // still travels as a bound parameter, never string-concatenated.
+     String_View idv = sc->route_id.raw;
+     if (!idv.count || idv.count >= 64) {
+         serve_error(sc, 400);
+         return;
+     }
 
-    const Auth_User *user = auth_current_user();
-    if (!user || !user->id || !user->id[0]) { serve_error(sc, 401); return; }
+     const Auth_User *user = auth_current_user();
+     if (!user || !user->id || !user->id[0]) {
+         serve_error(sc, 401);
+         return;
+     }
 
-    db_t *db = open_webc_db();
-    if (!db) { serve_error(sc, 500); return; }
+     db_t *db = open_webc_db();
+     if (!db) {
+         serve_error(sc, 500);
+         return;
+     }
 
-    // 1) The period must exist (and we learn its status for idempotency).
-    sql_stmt st = {0};
-    char status[16] = {0};
-    if (!sql_prepare(db,
-                     "SELECT status FROM fiscal_periods WHERE id = ?",
-                     &st)) {
-        serve_error(sc, 500);
-        return;
-    }
-    if (!sql_bind(&st, 1, SQL_SV(idv))) { sql_finalize(&st); serve_error(sc, 500); return; }
-    if (sql_step(&st) != SQL_ROW) {
-        sql_finalize(&st);
-        serve_error(sc, 404);
-        return;
-    }
-    const char *cur = sql_col_text(&st, 0);
-    snprintf(status, sizeof status, "%s", cur ? cur : "");
-    sql_finalize(&st);
+     // 1) The period must exist (and we learn its status for idempotency).
+     static const char *const q_stat[SQL_LANG_COUNT] = {
+         [SQL_SQLITE]   = "SELECT status FROM fiscal_periods WHERE id = ?;",
+         [SQL_MYSQL]    = "SELECT status FROM fiscal_periods WHERE id = ?;",
+         [SQL_POSTGRES] = "SELECT status FROM fiscal_periods WHERE id = $1;",
+     };
+     sql_stmt st = {0};
+     char status[16] = {0};
+     if (!sql_prepare(db, q_stat[db->lang], &st)) {
+         db_close(db);
+         serve_error(sc, 500);
+         return;
+     }
+     if (!sql_bind(&st, 1, SQL_SV(idv))) {
+         sql_finalize(&st);
+         db_close(db);
+         serve_error(sc, 500);
+         return;
+     }
+     if (sql_step(&st) != SQL_ROW) {
+         sql_finalize(&st);
+         db_close(db);
+         serve_error(sc, 404);
+         return;
+     }
+     const char *cur = sql_col_text(&st, 0);
+     if (cur) {
+         snprintf(status, sizeof status, "%s", cur);
+     }
+     sql_finalize(&st);
 
-    if (strcmp(status, "LOCKED") == 0) {
-        http_render_redirect(sc, 303, "/pos/finance/periods"); // idempotent
-        return;
-    }
+     if (strcmp(status, "LOCKED") == 0) {
+         db_close(db);
+         http_render_redirect(sc, 303, "/pos/finance/periods"); // idempotent
+         return;
+     }
 
-    // 2) Friendly pre-check: a period holding DRAFT entries cannot lock
-    //    (trg_fp_lock_guard would abort the UPDATE anyway; this turns that
-    //    abort into a readable page).
-    if (!sql_prepare(db,
-                     "SELECT COUNT(*) FROM journal_entries "
-                     "WHERE period_id = ? AND status = 'DRAFT'",
-                     &st)) {
-        serve_error(sc, 500);
-        return;
-    }
-    if (!sql_bind(&st, 1, SQL_SV(idv))) { sql_finalize(&st); serve_error(sc, 500); return; }
-    if (sql_step(&st) != SQL_ROW) { sql_finalize(&st); serve_error(sc, 500); return; }
-    long long drafts = 0;
-    {
-        const char *cnt = sql_col_text(&st, 0);
-        if (cnt) drafts = atoll(cnt);
-    }
-    sql_finalize(&st);
-    if (drafts > 0) {
-        finance_msg_page(sc, 400,
-                         tr("finance.err_lock_draft",
-                            "មិនអាចចាក់សោបានទេ៖ រយៈពេលនេះនៅមាន"
-                            "សេចក្តីព្រាង (DRAFT)។"));
-        return;
-    }
+     // 2) Friendly pre-check: a period holding DRAFT entries cannot lock
+     //    (trg_fp_lock_guard would abort the UPDATE anyway; this turns that
+     //    abort into a readable page).
+     static const char *const q_draft[SQL_LANG_COUNT] = {
+         [SQL_SQLITE]   = "SELECT COUNT(*) FROM journal_entries "
+                          "WHERE period_id = ? AND status = 'DRAFT';",
+         [SQL_MYSQL]    = "SELECT COUNT(*) FROM journal_entries "
+                          "WHERE period_id = ? AND status = 'DRAFT';",
+         [SQL_POSTGRES] = "SELECT COUNT(*) FROM journal_entries "
+                          "WHERE period_id = $1 AND status = 'DRAFT';",
+     };
+     if (!sql_prepare(db, q_draft[db->lang], &st)) {
+         db_close(db);
+         serve_error(sc, 500);
+         return;
+     }
+     if (!sql_bind(&st, 1, SQL_SV(idv)) || sql_step(&st) != SQL_ROW) {
+         sql_finalize(&st);
+         db_close(db);
+         serve_error(sc, 500);
+         return;
+     }
+     long long drafts = 0;
+     {
+         const char *cnt = sql_col_text(&st, 0);
+         if (cnt) drafts = atoll(cnt);
+     }
+     sql_finalize(&st);
+     if (drafts > 0) {
+         db_close(db);
+         finance_msg_page(sc, 400,
+                          tr("finance.err_lock_draft",
+                             "មិនអាចចាក់សោបានទេ៖ រយៈពេលនេះនៅមាន"
+                             "សេចក្តីព្រាង (DRAFT)។"));
+         return;
+     }
 
-    // 3) Lock it. trg_fp_lock_guard re-checks locked_by + DRAFTs on this
-    //    very UPDATE, so a race cannot slip a draft past step 2.
-    if (!sql_prepare(db,
-                     "UPDATE fiscal_periods "
-                     "SET status = 'LOCKED', locked_by = ?, "
-                     "locked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                     "WHERE id = ? AND status = 'OPEN'",
-                     &st)) {
-        serve_error(sc, 500);
-        return;
-    }
-    if (!sql_bind(&st, 1, SQL_SV(sv_from_cstr(user->id)))) { sql_finalize(&st); serve_error(sc, 500); return; }
-    if (!sql_bind(&st, 2, SQL_SV(idv))) { sql_finalize(&st); serve_error(sc, 500); return; }
-    {
-        // A trigger abort (trg_fp_lock_guard: a draft slipped in between
-        // step 2 and here) surfaces as SQL_ERROR - show it, not success.
-        Sql_Step rc = sql_step(&st);
-        sql_finalize(&st);
-        if (rc == SQL_ERROR) {
-            finance_msg_page(sc, 400,
-                             tr("finance.err_lock_draft",
-                                "មិនអាចចាក់សោបានទេ៖ រយៈពេលនេះនៅមាន"
-                                "សេចក្តីព្រាង (DRAFT)។"));
-            return;
-        }
-    }
+     // 3) Lock it. trg_fp_lock_guard re-checks locked_by + DRAFTs on this
+     //    very UPDATE, so a race cannot slip a draft past step 2.
+     static const char *const q_lock[SQL_LANG_COUNT] = {
+         [SQL_SQLITE]   = "UPDATE fiscal_periods "
+                          "SET status = 'LOCKED', locked_by = ?, "
+                          "locked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+                          "WHERE id = ? AND status = 'OPEN';",
+         [SQL_MYSQL]    = "UPDATE fiscal_periods "
+                          "SET status = 'LOCKED', locked_by = ?, "
+                          "locked_at = UTC_TIMESTAMP() "
+                          "WHERE id = ? AND status = 'OPEN';",
+         [SQL_POSTGRES] = "UPDATE fiscal_periods "
+                          "SET status = 'LOCKED', locked_by = $1, "
+                          "locked_at = now() "
+                          "WHERE id = $2 AND status = 'OPEN';",
+     };
+     if (!sql_prepare(db, q_lock[db->lang], &st)) {
+         db_close(db);
+         serve_error(sc, 500);
+         return;
+     }
+     if (!sql_bind(&st, 1, SQL_SV(sv_from_cstr(user->id)))
+         || !sql_bind(&st, 2, SQL_SV(idv))) {
+         sql_finalize(&st);
+         db_close(db);
+         serve_error(sc, 500);
+         return;
+     }
+     Sql_Step rc = sql_step(&st);
+     sql_finalize(&st);
+     db_close(db);
+     if (rc == SQL_ERROR) {
+         finance_msg_page(sc, 400,
+                          tr("finance.err_lock_draft",
+                             "មិនអាចចាក់សោបានទេ៖ រយៈពេលនេះនៅមាន"
+                             "សេចក្តីព្រាង (DRAFT)។"));
+         return;
+     }
 
-    http_render_redirect(sc, 303, "/pos/finance/periods");
+     http_render_redirect(sc, 303, "/pos/finance/periods");
 }

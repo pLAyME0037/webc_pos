@@ -31,13 +31,9 @@ void serve_pos_villages(Serve_Context *sc);   /* read_only: GET route only */
 void serve_geo_villages_options(Serve_Context *sc);
 void serve_pos_geo_workspace(Serve_Context *sc);
 
-extern MD_Column md_provinces_columns[];
-extern const size_t md_provinces_columns_count;
-extern MD_Column md_districts_columns[];
-extern const size_t md_districts_columns_count;
-extern MD_Column md_communes_columns[];
-extern const size_t md_communes_columns_count;
-extern MD_Column md_villages_columns[];
-extern const size_t md_villages_columns_count;
+extern MD_Columns md_provinces_columns;
+extern MD_Columns md_districts_columns;
+extern MD_Columns md_communes_columns;
+extern MD_Columns md_villages_columns;
 
 #endif // !POS_GEO_H_

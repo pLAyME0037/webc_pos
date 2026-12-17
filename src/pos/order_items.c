@@ -3,8 +3,19 @@
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
-#include "src/pos/pos_util.h"
 #include "src/http/utils.h"
+
+static const Sql_Fields oi_fields = SQL_FIELDS_INIT(
+    { "product_id",       SQLF_TEXT },
+    { "variant_id",       SQLF_NULL_EMPTY },
+    { "unit_price_minor", SQLF_INT0 },
+    { "qty_milli",        SQLF_INT0 },
+    { "total_line_minor", SQLF_INT0 },
+    { "cogs_khr",       FLD_OPT|SQLF_INT0 },
+    { "discount_minor", FLD_OPT|SQLF_INT0 },
+    { "tax_minor",      FLD_OPT|SQLF_INT0 },
+    { "order_id",       FLD_OPT|SQLF_NULL_EMPTY },
+);
 
 // =========================================================================
 // order_items rows: created/edited from the /pos/orders Items child tab
@@ -13,8 +24,8 @@
 // Money is integer minor units; qty_milli = qty x 1000 (1000 = 1.000).
 // =========================================================================
 
-static bool create_order_item(db_t *db, String_View *fields, size_t count) {
-    if (count < 9) return false;
+static bool create_order_item(db_t *db, String_View *values, size_t count) {
+    if (count < oi_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO order_items "
                          "(order_id, product_id, variant_id, "
@@ -32,72 +43,51 @@ static bool create_order_item(db_t *db, String_View *fields, size_t count) {
                           "tax_minor, total_line_minor, cogs_khr) "
                          "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
-    if (!sql_bind(&stmt, 1, sql_fgsv(fields[8]))) return_defer(false);  // order
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[0])))   return_defer(false);  // product
-    if (!sql_bind(&stmt, 3, sql_fgsv(fields[1]))) return_defer(false);  // variant
-    if (!sql_bind(&stmt, 4, sql_num(fields[2])))  return_defer(false);  // unit minor
-    if (!sql_bind(&stmt, 5, sql_num(fields[3])))  return_defer(false);  // qty milli
-    if (!sql_bind(&stmt, 6, sql_num(fields[6])))  return_defer(false);  // discount
-    if (!sql_bind(&stmt, 7, sql_num(fields[7])))  return_defer(false);  // tax
-    if (!sql_bind(&stmt, 8, sql_num(fields[4])))  return_defer(false);  // total
-    if (!sql_bind(&stmt, 9, sql_num(fields[5])))  return_defer(false);  // cogs (opt)
-    if (!sql_final_step(&stmt))                   return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+return sql_exec(db, q[db->lang],
+        sql_field_val(&oi_fields.items[8], values[8]),
+        sql_field_val(&oi_fields.items[0], values[0]),
+        sql_field_val(&oi_fields.items[1], values[1]),
+        sql_field_val(&oi_fields.items[2], values[2]),
+        sql_field_val(&oi_fields.items[3], values[3]),
+        sql_field_val(&oi_fields.items[6], values[6]),
+        sql_field_val(&oi_fields.items[7], values[7]),
+        sql_field_val(&oi_fields.items[4], values[4]),
+        sql_field_val(&oi_fields.items[5], values[5]));
 }
 
 // cogs_khr/discount_minor/tax_minor are not form columns -> skipped
 // (they keep their stored values).
-static bool update_order_item(db_t *db, String_View *fields, size_t count,
+static bool update_order_item(db_t *db, String_View *values, size_t count,
                               String_View id)
 {
-    if (count < 9) return false;
+    if (count < oi_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE order_items SET "
                          "product_id = COALESCE(NULLIF(?, ''), product_id), "
                          "variant_id = COALESCE(NULLIF(?, ''), variant_id), "
-                         "unit_price_minor = COALESCE(NULLIF(?, ''), "
-                         "unit_price_minor), "
-                         "qty_milli = COALESCE(NULLIF(?, ''), qty_milli), "
-                         "total_line_minor = COALESCE(NULLIF(?, ''), "
-                         "total_line_minor) "
+                         "unit_price_minor = COALESCE(?, unit_price_minor), "
+                         "qty_milli = COALESCE(?, qty_milli), "
+                         "total_line_minor = COALESCE(?, total_line_minor) "
                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE order_items SET "
                          "product_id = COALESCE(NULLIF(?, ''), product_id), "
                          "variant_id = COALESCE(NULLIF(?, ''), variant_id), "
-                         "unit_price_minor = COALESCE(NULLIF(?, ''), "
-                         "unit_price_minor), "
-                         "qty_milli = COALESCE(NULLIF(?, ''), qty_milli), "
-                         "total_line_minor = COALESCE(NULLIF(?, ''), "
-                         "total_line_minor) "
+                         "unit_price_minor = COALESCE(?, unit_price_minor), "
+                         "qty_milli = COALESCE(?, qty_milli), "
+                         "total_line_minor = COALESCE(?, total_line_minor) "
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE order_items SET "
                          "product_id = COALESCE(NULLIF($1, ''), product_id), "
                          "variant_id = COALESCE(NULLIF($2, ''), variant_id), "
-                         "unit_price_minor = COALESCE(NULLIF($3, ''), "
-                         "unit_price_minor), "
-                         "qty_milli = COALESCE(NULLIF($4, ''), qty_milli), "
-                         "total_line_minor = COALESCE(NULLIF($5, ''), "
-                         "total_line_minor) "
+                         "unit_price_minor = COALESCE($3, unit_price_minor), "
+                         "qty_milli = COALESCE($4, qty_milli), "
+                         "total_line_minor = COALESCE($5, total_line_minor) "
                          "WHERE id = $6;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(fields[0])))   return_defer(false);
-    if (!sql_bind(&stmt, 2, sql_fgsv(fields[1]))) return_defer(false);
-    if (!sql_bind(&stmt, 3, SQL_SV(fields[2])))   return_defer(false);
-    if (!sql_bind(&stmt, 4, SQL_SV(fields[3])))   return_defer(false);
-    if (!sql_bind(&stmt, 5, SQL_SV(fields[4])))   return_defer(false);
-    if (!sql_bind(&stmt, 6, SQL_SV(id)))          return_defer(false);
-    if (!sql_final_step(&stmt))                   return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]), sql_null_if_empty(values[1]),
+        sql_null_or_int(values[2]), sql_null_or_int(values[3]),
+        sql_null_or_int(values[4]), SQL_SV(id));
 }
 
 static bool soft_delete_order_item(db_t *db, String_View id) {
@@ -108,14 +98,7 @@ static bool soft_delete_order_item(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE order_items SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE order_items SET deleted_at = now() WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang], SQL_SV(id));
 }
 
 static bool restore_order_item(db_t *db, String_View id) {
@@ -124,23 +107,9 @@ static bool restore_order_item(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE order_items SET deleted_at = NULL WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE order_items SET deleted_at = NULL WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang], SQL_SV(id));
 }
 
-static const char *oi_fields[] = {
-    "product_id", "variant_id", "unit_price_minor", "qty_milli",
-    "total_line_minor",
-};
-static const char *oi_opt_fields[] = {
-    "cogs_khr", "discount_minor", "tax_minor", "order_id",
-};
-SERVE_CREATE(pos_order_items, order_item, oi_fields, oi_opt_fields)
-SERVE_UPDATE(pos_order_items, order_item, oi_fields, oi_opt_fields)
+SERVE_CREATE(pos_order_items, order_item, oi_fields)
+SERVE_UPDATE(pos_order_items, order_item, oi_fields)
 SERVE_SOFT_DELETE(pos_order_items, order_item)

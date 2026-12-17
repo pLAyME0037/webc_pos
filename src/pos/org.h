@@ -12,7 +12,6 @@ void serve_pos_org_update(Serve_Context *sc);
 void serve_pos_org_soft_delete(Serve_Context *sc);
 void serve_pos_org_restore(Serve_Context *sc);
 
-extern MD_Column md_org_columns[];
-extern const size_t md_org_columns_count;
+extern MD_Columns md_org_columns;
 
 #endif // !POS_ORG_H_

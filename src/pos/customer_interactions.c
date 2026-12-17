@@ -3,8 +3,20 @@
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
-#include "src/pos/pos_util.h"
 #include "src/http/utils.h"
+enum {
+    ITC_KIND, ITC_RAW_PAYLOAD, ITC_USER_ID, ITC_CUSTOMER_ID,
+    ITC_COUNT
+};
+
+static const Sql_Fields itc_fields = SQL_FIELDS_INIT(
+
+    [ITC_KIND]        = { "kind",        SQLF_INT0 },
+    [ITC_RAW_PAYLOAD] = { "raw_payload", SQLF_TEXT },
+    [ITC_USER_ID]     = { "user_id",     FLD_OPT|SQLF_NULL_EMPTY },
+    [ITC_CUSTOMER_ID] = { "customer_id", FLD_OPT|SQLF_NULL_EMPTY },
+
+);
 
 // =========================================================================
 // customer_interactions rows: created/edited from the /pos/customers
@@ -12,8 +24,8 @@
 // user_id is nullable (anonymous touches).
 // =========================================================================
 
-static bool create_interaction(db_t *db, String_View *fields, size_t count) {
-    if (count < 4) return false;
+static bool create_interaction(db_t *db, String_View *values, size_t count) {
+    if (count < itc_fields.count) return false;
     // Generate the id here (not the column default) so the non-SQLite
     // writers can add the customer_interaction_kinds edge row without a
     // second lookup.  SQLite's insert trigger uses the same NEW.id.
@@ -30,15 +42,14 @@ static bool create_interaction(db_t *db, String_View *fields, size_t count) {
                          "(id, user_id, customer_id, kind, raw_payload) "
                          "VALUES ($1, $2, $3, $4, $5);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))   return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(id)))) return_defer(false);
-    if (!sql_bind(&stmt, 2, sql_fgsv(fields[2]))) return_defer(false);  // user
-    if (!sql_bind(&stmt, 3, sql_fgsv(fields[3]))) return_defer(false);  // customer
-    if (!sql_bind(&stmt, 4, sql_num(fields[0])))  return_defer(false);  // kind
-    if (!sql_bind(&stmt, 5, SQL_SV(fields[1])))   return_defer(false);  // payload
-    if (!sql_final_step(&stmt))                   return_defer(false);
+    if (!sql_exec(db, q[db->lang],
+        SQL_SV(sv_from_cstr(id)),
+        sql_field_val(&itc_fields.items[ITC_USER_ID], values[2]),
+        sql_field_val(&itc_fields.items[ITC_CUSTOMER_ID], values[3]),
+        sql_field_val(&itc_fields.items[ITC_KIND], values[0]),
+        sql_field_val(&itc_fields.items[ITC_RAW_PAYLOAD], values[1]))) {
+        return false;
+    } 
     if (db->lang != SQL_SQLITE) {
         // SQLite has trg_customer_interactions_edge_insert; the other
         // dialects add the edge row explicitly (repo is trigger-free).
@@ -49,50 +60,45 @@ static bool create_interaction(db_t *db, String_View *fields, size_t count) {
                              "(interaction_id, kind) VALUES ($1, $2) "
                              "ON CONFLICT DO NOTHING;",
         };
-        sql_stmt es = {0};
-        bool eok = sql_prepare(db, edge[db->lang], &es)
-            && sql_bind(&es, 1, SQL_SV(sv_from_cstr(id)))
-            && sql_bind(&es, 2, sql_num(fields[0]))
-            && sql_final_step(&es);
-        sql_finalize(&es);
-        if (!eok) return_defer(false);
+        if (!sql_exec(db, edge[db->lang],
+            SQL_SV(sv_from_cstr(id)),
+            sql_field_val(&itc_fields.items[ITC_KIND], values[0]))) {
+            return false;
+        }
     }
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return true;
 }
 
-static bool update_interaction(db_t *db, String_View *fields, size_t count,
+static bool update_interaction(db_t *db, String_View *values, size_t count,
                                String_View id)
 {
-    if (count < 4) return false;
+    if (count < itc_fields.count) return false;
     // customer_id is never UPDATEd (the child edit form's query fk just
     // echoes the stored value back).
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE customer_interactions SET "
-                         "kind = COALESCE(NULLIF(?, ''), kind), "
+                         "kind = COALESCE(?, kind), "
                          "raw_payload = COALESCE(NULLIF(?, ''), raw_payload), "
                          "user_id = COALESCE(NULLIF(?, ''), user_id) "
                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE customer_interactions SET "
-                         "kind = COALESCE(NULLIF(?, ''), kind), "
+                         "kind = COALESCE(?, kind), "
                          "raw_payload = COALESCE(NULLIF(?, ''), raw_payload), "
                          "user_id = COALESCE(NULLIF(?, ''), user_id) "
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE customer_interactions SET "
-                         "kind = COALESCE(NULLIF($1, ''), kind), "
+                         "kind = COALESCE($1, kind), "
                          "raw_payload = COALESCE(NULLIF($2, ''), raw_payload), "
                          "user_id = COALESCE(NULLIF($3, ''), user_id) "
                          "WHERE id = $4;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(fields[0])))   return_defer(false);  // kind
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[1])))   return_defer(false);  // payload
-    if (!sql_bind(&stmt, 3, sql_fgsv(fields[2]))) return_defer(false);  // user
-    if (!sql_bind(&stmt, 4, SQL_SV(id)))          return_defer(false);
-    if (!sql_final_step(&stmt))                   return_defer(false);
+    if (!sql_exec(db, q[db->lang],
+        sql_null_or_int(values[ITC_KIND]),
+        SQL_SV(values[1]),
+        sql_null_if_empty(values[2]),
+        SQL_SV(id))) {
+        return false;
+    }
     if (db->lang != SQL_SQLITE) {
         // SQLite has trg_customer_interactions_edge_update; the other
         // dialects resync the edge row from the stored (COALESCEd) kind.
@@ -112,22 +118,10 @@ static bool update_interaction(db_t *db, String_View *fields, size_t count,
                              "SELECT id, kind FROM customer_interactions "
                              "WHERE id = $1 ON CONFLICT DO NOTHING;",
         };
-        sql_stmt es = {0};
-        bool eok = sql_prepare(db, del[db->lang], &es)
-            && sql_bind(&es, 1, SQL_SV(id))
-            && sql_final_step(&es);
-        sql_finalize(&es);
-        if (!eok) return_defer(false);
-        es = (sql_stmt) {0};
-        eok = sql_prepare(db, add[db->lang], &es)
-            && sql_bind(&es, 1, SQL_SV(id))
-            && sql_final_step(&es);
-        sql_finalize(&es);
-        if (!eok) return_defer(false);
+        if (!sql_exec(db, del[db->lang], SQL_SV(id))) return false;
+        if (!sql_exec(db, add[db->lang], SQL_SV(id))) return false;
     }
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return true;
 }
 
 static bool soft_delete_interaction(db_t *db, String_View id) {
@@ -140,14 +134,7 @@ static bool soft_delete_interaction(db_t *db, String_View id) {
         [SQL_POSTGRES] = "UPDATE customer_interactions SET deleted_at = now() "
                          "WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang], SQL_SV(id));
 }
 
 static bool restore_interaction(db_t *db, String_View id) {
@@ -159,18 +146,9 @@ static bool restore_interaction(db_t *db, String_View id) {
         [SQL_POSTGRES] = "UPDATE customer_interactions "
                          "SET deleted_at = NULL WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang], SQL_SV(id));
 }
 
-static const char *itc_fields[] = { "kind", "raw_payload" };
-static const char *itc_opt_fields[] = { "user_id", "customer_id" };
-SERVE_CREATE(pos_customer_interactions, interaction, itc_fields, itc_opt_fields)
-SERVE_UPDATE(pos_customer_interactions, interaction, itc_fields, itc_opt_fields)
+SERVE_CREATE(pos_customer_interactions, interaction, itc_fields)
+SERVE_UPDATE(pos_customer_interactions, interaction, itc_fields)
 SERVE_SOFT_DELETE(pos_customer_interactions, interaction)

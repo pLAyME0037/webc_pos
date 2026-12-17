@@ -3,8 +3,20 @@
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
-#include "src/pos/pos_util.h"
 #include "src/http/utils.h"
+
+static const Sql_Fields dl_fields = SQL_FIELDS_INIT(
+    { "recipient_name",    SQLF_TEXT },
+    { "recipient_phone",   SQLF_TEXT },
+    { "delivery_address",  SQLF_TEXT },
+    { "delivery_status",   SQLF_TEXT },
+    { "delivery_cost_khr", SQLF_INT0 },
+    { "driver_staff_id",   SQLF_NULL_EMPTY },
+    { "order_id",          FLD_OPT|SQLF_NULL_EMPTY },
+    { "delivery_metadata", FLD_OPT|SQLF_NULL_EMPTY },
+    { "dispatched_at",     FLD_OPT|SQLF_NULL_EMPTY },
+    { "delivered_at",      FLD_OPT|SQLF_NULL_EMPTY },
+);
 
 // =========================================================================
 // deliveries rows: created/edited from the /pos/orders Delivery child tab
@@ -18,7 +30,7 @@
 
 // Shared by the orders child tab and the standalone master page (the
 // alerts.h pattern: one column shape, two render sites).
-MD_Column md_pos_delivery_columns[] = {
+MD_Columns md_pos_delivery_columns = MD_COLS_INIT(
     { .name = "driver_staff_id", .label = "Driver",
       .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
       .fk_table = "staff",
@@ -33,9 +45,7 @@ MD_Column md_pos_delivery_columns[] = {
         MD_FIELD("delivery_status", "Status", COL_TYPE_TEXT),
         MD_FIELD("delivery_cost_khr", "Cost", COL_TYPE_NUM)
     ),
-};
-const size_t md_pos_delivery_columns_count =
-    ARRAY_LEN(md_pos_delivery_columns);
+);
 
 // The standalone list page: read-only (writes stay on the orders child
 // tab / its POST routes) with the status flag filter the dashboard
@@ -46,20 +56,21 @@ void serve_pos_deliveries(Serve_Context *sc) {
         .title          = "Deliveries",
         .id_column      = "id",
         .crud_path      = "/pos/deliveries",
-        .columns        = md_pos_delivery_columns,
-        .column_count   = md_pos_delivery_columns_count,
+        .cols           = md_pos_delivery_columns,
         .soft_delete    = 1,
         .read_only      = 1,
         // Deep link from the dashboard queue: unassigned-pending runs
-        .flag_params    = (const char *const[]){ "status", NULL },
-        .flag_where     = (const char *const[]){ "delivery_status = '{v}'",
-                                                 NULL },
+        .flag_params    = (const char *const[]) { "status", NULL },
+        .flag_where     = (const char *const[]) {
+            "delivery_status = '{v}'",
+            NULL
+        },
     };
     serve_master_child(sc, &config);
 }
 
-static bool create_delivery(db_t *db, String_View *fields, size_t count) {
-    if (count < 10) return false;
+static bool create_delivery(db_t *db, String_View *values, size_t count) {
+    if (count < dl_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO deliveries "
                          "(order_id, driver_staff_id, delivery_status, "
@@ -80,32 +91,27 @@ static bool create_delivery(db_t *db, String_View *fields, size_t count) {
                           "delivery_metadata) "
                          "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))    return_defer(false);
-    if (!sql_bind(&stmt, 1, sql_fgsv(fields[6])))  return_defer(false); // order
-    if (!sql_bind(&stmt, 2, sql_fgsv(fields[5])))  return_defer(false); // driver
-    String_View status = fields[3].count ? fields[3] : sv_from_cstr("pending");
-    if (!sql_bind(&stmt, 3, SQL_SV(status)))     return_defer(false);
-    if (!sql_bind(&stmt, 4, SQL_SV(fields[0])))  return_defer(false); // name
-    if (!sql_bind(&stmt, 5, SQL_SV(fields[1])))  return_defer(false); // phone
-    if (!sql_bind(&stmt, 6, SQL_SV(fields[2])))  return_defer(false); // address
-    if (!sql_bind(&stmt, 7, sql_num(fields[4]))) return_defer(false); // cost
-    if (!sql_bind(&stmt, 8, sql_fgsv(fields[8])))  return_defer(false); // dispatched
-    if (!sql_bind(&stmt, 9, sql_fgsv(fields[9])))  return_defer(false); // delivered
-    if (!sql_bind(&stmt, 10, sql_fgsv(fields[7]))) return_defer(false); // metadata
-    if (!sql_final_step(&stmt))                  return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    String_View status = sv_from_cstr("pending");
+    if (values[3].count != 0) status = values[3];
+    return sql_exec(db, q[db->lang],
+        sql_field_val(&dl_fields.items[6], values[6]),
+        sql_field_val(&dl_fields.items[5], values[5]),
+        SQL_SV(status),
+        sql_field_val(&dl_fields.items[0], values[0]),
+        sql_field_val(&dl_fields.items[1], values[1]),
+        sql_field_val(&dl_fields.items[2], values[2]),
+        sql_field_val(&dl_fields.items[4], values[4]),
+        sql_field_val(&dl_fields.items[8], values[8]),
+        sql_field_val(&dl_fields.items[9], values[9]),
+        sql_field_val(&dl_fields.items[7], values[7]));
 }
 
 // dispatched_at/delivered_at/delivery_metadata are not form columns ->
 // not UPDATEd.
-static bool update_delivery(db_t *db, String_View *fields, size_t count,
+static bool update_delivery(db_t *db, String_View *values, size_t count,
                             String_View id)
 {
-    if (count < 10) return false;
+    if (count < dl_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE deliveries SET "
                          "driver_staff_id = COALESCE(NULLIF(?, ''), driver_staff_id), "
@@ -113,7 +119,7 @@ static bool update_delivery(db_t *db, String_View *fields, size_t count,
                          "recipient_name = COALESCE(NULLIF(?, ''), recipient_name), "
                          "recipient_phone = COALESCE(NULLIF(?, ''), recipient_phone), "
                          "delivery_address = COALESCE(NULLIF(?, ''), delivery_address), "
-                         "delivery_cost_khr = COALESCE(NULLIF(?, ''), delivery_cost_khr) "
+                         "delivery_cost_khr = COALESCE(?, delivery_cost_khr) "
                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE deliveries SET "
                          "driver_staff_id = COALESCE(NULLIF(?, ''), driver_staff_id), "
@@ -121,7 +127,7 @@ static bool update_delivery(db_t *db, String_View *fields, size_t count,
                          "recipient_name = COALESCE(NULLIF(?, ''), recipient_name), "
                          "recipient_phone = COALESCE(NULLIF(?, ''), recipient_phone), "
                          "delivery_address = COALESCE(NULLIF(?, ''), delivery_address), "
-                         "delivery_cost_khr = COALESCE(NULLIF(?, ''), delivery_cost_khr) "
+                         "delivery_cost_khr = COALESCE(?, delivery_cost_khr) "
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE deliveries SET "
                          "driver_staff_id = COALESCE(NULLIF($1, ''), driver_staff_id), "
@@ -129,23 +135,13 @@ static bool update_delivery(db_t *db, String_View *fields, size_t count,
                          "recipient_name = COALESCE(NULLIF($3, ''), recipient_name), "
                          "recipient_phone = COALESCE(NULLIF($4, ''), recipient_phone), "
                          "delivery_address = COALESCE(NULLIF($5, ''), delivery_address), "
-                         "delivery_cost_khr = COALESCE(NULLIF($6, ''), delivery_cost_khr) "
+                         "delivery_cost_khr = COALESCE($6, delivery_cost_khr) "
                          "WHERE id = $7;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, sql_fgsv(fields[5]))) return_defer(false);   // driver
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[3]))) return_defer(false);   // status
-    if (!sql_bind(&stmt, 3, SQL_SV(fields[0]))) return_defer(false);   // name
-    if (!sql_bind(&stmt, 4, SQL_SV(fields[1]))) return_defer(false);   // phone
-    if (!sql_bind(&stmt, 5, SQL_SV(fields[2]))) return_defer(false);   // address
-    if (!sql_bind(&stmt, 6, SQL_SV(fields[4]))) return_defer(false);   // cost
-    if (!sql_bind(&stmt, 7, SQL_SV(id)))        return_defer(false);
-    if (!sql_final_step(&stmt))                 return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        sql_null_if_empty(values[5]), SQL_SV(values[3]),
+        SQL_SV(values[0]), SQL_SV(values[1]), SQL_SV(values[2]),
+        sql_null_or_int(values[4]), SQL_SV(id));
 }
 
 static bool soft_delete_delivery(db_t *db, String_View id) {
@@ -156,14 +152,7 @@ static bool soft_delete_delivery(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE deliveries SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE deliveries SET deleted_at = now() WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang], SQL_SV(id));
 }
 
 static bool restore_delivery(db_t *db, String_View id) {
@@ -172,23 +161,9 @@ static bool restore_delivery(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE deliveries SET deleted_at = NULL WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE deliveries SET deleted_at = NULL WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang], SQL_SV(id));
 }
 
-static const char *dl_fields[] = {
-    "recipient_name", "recipient_phone", "delivery_address",
-    "delivery_status", "delivery_cost_khr", "driver_staff_id",
-};
-static const char *dl_opt_fields[] = {
-    "order_id", "delivery_metadata", "dispatched_at", "delivered_at",
-};
-SERVE_CREATE(pos_deliveries, delivery, dl_fields, dl_opt_fields)
-SERVE_UPDATE(pos_deliveries, delivery, dl_fields, dl_opt_fields)
+SERVE_CREATE(pos_deliveries, delivery, dl_fields)
+SERVE_UPDATE(pos_deliveries, delivery, dl_fields)
 SERVE_SOFT_DELETE(pos_deliveries, delivery)

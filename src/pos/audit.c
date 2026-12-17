@@ -13,7 +13,7 @@
 // source, path, reason and timestamp.
 // =========================================================================
 
-static MD_Column md_audit_columns[] = {
+static MD_Columns md_audit_columns = MD_COLS_INIT(
     // users.name (0003 GENERATED) so the row shows the person, not login.
     MD_FK("user_id", "User", "users", "name", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
     MD_FIELD("actor_role", "Role", COL_TYPE_TEXT | MD_COL_NULLABLE),
@@ -32,17 +32,14 @@ static MD_Column md_audit_columns[] = {
         MD_FIELD("new_values", "After", COL_TYPE_TEXTAREA | MD_COL_NULLABLE)
     ),
     MD_FIELD("created_at", "Timestamp", COL_TYPE_DATE | MD_COL_COMPUTED),
-};
-static const size_t md_audit_columns_count = ARRAY_LEN(md_audit_columns);
-
+);
 void serve_pos_audit(Serve_Context *sc) {
     MD_MasterConfig config = {
         .table          = "audit_logs",
         .title          = "Audit",
         .id_column      = "id",
         .crud_path      = "/pos/audit",
-        .columns        = md_audit_columns,
-        .column_count   = md_audit_columns_count,
+        .cols        = md_audit_columns,
         .read_only      = 1,
         .soft_delete    = 1,
     };

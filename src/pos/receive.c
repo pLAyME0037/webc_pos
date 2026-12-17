@@ -106,7 +106,11 @@ void serve_pos_receive(Serve_Context *sc) {
                 got = true;
             }
             sql_finalize(&st);
-            if (!got) { serve_error(sc, 404); return; }
+            if (!got) {
+                db_close(db);
+                serve_error(sc, 404);
+                return;
+            }
         }
         bool open = receive_po_open(status);
 
@@ -139,13 +143,14 @@ void serve_pos_receive(Serve_Context *sc) {
         // Lines: ordered / received / remaining + the qty input.
         sql_stmt st = {0};
         if (!sql_prepare(db,
-                "SELECT i.id, p.name, i.ordered_qty_milli, "
-                "i.received_qty_milli, i.unit_cost_khr "
-                "FROM purchase_order_items i "
-                "JOIN products p ON p.id = i.product_id "
-                "WHERE i.po_id = ? ORDER BY p.name", &st)
+                         "SELECT i.id, p.name, i.ordered_qty_milli, "
+                         "i.received_qty_milli, i.unit_cost_khr "
+                         "FROM purchase_order_items i "
+                         "JOIN products p ON p.id = i.product_id "
+                         "WHERE i.po_id = ? ORDER BY p.name", &st)
             || !sql_bind(&st, 1, SQL_SV(po))) {
             sql_finalize(&st);
+            db_close(db);
             serve_error(sc, 500);
             return;
         }
@@ -256,6 +261,7 @@ void serve_pos_receive(Serve_Context *sc) {
             sql_finalize(&hst);
         }
 
+        db_close(db);
         sb_append_cstr(sb, "</section>");
         render_page_footer(sb);
         http_render_response(sc, 200, "text/html", sb_to_sv(*sb));
@@ -275,6 +281,7 @@ void serve_pos_receive(Serve_Context *sc) {
             "JOIN vendors v ON v.id = po.vendor_id "
             "WHERE po.status IN ('APPROVED', 'PARTIAL_RECEIVED') "
             "ORDER BY po.po_number", &st)) {
+        db_close(db);
         serve_error(sc, 500);
         return;
     }
@@ -328,6 +335,7 @@ void serve_pos_receive(Serve_Context *sc) {
         sb_append_cstr(sb, "</td></tr>");
     }
     sql_finalize(&st);
+    db_close(db);
     if (nrow == 0) {
         sb_append_cstr(sb, "<tr><td colspan=\"5\" class=\"px-3 py-3 "
                            "text-center cat:text-gray-500\">No purchase "
@@ -379,9 +387,14 @@ void serve_pos_receive_confirm(Serve_Context *sc) {
             got = org[0] && vend[0];
         }
         sql_finalize(&st);
-        if (!got) { serve_error(sc, 404); return; }
+        if (!got) {
+            db_close(db);
+            serve_error(sc, 404);
+            return;
+        }
     }
     if (!receive_po_open(status)) {
+        db_close(db);
         receive_msg_page(sc, 400,
             "This purchase order is not open for receiving (only "
             "APPROVED or PARTIAL_RECEIVED orders can receive stock).");
@@ -408,6 +421,8 @@ void serve_pos_receive_confirm(Serve_Context *sc) {
                 "JOIN products p ON p.id = i.product_id "
                 "WHERE i.po_id = ? ORDER BY i.id", &st)
             || !sql_bind(&st, 1, SQL_SV(idv))) {
+            sql_finalize(&st);
+            db_close(db);
             serve_error(sc, 500);
             return;
         }
@@ -428,6 +443,8 @@ void serve_pos_receive_confirm(Serve_Context *sc) {
             bool invalid = false;
             if (!receive_qty_parse(raw, &qty, &invalid)) {
                 if (invalid) {
+                    sql_finalize(&st);
+                    db_close(db);
                     char msg[256];
                     snprintf(msg, sizeof msg,
                              "Invalid quantity for %s: enter a whole "
@@ -441,6 +458,8 @@ void serve_pos_receive_confirm(Serve_Context *sc) {
             if (qty == 0) continue;
             long long remain = ordered - recvd;
             if (qty > remain) {
+                sql_finalize(&st);
+                db_close(db);
                 char msg[256];
                 snprintf(msg, sizeof msg,
                          "Cannot receive %lld of %s: only %lld remaining "
@@ -449,6 +468,8 @@ void serve_pos_receive_confirm(Serve_Context *sc) {
                 return;
             }
             if (nlines >= RECEIVE_MAX_LINES) {
+                sql_finalize(&st);
+                db_close(db);
                 receive_msg_page(sc, 400,
                     "Too many lines on this purchase order to receive in "
                     "one submission.");
@@ -467,6 +488,7 @@ void serve_pos_receive_confirm(Serve_Context *sc) {
         sql_finalize(&st);
     }
     if (nlines == 0) {
+        db_close(db);
         receive_msg_page(sc, 400,
             "No quantities entered: enter at least one line's quantity "
             "to receive stock.");
@@ -474,11 +496,16 @@ void serve_pos_receive_confirm(Serve_Context *sc) {
     }
 
     // ---- 3. one transaction: GRN + funnel moves + journal + PO status ---
-    if (!sql_txn_begin(db)) { serve_error(sc, 500); return; }
+    if (!sql_txn_begin(db)) {
+        db_close(db);
+        serve_error(sc, 500);
+        return;
+    }
 
     char grn_id[40] = {0}, grn_no[40] = {0};
     if (!webc_uuid(grn_id)) {
         sql_txn_rollback(db);
+        db_close(db);
         serve_error(sc, 500);
         return;
     }
@@ -486,6 +513,7 @@ void serve_pos_receive_confirm(Serve_Context *sc) {
         char tail[40] = {0};
         if (!webc_uuid(tail)) {
             sql_txn_rollback(db);
+            db_close(db);
             serve_error(sc, 500);
             return;
         }
@@ -730,14 +758,17 @@ void serve_pos_receive_confirm(Serve_Context *sc) {
 
     if (fail) {
         sql_txn_rollback(db);
+        db_close(db);
         receive_msg_page(sc, 400, fmsg);
         return;
     }
     if (!sql_txn_commit(db)) {
         sql_txn_rollback(db);
+        db_close(db);
         serve_error(sc, 500);
         return;
     }
+    db_close(db);
 
     http_render_redirect(sc, 303,
         temp_sprintf("/pos/receive?po=%.*s", (int) idv.count, idv.data));

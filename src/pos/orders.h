@@ -12,7 +12,6 @@ void serve_pos_orders_soft_delete(Serve_Context *sc);
 void serve_pos_orders_restore(Serve_Context *sc);
 void serve_pos_orders_delete(Serve_Context *sc);
 
-extern MD_Column md_orders_columns[];
-extern const size_t md_orders_columns_count;
+extern MD_Columns md_orders_columns;
 
 #endif // !POS_ORDERS_H_

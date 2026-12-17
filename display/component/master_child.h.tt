@@ -121,18 +121,18 @@
                             <c> 
                             switch (md_widget_kind(fw)) {
                             case MDW_IMG: {
-                            #include "./md_w_img.h"
+#                               include "./md_w_img.h"
                             } break;
                             case MDW_FK: {
-                            #include "./md_w_fk.h"
+#                               include "./md_w_fk.h"
                             } break;
                             case MDW_CHOICES: {
-                            #include "./md_w_choices.h"
+#                               include "./md_w_choices.h"
                             } break;
                             case MDW_TEXTAREA:
                             case MDW_INPUT:
                             default: {
-                            #include "./md_w_input.h"
+#                               include "./md_w_input.h"
                             } break;
                             } </c>
                     </div>
@@ -146,18 +146,20 @@
                         <c> 
                         switch (md_widget_kind(fw)) {
                         case MDW_IMG: {
-                        #include "./md_w_img.h"
+#                           include "./md_w_img.h"
                         } break;
                         case MDW_FK: {
-                        #include "./md_w_fk.h"
+#                           include "./md_w_fk.h"
                         } break;
                         case MDW_TEXTAREA: {
-                        #include "./md_w_textarea.h"
+#                           include "./md_w_textarea.h"
                         } break;
-                        case MDW_CHOICES:
+                        case MDW_CHOICES: {
+#                               include "./md_w_choices.h"
+                        } break;
                         case MDW_INPUT:
                         default: {
-                        #include "./md_w_input.h"
+#                           include "./md_w_input.h"
                         } break;
                         } </c>
                 </div>
@@ -192,11 +194,11 @@
                 <th class="py-1 pl-3 font-semibold">
                     &numero;
                 </th>
-                <c> for (size_t i = 0; i < config->column_count; ++i) { </c>
-                    <c> if (md_col_form_only(&config->columns[i])) continue; </c>
+                <c> for (size_t i = 0; i < config->cols.count; ++i) { </c>
+                    <c> if (md_col_form_only(&config->cols.items[i])) continue; </c>
                     <th class="py-1 pl-3 font-semibold">
-                        <c> ESCAPED(tr(config->columns[i].label,
-                                       config->columns[i].label)); </c>
+                        <c> ESCAPED(tr(config->cols.items[i].label,
+                                       config->cols.items[i].label)); </c>
                     </th>
                 <c> } </c>
                 <th class="py-1 pl-3 font-semibold">
@@ -223,28 +225,28 @@
                     <td data-label="№" class="pl-3 py-1 cat:text-gray-700 align-top">
                         <c> INT(page_info.offset + rc + 1); </c>
                     </td>
-                    <c> for (size_t cfg_colc = 0; cfg_colc < config->column_count; ++cfg_colc) { </c>
-                        <c> if (md_col_form_only(&config->columns[cfg_colc])) continue; </c>
-                        <td data-label="<c> ESCAPED(tr(config->columns[cfg_colc].label,
-                                                       config->columns[cfg_colc].label)); </c>"
+                    <c> for (size_t cfg_colc = 0; cfg_colc < config->cols.count; ++cfg_colc) { </c>
+                        <c> if (md_col_form_only(&config->cols.items[cfg_colc])) continue; </c>
+                        <td data-label="<c> ESCAPED(tr(config->cols.items[cfg_colc].label,
+                                                       config->cols.items[cfg_colc].label)); </c>"
                             class="pl-3 py-1 cat:text-gray-700">
                             <c>
-                            switch (md_cell_kind(&config->columns[cfg_colc])) {
+                            switch (md_cell_kind(&config->cols.items[cfg_colc])) {
                             case MDC_COMPOSITE: {
-                            #include "./md_cell_composite.h"
+#                               include "./md_cell_composite.h"
                             } break;
                             case MDC_CASCADE: {
-                            #include "./md_cell_cascade.h"
+#                               include "./md_cell_cascade.h"
                             } break;
                             case MDC_FK: {
-                            #include "./md_cell_fk.h"
+#                               include "./md_cell_fk.h"
                             } break;
                             case MDC_TEXTAREA: {
-                            #include "./md_cell_textarea.h"
+#                               include "./md_cell_textarea.h"
                             } break;
                             case MDC_PLAIN:
                             default: {
-                            #include "./md_cell_plain.h"
+#                               include "./md_cell_plain.h"
                             } break;
                             } </c>
                         </td>
@@ -354,9 +356,9 @@
                           data-md-master="<c> STR(rows->items[rc].id); </c>"
                           data-md-target="<c> STR(rows->items[rc].id); </c>"
                           class="flex flex-wrap gap-3 items-end">
-                    <c> for (size_t cfg_colc = 0; cfg_colc < config->column_count; ++cfg_colc) {
-                        const MD_Column *fw = &config->columns[cfg_colc];
-                        size_t val_idx      = md_col_slot(config->columns, cfg_colc);
+                    <c> for (size_t cfg_colc = 0; cfg_colc < config->cols.count; ++cfg_colc) {
+                        const MD_Column *fw = &config->cols.items[cfg_colc];
+                        size_t val_idx      = md_col_slot(config->cols.items, cfg_colc);
                         const char *raw     = NULL;
                         const char *fw_val  = NULL;
                         const char *fw_disp = NULL;
@@ -375,9 +377,9 @@
                         <div class="flex flex-col gap-1 min-w-35">
                             <c>
                             for (size_t ccfg_subcol = 0;
-                                 ccfg_subcol < config->columns[cfg_colc].subcol_count;
+                                 ccfg_subcol < config->cols.items[cfg_colc].subcol_count;
                                  ++ccfg_subcol) {
-                                fw           = &config->columns[cfg_colc].subcols[ccfg_subcol];
+                                fw           = &config->cols.items[cfg_colc].subcols[ccfg_subcol];
                                 raw          = rows->items[rc].values[val_idx + ccfg_subcol];
                                 fw_val       = raw ? raw : "";
                                 fw_disp      = NULL;
@@ -391,18 +393,18 @@
                                 <c> 
                                 switch (md_widget_kind(fw)) {
                                 case MDW_IMG: {
-                                #include "./md_w_img.h"
+#                                   include "./md_w_img.h"
                                 } break;
                                 case MDW_FK: {
-                                #include "./md_w_fk.h"
+#                                   include "./md_w_fk.h"
                                 } break;
                                 case MDW_CHOICES: {
-                                #include "./md_w_choices.h"
+#                                   include "./md_w_choices.h"
                                 } break;
                                 case MDW_TEXTAREA:
                                 case MDW_INPUT:
                                 default: {
-                                #include "./md_w_input.h"
+#                                   include "./md_w_input.h"
                                 } break;
                                 } </c>
                             <c> } </c>
@@ -420,16 +422,20 @@
                                 <c> 
                                 switch (md_widget_kind(fw)) {
                                 case MDW_IMG: {
-                                #include "./md_w_img.h"
+#                                   include "./md_w_img.h"
                                 } break;
                                 case MDW_FK: {
-                                #include "./md_w_fk.h"
+#                                   include "./md_w_fk.h"
                                 } break;
-                                case MDW_CHOICES:
-                                case MDW_TEXTAREA:
+                                case MDW_CHOICES: {
+#                                   include "./md_w_choices.h"
+                                } break;
+                                case MDW_TEXTAREA: {
+#                                   include "./md_w_textarea.h"
+                                } break;
                                 case MDW_INPUT:
                                 default: {
-                                #include "./md_w_input.h"
+#                                   include "./md_w_input.h"
                                 } break;
                                 } </c>
                         </div>
@@ -491,7 +497,9 @@
                             <c> } </c>
                         </div>
                         <c> for (size_t ti = 0; ti < config->children_count; ++ti) { </c>
-                            <c> #include "./md_child_tab.h" </c>
+                            <c>
+#                           include "./md_child_tab.h"
+                            </c>
                         <c> } </c>
                     </div>
                 </td>
@@ -502,12 +510,16 @@
 <c> if (fragment) { </c>
         </tbody>
     </table>
-    <c> #include "./pagination.h" </c>
+    <c>
+#   include "./pagination.h"
+    </c>
 </div>
 <c> } else { </c>
         </tbody>
     </table>
 </div>
-    <c> #include "./pagination.h" </c>
+    <c>
+#   include "./pagination.h"
+    </c>
 </div>
 <c> } </c>

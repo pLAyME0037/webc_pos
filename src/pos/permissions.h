@@ -12,7 +12,6 @@ void serve_pos_permissions_soft_delete(Serve_Context *sc);
 void serve_pos_permissions_restore(Serve_Context *sc);
 void serve_pos_permissions_delete(Serve_Context *sc);
 
-extern MD_Column md_permissions_columns[];
-extern const size_t md_permissions_columns_count;
+extern MD_Columns md_permissions_columns;
 
 #endif // !POS_PERMISSIONS_H_

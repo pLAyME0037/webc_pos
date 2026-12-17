@@ -17,7 +17,7 @@
 // ---- /people master column shape (composed in people.c) ----------------
 // Person name: first/last are the stored truth (0003 schema) and the two
 // form inputs; the list stacks them in one cell like /pos/staff.
-MD_Column md_users_columns[] = {
+MD_Columns md_users_columns = MD_COLS_INIT(
     MD_STACK("Name",
         MD_FIELD("first_name", "First", COL_TYPE_TEXT),
         MD_FIELD("last_name", "Last", COL_TYPE_TEXT)
@@ -38,8 +38,7 @@ MD_Column md_users_columns[] = {
         .label    = "Picture",
         .flags = COL_TYPE_IMG | MD_COL_NULLABLE
     },
-};
-const size_t md_users_columns_count = ARRAY_LEN(md_users_columns);
+);
 
 void render_users_page(Serve_Context *sc,
                        Users          users,
@@ -71,6 +70,15 @@ void render_users_edit_page(Serve_Context *sc, User user) {
 // =========================================================================
 // Data layer
 // =========================================================================
+
+static const Sql_Fields fields = SQL_FIELDS_INIT(
+    { "first_name",  SQLF_TEXT },
+    { "last_name",   SQLF_TEXT },
+    { "username",    SQLF_TEXT },
+    { "email",       SQLF_TEXT },
+    { "phone",       SQLF_TEXT },
+    { "profile_pic", FLD_OPT|SQLF_TEXT }
+);
 
 bool read_user_by_id(db_t *db, String_View id, User *out, bool *found) {
     bool result = true;
@@ -222,7 +230,7 @@ defer:
     return result;
 }
 
-bool create_user(db_t *db, String_View *fields, size_t count) {
+bool create_user(db_t *db, String_View *values, size_t count) {
     bool result = true;
 
     // 0007: phone is the required handle (NOT NULL UNIQUE) - the demo
@@ -230,12 +238,12 @@ bool create_user(db_t *db, String_View *fields, size_t count) {
     // keys (first/last name split since 0003), profile_pic rides the
     // optional slot.
     if (count < 6) return false;
-    String_View first_name  = fields[0];
-    String_View last_name   = fields[1];
-    String_View username    = fields[2];
-    String_View email       = fields[3];
-    String_View phone       = fields[4];
-    String_View profile_pic = fields[5];
+    String_View first_name  = values[0];
+    String_View last_name   = values[1];
+    String_View username    = values[2];
+    String_View email       = values[3];
+    String_View phone       = values[4];
+    String_View profile_pic = values[5];
     sql_stmt stmt = {0};
     // Conflict handling is the dialect-specific part (uuid PKs never collide
     // in practice, so MySQL/Postgres just insert).
@@ -265,15 +273,15 @@ defer:
     return result;
 }
 
-bool update_user(db_t *db, String_View *fields, size_t count, String_View id) {
+bool update_user(db_t *db, String_View *values, size_t count, String_View id) {
     bool result = true;
     if (count < 6) return false;
-    String_View first_name  = fields[0];
-    String_View last_name   = fields[1];
-    String_View username    = fields[2];
-    String_View email       = fields[3];
-    String_View phone       = fields[4];
-    String_View profile_pic = fields[5];
+    String_View first_name  = values[0];
+    String_View last_name   = values[1];
+    String_View username    = values[2];
+    String_View email       = values[3];
+    String_View phone       = values[4];
+    String_View profile_pic = values[5];
     sql_stmt stmt = {0};
     // profile_pic is kept as-is when the form did not carry a new file
     // (value NULL or empty), so editing name/email never wipes the picture.
@@ -333,11 +341,9 @@ defer:
 // profile_pic is optional: the /people master form has no file input, so a
 // missing key binds NULL (fresh pic); the real upload forms still carry it.
 // phone is required (0007) - every users form carries the input.
-static const char *fields[] = { "first_name", "last_name", "username", "email", "phone" };
-static const char *opt_fields[] = { "profile_pic" };
 
 SERVE_READ(users, Users);
-SERVE_CREATE(users, user, fields, opt_fields);
-SERVE_UPDATE(users, user, fields, opt_fields);
+SERVE_CREATE(users, user, fields);
+SERVE_UPDATE(users, user, fields);
 SERVE_EDIT(users, user, Users, User);
 SERVE_DELETE(users, user);

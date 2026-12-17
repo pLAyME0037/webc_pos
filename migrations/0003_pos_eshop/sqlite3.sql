@@ -878,3 +878,4 @@ FROM villages v
 JOIN communes c ON v.commune_id = c.id
 JOIN districts d ON c.district_id = d.id
 JOIN provinces p ON d.province_id = p.id;
+

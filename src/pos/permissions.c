@@ -5,8 +5,13 @@
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
-#include "src/pos/pos_util.h"
 #include "src/http/utils.h"
+
+static const Sql_Fields prm_fields = SQL_FIELDS_INIT(
+    { "perm_code",   SQLF_TEXT },
+    { "perm_name",   FLD_NONEMPTY|SQLF_TEXT },
+    { "module_name", SQLF_TEXT },
+);
 
 // =========================================================================
 // /pos/permissions: permission catalogue, master-only. created_at is the
@@ -14,17 +19,9 @@
 // -pedantic); it rides its column default like everywhere else.
 // =========================================================================
 
-MD_Column md_permissions_columns[] = {
-    { .name = "perm_code", .label = "Code", .flags = COL_TYPE_TEXT },
-    { .name = "perm_name", .label = "Name", .flags = COL_TYPE_TEXT },
-    { .name = "module_name", .label = "Module", .flags = COL_TYPE_TEXT },
-    { .name = "created_at", .label = "Since", .flags = COL_TYPE_DATE | MD_COL_COMPUTED },
-};
-const size_t md_permissions_columns_count = ARRAY_LEN(md_permissions_columns);
-
 // DB mutations only -- list loading lives in the master_child engine.
-static bool create_permission(db_t *db, String_View *fields, size_t count) {
-    if (count < 4) return false;
+static bool create_permission(db_t *db, String_View *values, size_t count) {
+    if (count < prm_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO permissions (perm_code, perm_name, "
                          "module_name) VALUES (?, ?, ?);",
@@ -33,22 +30,16 @@ static bool create_permission(db_t *db, String_View *fields, size_t count) {
         [SQL_POSTGRES] = "INSERT INTO permissions (perm_code, perm_name, "
                          "module_name) VALUES ($1, $2, $3);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    for (int i = 1; i <= 3; ++i) {
-        if (!sql_bind(&stmt, i, SQL_SV(fields[i - 1]))) return_defer(false);
-    }
-    if (!sql_final_step(&stmt))                 return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        SQL_SV(values[2]));
 }
 
-static bool update_permission(db_t *db, String_View *fields, size_t count,
+static bool update_permission(db_t *db, String_View *values, size_t count,
                               String_View id)
 {
-    if (count < 4) return false;
+    if (count < prm_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE permissions SET "
                          "perm_code = COALESCE(NULLIF(?, ''), perm_code), "
@@ -66,17 +57,11 @@ static bool update_permission(db_t *db, String_View *fields, size_t count,
                          "module_name = COALESCE(NULLIF($3, ''), module_name) "
                          "WHERE id = $4;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    for (int i = 1; i <= 3; ++i) {
-        if (!sql_bind(&stmt, i, SQL_SV(fields[i - 1]))) return_defer(false);
-    }
-    if (!sql_bind(&stmt, 4, SQL_SV(id)))        return_defer(false);
-    if (!sql_final_step(&stmt))                 return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        SQL_SV(values[2]),
+        SQL_SV(id));
 }
 
 static bool soft_delete_permission(db_t *db, String_View id) {
@@ -87,14 +72,8 @@ static bool soft_delete_permission(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE permissions SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE permissions SET deleted_at = now() WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 static bool restore_permission(db_t *db, String_View id) {
@@ -103,14 +82,8 @@ static bool restore_permission(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE permissions SET deleted_at = NULL WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE permissions SET deleted_at = NULL WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 void serve_pos_permissions(Serve_Context *sc) {
@@ -119,15 +92,17 @@ void serve_pos_permissions(Serve_Context *sc) {
         .title          = "Permissions",
         .id_column      = "id",
         .crud_path      = "/pos/permissions",
-        .columns        = md_permissions_columns,
-        .column_count   = md_permissions_columns_count,
+        .cols           = MD_COLS(
+            { .name = "perm_code",   .label = "Code",   .flags = COL_TYPE_TEXT },
+            { .name = "perm_name",   .label = "Name",   .flags = COL_TYPE_TEXT },
+            { .name = "module_name", .label = "Module", .flags = COL_TYPE_TEXT },
+            { .name = "created_at",  .label = "Since",  .flags = COL_TYPE_DATE | MD_COL_COMPUTED },
+        ),
         .soft_delete    = 1,
     };
     serve_master_child(sc, &config);
 }
 
-static const char *prm_fields[] = { "perm_code", "perm_name", "module_name" };
-static const char *prm_opt_fields[] = { "created_at" };
-SERVE_CREATE(pos_permissions, permission, prm_fields, prm_opt_fields)
-SERVE_UPDATE(pos_permissions, permission, prm_fields, prm_opt_fields)
+SERVE_CREATE(pos_permissions, permission, prm_fields)
+SERVE_UPDATE(pos_permissions, permission, prm_fields)
 SERVE_SOFT_DELETE(pos_permissions, permission)

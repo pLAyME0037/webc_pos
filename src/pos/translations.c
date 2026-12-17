@@ -3,8 +3,21 @@
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
-#include "src/pos/pos_util.h"
 #include "src/http/utils.h"
+
+enum {
+    TRN_TRANS_KEY, TRN_TRANS_VALUE, TRN_LANGUAGE_ID, TRN_COUNT
+};
+
+static const Sql_Fields trn_fields = SQL_FIELDS_INIT(
+
+    [TRN_TRANS_KEY] = { "trans_key", SQLF_TEXT },
+    [TRN_TRANS_VALUE] = { "trans_value", SQLF_TEXT },
+    [TRN_LANGUAGE_ID] = { "language_id", FLD_OPT|SQLF_NULL_EMPTY },
+
+);
+
+
 
 // =========================================================================
 // translations rows: created/edited from the /pos/i18n Strings child tab
@@ -13,8 +26,8 @@
 // moves (child fk, query echo on update).
 // =========================================================================
 
-static bool create_translation(db_t *db, String_View *fields, size_t count) {
-    if (count < 3) return false;
+static bool create_translation(db_t *db, String_View *values, size_t count) {
+    if (count < trn_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO translations "
                          "(language_id, trans_key, trans_value) "
@@ -26,22 +39,16 @@ static bool create_translation(db_t *db, String_View *fields, size_t count) {
                          "(language_id, trans_key, trans_value) "
                          "VALUES ($1, $2, $3);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
-    if (!sql_bind(&stmt, 1, sql_fgsv(fields[2]))) return_defer(false);  // language
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[0])))   return_defer(false);  // key
-    if (!sql_bind(&stmt, 3, SQL_SV(fields[1])))   return_defer(false);  // value
-    if (!sql_final_step(&stmt))                   return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        sql_field_val(&trn_fields.items[TRN_LANGUAGE_ID], values[2]),
+        sql_field_val(&trn_fields.items[TRN_TRANS_KEY], values[0]),
+        sql_field_val(&trn_fields.items[TRN_TRANS_VALUE], values[1]));
 }
 
-static bool update_translation(db_t *db, String_View *fields, size_t count,
+static bool update_translation(db_t *db, String_View *values, size_t count,
                                String_View id)
 {
-    if (count < 3) return false;
+    if (count < trn_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE translations SET "
                          "trans_key = COALESCE(NULLIF(?, ''), trans_key), "
@@ -56,16 +63,10 @@ static bool update_translation(db_t *db, String_View *fields, size_t count,
                          "trans_value = COALESCE(NULLIF($2, ''), trans_value) "
                          "WHERE id = $3;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))  return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(fields[0]))) return_defer(false);
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[1]))) return_defer(false);
-    if (!sql_bind(&stmt, 3, SQL_SV(id)))        return_defer(false);
-    if (!sql_final_step(&stmt))                 return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        SQL_SV(id));
 }
 
 static bool soft_delete_translation(db_t *db, String_View id) {
@@ -76,14 +77,8 @@ static bool soft_delete_translation(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE translations SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE translations SET deleted_at = now() WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 static bool restore_translation(db_t *db, String_View id) {
@@ -92,18 +87,10 @@ static bool restore_translation(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE translations SET deleted_at = NULL WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE translations SET deleted_at = NULL WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
-static const char *trn_fields[] = { "trans_key", "trans_value" };
-static const char *trn_opt_fields[] = { "language_id" };
-SERVE_CREATE(pos_translations, translation, trn_fields, trn_opt_fields)
-SERVE_UPDATE(pos_translations, translation, trn_fields, trn_opt_fields)
+SERVE_CREATE(pos_translations, translation, trn_fields)
+SERVE_UPDATE(pos_translations, translation, trn_fields)
 SERVE_SOFT_DELETE(pos_translations, translation)

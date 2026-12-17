@@ -12,13 +12,12 @@
 void serve_people(Serve_Context *sc) {
     MD_ChildTab children[] = {
         {
-            .table        = "notes",
-            .title        = "Notes",
-            .fk_column    = "user_id",
-            .id_column    = "id",
-            .crud_path    = "/notes",
-            .columns      = md_notes_columns,
-            .column_count = md_notes_columns_count,
+            .table     = "notes",
+            .title     = "Notes",
+            .fk_column = "user_id",
+            .id_column = "id",
+            .crud_path = "/notes",
+            .cols      = md_notes_columns,
         },
     };
     MD_MasterConfig config = {
@@ -26,8 +25,7 @@ void serve_people(Serve_Context *sc) {
         .title          = "Users",
         .id_column      = "id",
         .crud_path      = "/users",
-        .columns        = md_users_columns,
-        .column_count   = md_users_columns_count,
+        .cols           = md_users_columns,
         .children       = children,
         .children_count = ARRAY_LEN(children),
     };

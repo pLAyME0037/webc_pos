@@ -13,7 +13,6 @@ void serve_pos_staff_update(Serve_Context *sc);
 void serve_pos_staff_soft_delete(Serve_Context *sc);
 void serve_pos_staff_restore(Serve_Context *sc);
 
-extern MD_Column md_staff_columns[];
-extern const size_t md_staff_columns_count;
+extern MD_Columns md_staff_columns;
 
 #endif // !POS_STAFF_H_

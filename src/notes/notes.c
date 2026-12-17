@@ -18,7 +18,7 @@
 #include "src/db/db.h"
 
 // ---- /people child column shape (composed in people.c) -----------------
-MD_Column md_notes_columns[] = {
+MD_Columns md_notes_columns = MD_COLS_INIT(
     {
         .name     = "title",
         .label    = "Title",
@@ -32,8 +32,7 @@ MD_Column md_notes_columns[] = {
         .label    = "Created",
         .flags = COL_TYPE_DATE | MD_COL_COMPUTED
     },
-};
-const size_t md_notes_columns_count = ARRAY_LEN(md_notes_columns);
+);
 
 void render_notes_page(Serve_Context *sc,
                        Notes          notes,
@@ -231,6 +230,12 @@ void serve_notes_api(Serve_Context *sc) {
 // =========================================================================
 // Data layer
 // =========================================================================
+
+static const Sql_Fields fields = SQL_FIELDS_INIT(
+    { "title",   SQLF_TEXT },
+    { "body",    SQLF_TEXT },
+    { "user_id", FLD_OPT|SQLF_TEXT }
+);
 
 bool read_note_by_id(db_t *db, String_View id, Note *out, bool *found) {
     bool result = true;
@@ -439,14 +444,12 @@ defer:
     return result;
 }
 
-static const char *fields[] = { "title", "body" };
 // Optional: written only on create; the /people child form supplies it as
 // ?user_id=<uuid>, the plain /notes form and the JSON API leave it NULL.
 // Updates never touch user_id (update_note reads only title/body).
-static const char *opt_fields[] = { "user_id" };
 
 SERVE_READ(notes, Notes);
-SERVE_CREATE(notes, note, fields, opt_fields);
-SERVE_UPDATE(notes, note, fields, opt_fields);
+SERVE_CREATE(notes, note, fields);
+SERVE_UPDATE(notes, note, fields);
 SERVE_EDIT(notes, note, Notes, Note);
 SERVE_DELETE(notes, note);

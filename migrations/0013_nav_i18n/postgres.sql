@@ -85,5 +85,5 @@ INSERT INTO translations (language_id, trans_key, trans_value) VALUES
     ('lang_en', 'nav.Notes', 'Notes'),
     ('lang_en', 'nav.People', 'People'),
     ('lang_en', 'nav.Version', 'Version'),
-    ('lang_en', 'nav.API', 'API');
+    ('lang_en', 'nav.API', 'API'),
 ON CONFLICT DO NOTHING;

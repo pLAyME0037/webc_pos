@@ -52,6 +52,102 @@ typedef struct {
 #define SQL_I(x)  ((sql_val) { .kind = SQL_VAL_I, .i = (long long) (x) })
 #define SQL_NIL() ((sql_val) { .kind = SQL_VAL_NIL })
 
+/* -- form-field declarator ------------------------------------------------
+ * One Sql_Fields table per form feeds extraction (SERVE_EXTRACT_FIELDS),
+ * the INSERT bind conversion (sql_field_val) and the error label (name).
+ *
+ *     enum { PRD_NAME, PRD_SKU, PRD_COUNT };
+ *     static const Sql_Fields prd_fields = SQL_FIELDS_INIT(
+ *         [PRD_NAME] = { "name", SQLF_TEXT },
+ *         [PRD_SKU]  = { "sku",  FLD_OPT|SQLF_NULL_EMPTY },
+ *     );
+ *
+ * values[] inside create/update functions is filled in table order, so
+ * values[PRD_SKU] is correct even when the SQL placeholder order differs. */
+
+// Value conversions for form fields. INSERT binds go through the table's
+// .conv; an UPDATE binds raw text when its SQL carries
+// COALESCE(NULLIF(?,''), col) and calls these directly when it does not
+// (7 modules rely on that - check the SQL text before "simplifying").
+static inline sql_val sql_text(String_View sv) {
+    return SQL_SV(sv);  // data NULL -> SQL NULL, "" stays ""
+}
+
+static inline sql_val sql_null_if_empty(String_View sv) {
+   if (sv.count != 0) {
+       return SQL_SV(sv);
+   }
+   return SQL_NIL();
+}
+
+static inline sql_val sql_int_if_empty(String_View sv) {
+     if (!sv.count) return SQL_I(0);
+    if (sv.count >= 32) return SQL_I(0);
+    char buf[32];
+    memcpy(buf, sv.data, sv.count);
+    buf[sv.count] = '\0';
+    errno = 0;
+    char *end = NULL;
+     // strtoll -> SQL_I, not SQL_SV: postgres resolves the parameter type
+     // from the target column and rejects a text value on INTEGER.
+    long long v = strtoll(buf, &end, 10);
+    if (errno == ERANGE || end == buf || *end != '\0') return SQL_I(0);
+    return SQL_I(v);
+ }
+
+// For UPDATE of integer/bigint columns paired with COALESCE(?, col):
+// empty or non-integer binds SQL NULL so the existing column value stays.
+static inline sql_val sql_null_or_int(String_View sv) {
+    if (!sv.count) return SQL_NIL();
+    if (sv.count >= 32) return SQL_NIL();
+    char buf[32];
+    memcpy(buf, sv.data, sv.count);
+    buf[sv.count] = '\0';
+    errno = 0;
+    char *end = NULL;
+    long long v = strtoll(buf, &end, 10);
+    if (errno == ERANGE || end == buf || *end != '\0') return SQL_NIL();
+    return SQL_I(v);
+}
+
+typedef enum {
+    SQLF_TEXT       = 0, // sql_text: NULL data -> SQL NULL, "" stays ""
+    SQLF_NULL_EMPTY = 1, // sql_null_if_empty: "" -> SQL NULL
+    SQLF_INT0       = 2, // sql_int_if_empty: "" -> SQL_I(0), else strtoll
+    SQLF_INT_NULL   = 3, // sql_null_or_int: "" -> SQL NULL, else strtoll
+} Sql_Fld_Kind;
+
+#define SQLF_KIND_MASK 0x07u
+#undef FLD_OPT
+#undef FLD_NONEMPTY
+#define FLD_OPT        (1u << 3)
+#define FLD_NONEMPTY   (1u << 4)
+
+typedef struct {
+    const char   *name;   // form key + error label
+    unsigned      flags;
+} Sql_Field;
+
+typedef struct {
+   const Sql_Field *items;
+   size_t           count;
+} Sql_Fields;
+
+#define SQL_FIELDS_INIT(...) {                                                \
+    .items = (const Sql_Field[]) { __VA_ARGS__ },                             \
+    .count = sizeof((const Sql_Field[]) { __VA_ARGS__ }) / sizeof(Sql_Field), \
+}
+#define SQL_FIELDS(...) ((Sql_Fields) SQL_FIELDS_INIT(__VA_ARGS__))
+
+static inline sql_val sql_field_val(const Sql_Field *f, String_View sv) {
+   switch ((Sql_Fld_Kind) (f->flags & SQLF_KIND_MASK)) {
+   case SQLF_TEXT:       return sql_text(sv);
+   case SQLF_NULL_EMPTY: return sql_null_if_empty(sv);
+   case SQLF_INT0:       return sql_int_if_empty(sv);
+   case SQLF_INT_NULL:   return sql_null_or_int(sv);
+   }
+   return sql_text(sv);
+}
 typedef struct db_t     db_t;
 typedef struct sql_stmt sql_stmt;
 
@@ -102,6 +198,7 @@ struct db_t {
 struct sql_stmt {
     db_t *db;
     void *stmt;                  // driver-private statement
+    int next_bind;               // auto-incremented 1-based slot for sql_bind_next
 };
 
 /* -- lifecycle ------------------------------------------------------------
@@ -133,12 +230,28 @@ static inline bool sql_prepare(db_t *db, const char *query, sql_stmt *out) {
     if (!db || !db->drv || !out) return false;
     out->db = db;
     out->stmt = NULL;
+    out->next_bind = 0;
     if (!db->drv->prepare(db, query, out)) {
         nob_log(NOB_ERROR, "sql_prepare: %s: %s", query, db_errmsg(db));
         return false;
     }
     return true;
 }
+
+bool sql_exec_v(db_t *db, const char *query, const sql_val *args, size_t nargs);
+bool sql_exec_fields(db_t *db, const char *query, const Sql_Fields *f,
+                     const String_View *vals, size_t nvals);
+bool sql_prepare_bind_v(db_t *db, const char *query, sql_stmt *out,
+                        const sql_val *args, size_t nargs);
+
+#define sql_exec0(db, q) sql_exec_v((db), (q), NULL, 0)
+#define sql_exec(db, q, ...)                                                  \
+    sql_exec_v((db), (q), (const sql_val[]) { __VA_ARGS__ },                  \
+               sizeof((const sql_val[]) { __VA_ARGS__ }) / sizeof(sql_val))
+
+#define sql_prepare_bind(db, q, out, ...)                                     \
+    sql_prepare_bind_v((db), (q), (out), (const sql_val[]) { __VA_ARGS__ },   \
+                       sizeof((const sql_val[]) { __VA_ARGS__ }) / sizeof(sql_val))
 
 static inline Sql_Step sql_step(sql_stmt *stmt) {
     if (!stmt || !stmt->db || !stmt->db->drv || !stmt->stmt) return SQL_ERROR;
@@ -185,6 +298,12 @@ static inline bool sql_bind(sql_stmt *stmt, int index, sql_val value) {
         return false;
     }
     return true;
+}
+
+static inline bool sql_bind_next(sql_stmt *stmt, sql_val value) {
+    if (!stmt) return false;
+    stmt->next_bind += 1;
+    return sql_bind(stmt, stmt->next_bind, value);
 }
 
 // Steps a statement that must produce no rows (INSERT/UPDATE/DELETE/DDL).
