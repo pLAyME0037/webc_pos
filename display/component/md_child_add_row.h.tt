@@ -5,8 +5,8 @@
                                        rows->items[rc].id);
     const char *fw_cls = "w-full px-0.5 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700";
     const char *fw_imglabel = "relative inline-flex items-center gap-1 px-2 py-1 text-xs border cat:border-gray-300 cat:bg-gray-50 cat:hover:bg-gray-300 cat:text-gray-700 cursor-pointer";
-    for (size_t cci = 0; cci < config->children[ti].column_count; ++cci) {
-        const MD_Column *ccol = &config->children[ti].columns[cci];
+    for (size_t cci = 0; cci < config->children[ti].cols.count; ++cci) {
+        const MD_Column *ccol = &config->children[ti].cols.items[cci];
     </c>
     <td data-label="<c> ESCAPED(tr(ccol->label, ccol->label)); </c>"
         class="p-1">

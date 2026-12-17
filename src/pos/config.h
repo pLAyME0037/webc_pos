@@ -11,7 +11,6 @@ void serve_pos_config_update(Serve_Context *sc);
 void serve_pos_config_soft_delete(Serve_Context *sc);
 void serve_pos_config_restore(Serve_Context *sc);
 
-extern MD_Column md_configs_columns[];
-extern const size_t md_configs_columns_count;
+extern MD_Columns md_configs_columns;
 
 #endif // !POS_CONFIG_H_

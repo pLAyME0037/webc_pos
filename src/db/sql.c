@@ -16,6 +16,56 @@ extern const Sql_Driver drv_sqlite;
 extern const Sql_Driver drv_mysql;
 extern const Sql_Driver drv_postgres;
 
+bool sql_exec_v(db_t *db, const char *query, const sql_val *args, size_t nargs) {
+    if (!db || !query) return false;
+    sql_stmt stmt = {0};
+    if (!sql_prepare(db, query, &stmt)) return false;
+    bool ok = true;
+    for (size_t i = 0; i < nargs; ++i) {
+        if (!sql_bind_next(&stmt, args[i])) {
+            ok = false;
+            break;
+        }
+    }
+    if (ok && !sql_final_step(&stmt)) {
+        ok = false;
+    }
+    sql_finalize(&stmt);
+    return ok;
+}
+
+bool sql_exec_fields(db_t *db, const char *query, const Sql_Fields *f,
+                     const String_View *vals, size_t nvals)
+{
+    if (!db || !query || !f || !vals || nvals < f->count) return false;
+    sql_stmt stmt = {0};
+    if (!sql_prepare(db, query, &stmt)) return false;
+    bool ok = true;
+    for (size_t i = 0; i < f->count; ++i) {
+        if (!sql_bind_next(&stmt, sql_field_val(&f->items[i], vals[i]))) {
+            ok = false;
+            break;
+        }
+    }
+    if (ok && !sql_final_step(&stmt)) {
+        ok = false;
+    }
+    sql_finalize(&stmt);
+    return ok;
+}
+
+bool sql_prepare_bind_v(db_t *db, const char *query, sql_stmt *out,
+                        const sql_val *args, size_t nargs)
+{
+    if (!sql_prepare(db, query, out)) return false;
+    for (size_t i = 0; i < nargs; ++i) {
+        if (!sql_bind_next(out, args[i])) {
+            sql_finalize(out);
+            return false;
+        }
+    }
+    return true;
+}
 db_t *db_open(sql_lang_t lang, const char *dsn) {
     if (!dsn || !dsn[0]) return NULL;
 

@@ -3,45 +3,29 @@
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
-#include "src/pos/pos_util.h"
 #include "src/pos/products.h"
 #include "src/http/utils.h"
+
+static const Sql_Fields cat_fields = SQL_FIELDS_INIT(
+    { "cat_code",  SQLF_TEXT },
+    { "name",      SQLF_TEXT },
+    { "parent_id", FLD_OPT|SQLF_NULL_EMPTY },
+);
 
 // =========================================================================
 // /pos/categories: code + name + self-FK parent, products as child tab.
 // =========================================================================
 
-MD_Column md_categories_columns[] = {
-    {
-        .name     = "cat_code",
-        .label    = "Code",
-        .flags    = COL_TYPE_TEXT
-    }, {
-        .name     = "name",
-        .label    = "Name",
-        .flags = COL_TYPE_TEXT
-    }, {
-        .name     = "parent_id",
-        .label    = "Parent",
-        .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
-        .fk_table = "categories",
-        .fk_label = "name"
-    }, {
-        .name     = "created_at",
-        .label    = "Created",
-        .flags = COL_TYPE_DATE | MD_COL_COMPUTED
-    },
-
-    // MD_FIELD("cat_code", "Code", COL_TYPE_TEXT),
-    // MD_FIELD("name", "Name", COL_TYPE_TEXT),
-    // MD_FK("parent_id", "Parent", "categories", "name", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
-    // MD_FIELD("created_at", "Created", COL_TYPE_DATE | MD_COL_COMPUTED),
-};
-const size_t md_categories_columns_count = ARRAY_LEN(md_categories_columns);
+MD_Columns md_categories_columns = MD_COLS_INIT(
+    MD_FIELD("cat_code", "Code", COL_TYPE_TEXT),
+    MD_FIELD("name", "Name", COL_TYPE_TEXT),
+    MD_FK("parent_id", "Parent", "categories", "name", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
+    MD_FIELD("created_at", "Created", COL_TYPE_DATE | MD_COL_COMPUTED),
+);
 
 // DB mutations only -- list loading lives in the master_child engine.
-static bool create_category(db_t *db, String_View *fields, size_t count) {
-    if (count < 3) return false;
+static bool create_category(db_t *db, String_View *values, size_t count) {
+    if (count < cat_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO categories "
                          "(cat_code, name, parent_id) VALUES (?, ?, ?);",
@@ -50,24 +34,18 @@ static bool create_category(db_t *db, String_View *fields, size_t count) {
         [SQL_POSTGRES] = "INSERT INTO categories "
                          "(cat_code, name, parent_id) VALUES ($1, $2, $3);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(fields[0])))   return_defer(false);
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[1])))   return_defer(false);
-    if (!sql_bind(&stmt, 3, sql_fgsv(fields[2]))) return_defer(false);
-    if (!sql_final_step(&stmt))                   return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        sql_field_val(&cat_fields.items[0], values[0]),
+        sql_field_val(&cat_fields.items[1], values[1]),
+        sql_field_val(&cat_fields.items[2], values[2]));
 }
 
 // COALESCE(NULLIF(?,''), col): empty keeps the stored value, so a form
 // that does not carry a column (child edits) cannot blank it.
-static bool update_category(db_t *db, String_View *fields, size_t count,
+static bool update_category(db_t *db, String_View *values, size_t count,
                             String_View id)
 {
-    if (count < 3) return false;
+    if (count < cat_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE categories SET "
                          "cat_code = COALESCE(NULLIF(?, ''), cat_code), "
@@ -85,17 +63,11 @@ static bool update_category(db_t *db, String_View *fields, size_t count,
                          "parent_id = COALESCE(NULLIF($3, ''), parent_id) "
                          "WHERE id = $4;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    for (int i = 1; i <= 3; ++i) {
-        if (!sql_bind(&stmt, i, SQL_SV(fields[i - 1]))) return_defer(false);
-    }
-    if (!sql_bind(&stmt, 4, SQL_SV(id))) return_defer(false);
-    if (!sql_final_step(&stmt))          return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        SQL_SV(values[2]),
+        SQL_SV(id));
 }
 
 static bool soft_delete_category(db_t *db, String_View id) {
@@ -107,14 +79,8 @@ static bool soft_delete_category(db_t *db, String_View id) {
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE categories SET deleted_at = now() WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 static bool restore_category(db_t *db, String_View id) {
@@ -123,14 +89,8 @@ static bool restore_category(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE categories SET deleted_at = NULL WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE categories SET deleted_at = NULL WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 static bool delete_category(db_t *db, String_View id) {
@@ -139,14 +99,8 @@ static bool delete_category(db_t *db, String_View id) {
         [SQL_MYSQL]    = "DELETE FROM categories WHERE id = ?;",
         [SQL_POSTGRES] = "DELETE FROM categories WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 void serve_pos_categories(Serve_Context *sc) {
@@ -159,8 +113,7 @@ void serve_pos_categories(Serve_Context *sc) {
             .fk_column    = "category_id",
             .id_column    = "id",
             .crud_path    = "/pos/products",
-            .columns      = md_products_child_columns,
-            .column_count = md_products_child_columns_count,
+            .cols         = md_products_child_columns,
             .soft_delete  = 1,
         },
     };
@@ -169,8 +122,7 @@ void serve_pos_categories(Serve_Context *sc) {
         .title          = "Categories",
         .id_column      = "id",
         .crud_path      = "/pos/categories",
-        .columns        = md_categories_columns,
-        .column_count   = md_categories_columns_count,
+        .cols           = md_categories_columns,
         .children       = children,
         .children_count = ARRAY_LEN(children),
         .soft_delete    = 1,
@@ -180,10 +132,8 @@ void serve_pos_categories(Serve_Context *sc) {
 
 // The SERVE_* macros require an opt array; parent_id is read from the
 // body (the only form that writes categories) or the query string.
-static const char *cat_fields[] = { "cat_code", "name" };
-static const char *cat_opt_fields[] = { "parent_id" };
-SERVE_CREATE(pos_categories, category, cat_fields, cat_opt_fields)
-SERVE_UPDATE(pos_categories, category, cat_fields, cat_opt_fields)
+SERVE_CREATE(pos_categories, category, cat_fields)
+SERVE_UPDATE(pos_categories, category, cat_fields)
 SERVE_SOFT_DELETE(pos_categories, category)
 SERVE_DELETE(pos_categories, category)
 

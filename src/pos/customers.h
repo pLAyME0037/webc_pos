@@ -13,7 +13,6 @@ void serve_pos_customers_soft_delete(Serve_Context *sc);
 void serve_pos_customers_restore(Serve_Context *sc);
 void serve_pos_customers_delete(Serve_Context *sc);
 
-extern MD_Column md_customers_columns[];
-extern const size_t md_customers_columns_count;
+extern MD_Columns md_customers_columns;
 
 #endif // !POS_CUSTOMERS_H_

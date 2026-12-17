@@ -7,6 +7,5 @@
  * forms' query string). Write routes only -- no master page. Append-only
  * financial history: no delete/restore (stock_ledger has no deleted_at). */
 void serve_pos_ledger_create(Serve_Context *sc);
-void serve_pos_ledger_update(Serve_Context *sc);
 
 #endif // !POS_LEDGER_H_

@@ -5,10 +5,31 @@
 
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
-#include "src/pos/pos_util.h"
 #include "src/layout/header.h"
 #include "src/layout/footer.h"
 #include "src/http/utils.h"
+
+static const Sql_Fields dict_fields = SQL_FIELDS_INIT(
+    { "category",   SQLF_TEXT },
+    { "code",       SQLF_TEXT },
+    { "label",      SQLF_TEXT },
+    { "sort_order", FLD_OPT|SQLF_INT0 }
+);
+
+static const Sql_Fields usr_fields = SQL_FIELDS_INIT(
+    { "phone",             SQLF_TEXT },
+    { "first_name",        SQLF_TEXT },
+    { "last_name",         SQLF_TEXT },
+    { "username",          SQLF_TEXT },
+    { "email",             SQLF_TEXT },
+    { "profile_pic",       FLD_OPT|SQLF_TEXT },
+    { "status",            FLD_OPT|SQLF_TEXT },
+    { "customer_id",       FLD_OPT|SQLF_TEXT },
+    { "org_unit_id",       FLD_OPT|SQLF_TEXT },
+    { "village_id",        FLD_OPT|SQLF_TEXT },
+    { "user_type_dict_id", FLD_OPT|SQLF_TEXT },
+    { "gender",            FLD_OPT|SQLF_TEXT }
+);
 
 // =========================================================================
 // /pos/users: avatar cell (profile_pic, name, username) + email.
@@ -21,7 +42,7 @@
 // username + account status, type & gender stack, and the display-only
 // activity stamps. Status/gender are INTEGER in storage (0003) - each
 // sub-column's read_sql maps them back to the label the form posts.
-MD_Column md_pos_users_columns[] = {
+MD_Columns md_pos_users_columns = MD_COLS_INIT(
     MD_AVATAR("User",
         MD_FIELD("profile_pic", "Photo", COL_TYPE_IMG | MD_COL_NULLABLE),
         MD_FIELD("first_name", "First Name", COL_TYPE_TEXT),
@@ -58,16 +79,16 @@ MD_Column md_pos_users_columns[] = {
         MD_FIELD("updated_at", "Edited", COL_TYPE_DATE),
         MD_FIELD("deleted_at", "Deleted", COL_TYPE_DATE)
     ),
-};
-const size_t md_pos_users_columns_count = ARRAY_LEN(md_pos_users_columns);
+);
 
-static bool create_pos_user(db_t *db, String_View *fields, size_t count) {
-    if (count < 12) return false;
+static bool create_pos_user(db_t *db, String_View *values, size_t count) {
+    if (count < usr_fields.count) return false;
     // Plain INSERT (not OR REPLACE): a colliding username/phone must fail
     // loudly instead of silently dropping the other row. Field order is
-    // usr_fields {phone, first_name, last_name, username, email} then
-    // usr_opt_fields {profile_pic, status, customer_id, org_unit_id,
-    // village_id, user_type_dict_id, gender}. phone (values[0]) must be
+    // the usr_fields table: required phone/first_name/last_name/
+    // username/email, then FLD_OPT profile_pic, status, customer_id,
+    // org_unit_id, village_id, user_type_dict_id, gender. phone
+    // (values[0]) must be
     // non-empty - the SERVE_* 400 guard enforces it. email/profile_pic/
     // fks store NULL when blank (0007: email is optional, only filled on
     // deliberate account creation); status/gender are the 0003 INTEGER
@@ -114,22 +135,25 @@ static bool create_pos_user(db_t *db, String_View *fields, size_t count) {
                           "WHEN 'FEMALE' THEN 0 WHEN 'NON' THEN -1 "
                           "ELSE 1 END);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    for (int i = 1; i <= 12; ++i) {
-        if (!sql_bind(&stmt, i, SQL_SV(fields[i - 1]))) return_defer(false);
-    }
-    if (!sql_final_step(&stmt)) return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        SQL_SV(values[2]),
+        SQL_SV(values[3]),
+        SQL_SV(values[4]),
+        SQL_SV(values[5]),
+        SQL_SV(values[6]),
+        SQL_SV(values[7]),
+        SQL_SV(values[8]),
+        SQL_SV(values[9]),
+        SQL_SV(values[10]),
+        SQL_SV(values[11]));
 }
 
-static bool update_pos_user(db_t *db, String_View *fields, size_t count,
+static bool update_pos_user(db_t *db, String_View *values, size_t count,
                             String_View id)
 {
-    if (count < 12) return false;
+    if (count < usr_fields.count) return false;
     // Empty phone/profile_pic/status/fks keep the stored one (same
     // COALESCE rule as /users): a child edit form carries only the shared
     // columns, its fk rides the query string, while a master edit sends
@@ -184,17 +208,20 @@ static bool update_pos_user(db_t *db, String_View *fields, size_t count,
                           "ELSE gender END "
                          "WHERE id = $13;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    for (int i = 1; i <= 12; ++i) {
-        if (!sql_bind(&stmt, i, SQL_SV(fields[i - 1]))) return_defer(false);
-    }
-    if (!sql_bind(&stmt, 13, SQL_SV(id))) return_defer(false);
-    if (!sql_final_step(&stmt)) return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        SQL_SV(values[2]),
+        SQL_SV(values[3]),
+        SQL_SV(values[4]),
+        SQL_SV(values[5]),
+        SQL_SV(values[6]),
+        SQL_SV(values[7]),
+        SQL_SV(values[8]),
+        SQL_SV(values[9]),
+        SQL_SV(values[10]),
+        SQL_SV(values[11]),
+        SQL_SV(id));
 }
 
 // Rows referenced by roles/staff hit FK RESTRICT on a hard delete; with
@@ -208,14 +235,8 @@ static bool soft_delete_pos_user(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE users SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE users SET deleted_at = now() WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 static bool restore_pos_user(db_t *db, String_View id) {
@@ -224,36 +245,9 @@ static bool restore_pos_user(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE users SET deleted_at = NULL WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE users SET deleted_at = NULL WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
-
-// role links under a user: role_id FK + link timestamp.
-static MD_Column pos_user_role_columns[] = {
-    MD_FK("role_id", "Roles", "roles", "role_name", COL_TYPE_FK_SELECT),
-    MD_FIELD("created_at", "Linked", COL_TYPE_DATE | MD_COL_COMPUTED),
-};
-
-// User-scoped activity: the parent user is the tab scope (no user
-// column); the customer the event hit rides as the FK - customers has no
-// name column, so it displays id (orders.c precedent).
-static MD_Column pos_user_interaction_columns[] = {
-    MD_FK("customer_id", "Customer", "customers", "id", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
-    MD_STACK("Event",
-        MD_FK("kind", "Kind", "interaction_kind_dicts", "label", COL_TYPE_FK_SELECT),
-        MD_FIELD("raw_payload", "Payload", COL_TYPE_TEXT)
-    ),
-    // Same 0015 blame columns as the customer-scoped Activity tab.
-    MD_FIELD("visitor_id", "Visitor", COL_TYPE_TEXT | MD_COL_NULLABLE),
-    MD_FIELD("source", "Source", COL_TYPE_TEXT),
-    MD_FIELD("flags", "Flags", COL_TYPE_NUM),
-};
 
 void serve_pos_users(Serve_Context *sc) {
     // Children: the editable relations of an account (role links) + its
@@ -267,8 +261,9 @@ void serve_pos_users(Serve_Context *sc) {
             .fk_column    = "user_id",
             .id_column    = "id",
             .crud_path    = "/pos/user_roles",
-            .columns      = pos_user_role_columns,
-            .column_count = ARRAY_LEN(pos_user_role_columns),
+            .cols         = MD_COLS(
+                MD_FK("role_id", "Roles", "roles", "role_name", COL_TYPE_FK_SELECT),
+                MD_FIELD("created_at", "Linked", COL_TYPE_DATE | MD_COL_COMPUTED)),
             .soft_delete  = 1,
         }, {
             .table        = "customer_interactions",
@@ -276,8 +271,17 @@ void serve_pos_users(Serve_Context *sc) {
             .fk_column    = "user_id",
             .id_column    = "id",
             .crud_path    = "/pos/customer_interactions",
-            .columns      = pos_user_interaction_columns,
-            .column_count = ARRAY_LEN(pos_user_interaction_columns),
+            .cols         = MD_COLS(
+                MD_FK("customer_id", "Customer", "customers", "id", COL_TYPE_FK_SELECT|MD_COL_NULLABLE),
+                MD_STACK("Event",
+                    MD_FK("kind", "Kind", "interaction_kind_dicts", "label", COL_TYPE_FK_SELECT),
+                    MD_FIELD("raw_payload", "Payload", COL_TYPE_TEXT)
+                ),
+                // Same 0015 blame columns as the customer-scoped Activity tab.
+                MD_FIELD("visitor_id", "Visitor", COL_TYPE_TEXT|MD_COL_NULLABLE),
+                MD_FIELD("source", "Source", COL_TYPE_TEXT),
+                MD_FIELD("flags", "Flags", COL_TYPE_NUM),
+            ),
             .soft_delete  = 1,
         },
     };
@@ -286,8 +290,7 @@ void serve_pos_users(Serve_Context *sc) {
         .title          = "Users",
         .id_column      = "id",
         .crud_path      = "/pos/users",
-        .columns        = md_pos_users_columns,
-        .column_count   = ARRAY_LEN(md_pos_users_columns),
+        .cols        = md_pos_users_columns,
         .children       = children,
         .children_count = ARRAY_LEN(children),
         .soft_delete    = 1,
@@ -308,36 +311,27 @@ void serve_pos_users(Serve_Context *sc) {
 // Bind order stays phone,first_name,last_name,username,email,profile_pic,
 // status,... : the opt block appends in list order, so profile_pic must
 // lead it.
-static const char *usr_fields[] = {
-    "phone", "first_name", "last_name", "username", "email",
-};
-static const char *usr_opt_fields[] = {
-    "profile_pic", "status", "customer_id", "org_unit_id", "village_id",
-    "user_type_dict_id", "gender",
-};
-SERVE_CREATE(pos_users, pos_user, usr_fields, usr_opt_fields)
-SERVE_UPDATE(pos_users, pos_user, usr_fields, usr_opt_fields)
+SERVE_CREATE(pos_users, pos_user, usr_fields)
+SERVE_UPDATE(pos_users, pos_user, usr_fields)
 SERVE_SOFT_DELETE(pos_users, pos_user)
 
 // ---- /pos/dictionaries -----------------------------
 
-MD_Column md_dictionaries_columns[] = {
+MD_Columns md_dictionaries_columns = MD_COLS_INIT(
     { .name = "category",   .label = "Category", .flags = COL_TYPE_TEXT },
     { .name = "code",       .label = "Code",     .flags = COL_TYPE_TEXT },
     { .name = "label",      .label = "Label",    .flags = COL_TYPE_TEXT },
     { .name = "sort_order", .label = "Sort",     .flags = COL_TYPE_NUM },
-};
+);
 
 // Required keys first: category drives the SERVE_CREATE 400 guard; the
 // sort key is optional and defaults to 0 (pos_num: empty -> SQL_I(0)),
 // matching the column DEFAULT on both dialects. The macro pastes
 // create_ + singular -> create_pos_dict and generates the route handler
 // serve_pos_dict_create.
-static const char *dict_fields[]     = { "category", "code", "label" };
-static const char *dict_opt_fields[] = { "sort_order" };
 
-static bool create_pos_dict(db_t *db, String_View *fields, size_t count) {
-    if (count < 4) return false;
+static bool create_pos_dict(db_t *db, String_View *values, size_t count) {
+    if (count < dict_fields.count) return false;
 
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO dictionaries "
@@ -350,19 +344,13 @@ static bool create_pos_dict(db_t *db, String_View *fields, size_t count) {
                          "(category, code, label, sort_order) "
                          "VALUES ($1, $2, $3, $4);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))    return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(fields[0])))  return_defer(false);  // category
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[1])))  return_defer(false);  // code
-    if (!sql_bind(&stmt, 3, SQL_SV(fields[2])))  return_defer(false);  // label
-    if (!sql_bind(&stmt, 4, sql_num(fields[3]))) return_defer(false);  // sort_order
-    if (!sql_final_step(&stmt))                  return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        sql_field_val(&dict_fields.items[0],   values[0]),
+        sql_field_val(&dict_fields.items[1],       values[1]),
+        sql_field_val(&dict_fields.items[2],      values[2]),
+        sql_field_val(&dict_fields.items[3], values[3]));
 }
-SERVE_CREATE(pos_dict, pos_dict, dict_fields, dict_opt_fields)
+SERVE_CREATE(pos_dict, pos_dict, dict_fields)
 
 // create-only page (create_only): the add form + POST /create; no row
 // actions (edit/delete/restore hidden, no such routes registered).
@@ -372,8 +360,7 @@ void serve_pos_dict(Serve_Context *sc) {
         .title          = "Dictionaries",
         .id_column      = "id",
         .crud_path      = "/pos/dictionaries",
-        .columns        = md_dictionaries_columns,
-        .column_count   = ARRAY_LEN(md_dictionaries_columns),
+        .cols        = md_dictionaries_columns,
         .create_only    = 1,
     };
     serve_master_child(sc, &config);

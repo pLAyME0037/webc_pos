@@ -3,40 +3,88 @@
      (design rule: wiki/templates.md). Host: render_accounts() in
      src/auth/auth.c passes the Acct_Row array. Width is auto - no max-w
      clamp, only page padding. -->
-<div class="min-h-screen flex items-center justify-center cat:bg-gray-50 px-4 sm:px-6 lg:px-8 py-6">
+<div class="min-h-screen flex items-center justify-center bg-gray-100 dark:bg-gray-900 px-4 sm:px-6 lg:px-8 py-6">
+
+    <div>
+        <c>  </c>
+    </div>
     <div class="w-full md:w-3/5 cat:bg-gray-100 border cat:border-gray-300">
-        <div class="cat:bg-gray-700 cat:text-gray-50 px-3 py-2 flex items-center justify-between">
+        <div class="bg-gray-700 text-gray-200 dark:bg-gray-800 dark:border-sky-300 px-3 py-2 flex items-center justify-between">
+
             <div>
-                <div class="text-lg font-semibold"><c> ESCAPED(tr("auth.acct_title", "គណនី")); </c></div>
-                <div class="text-base cat:text-gray-50/70"><c> ESCAPED(tr("auth.acct_sub", "ចូលហើយក្នុងកម្មវិធីនេះ")); </c></div>
+                <button onclick="history.back()"
+                    aria-label="Back" title="Back"
+                    class="p-2 rounded-lg cat:text-gray-600 cat:hover:bg-gray-300 focus:outline-none focus:ring-2 cat:focus:ring-blue">
+                    <svg class="w-5 h-5"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24">
+                        <path stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        d="M15 19l-7-7 7-7" />
+                    </svg>
+                </button>
             </div>
-            <a href="/" class="text-base cat:text-gray-50/80 hover:underline">Store</a>
+            <div>
+                <div class="text-gray-700 dark:text-gray-300 text-lg font-semibold">
+                    <c> ESCAPED(tr("auth.acct_title", "គណនី")); </c>
+                </div>
+                <div class="text-base text-gray-950 dark:text-gray-50">
+                    <c> ESCAPED(tr("auth.acct_sub", "ចូលហើយក្នុងកម្មវិធីនេះ")); </c>
+                </div>
+            </div>
+            <a href="/" class="text-base text-gray-950 dark:text-gray-50 hover:underline">
+                Store
+            </a>
         </div>
         <ul class="divide-y cat:divide-gray-300">
-<c> for (size_t i = 0; i < naccts; ++i) { </c>
-<c> const Acct_Row *a = &accts[i]; </c>
+            <c> 
+            for (size_t i = 0; i < naccts; ++i) {
+                const Acct_Row *a = &accts[i]; </c>
             <li class="flex items-center gap-3 px-3 py-2.5">
-                <span class="h-9 w-9 rounded-full cat:bg-gray-400 cat:text-gray-600 inline-flex items-center justify-center text-base font-semibold shrink-0"><c> ESCAPED(a->name[0] ? temp_sprintf("%c", a->name[0]) : "?"); </c></span>
+                <span class="h-9 w-9 rounded-full cat:bg-gray-400 cat:text-gray-600 inline-flex items-center justify-center text-base font-semibold shrink-0">
+                    <c> ESCAPED(a->name[0] ? temp_sprintf("%c", a->name[0]) : "?"); </c>
+                </span>
                 <div class="min-w-0 flex-1">
-                    <div class="text-base cat:text-gray-700 truncate"><c> ESCAPED(a->name); </c></div>
-                    <div class="text-base cat:text-gray-600 truncate"><c> ESCAPED(a->mail); </c><c> if (a->type[0]) { </c> &#183; <c> ESCAPED(a->type); </c><c> } </c></div>
+                    <div class="text-base cat:text-gray-700 truncate">
+                        <c> ESCAPED(a->name); </c>
+                    </div>
+                    <div class="text-base cat:text-gray-600 truncate">
+                        <c> ESCAPED(a->mail); </c>
+                        <c> if (a->type[0]) {
+                            </c> &#183; <c>
+                            ESCAPED(a->type);
+                        </c>
+                        <c> } </c>
+                    </div>
                 </div>
-<c> if (a->is_me) { </c>
-                <span class="text-base cat:text-blue border cat:border-blue/40 px-2 py-1 whitespace-nowrap"><c> ESCAPED(tr("auth.acct_current", "ឥឡូវនេះ")); </c></span>
-<c> } else { </c>
+                <c> if (a->is_me) { </c>
+                <span class="text-base cat:text-blue border cat:border-blue/40 px-2 py-1 whitespace-nowrap">
+                    <c> ESCAPED(tr("auth.acct_current", "ឥឡូវនេះ")); </c>
+                </span>
+                <c> } else { </c>
                 <form method="POST" action="/switch" class="flex items-center gap-1.5">
                     <input type="hidden" name="sid" value="<c> ESCAPED(a->sid); </c>">
                     <input type="hidden" name="next" value="/accounts">
-                    <button name="op" value="switch" class="text-base cat:bg-blue cat:text-gray-50 px-2 py-1"><c> ESCAPED(tr("auth.acct_switch", "ប្តូរ")); </c></button>
-                    <button name="op" value="remove" class="text-base cat:text-red border cat:border-gray-300 px-2 py-1"><c> ESCAPED(tr("auth.acct_remove", "លុប")); </c></button>
+                    <button name="op" value="switch" class="text-base cat:bg-blue cat:text-gray-50 px-2 py-1">
+                        <c> ESCAPED(tr("auth.acct_switch", "ប្តូរ")); </c>
+                    </button>
+                    <button name="op" value="remove" class="text-base cat:text-red border cat:border-gray-300 px-2 py-1">
+                        <c> ESCAPED(tr("auth.acct_remove", "លុប")); </c>
+                    </button>
                 </form>
-<c> } </c>
+            <c> } </c>
             </li>
-<c> } </c>
+        <c> } </c>
         </ul>
         <div class="p-3 flex items-center justify-between text-base">
-            <a href="/login?next=/accounts" class="cat:text-blue hover:underline"><c> ESCAPED(tr("auth.acct_add", "បន្ថែមគណនី")); </c></a>
-            <a href="/logout" class="cat:text-red hover:underline"><c> ESCAPED(tr("shop.logout_link", "ចេញ")); </c></a>
+            <a href="/login?next=/accounts" class="cat:text-blue hover:underline">
+                <c> ESCAPED(tr("auth.acct_add", "បន្ថែមគណនី")); </c>
+            </a>
+            <a href="/logout" class="cat:text-red hover:underline">
+                <c> ESCAPED(tr("shop.logout_link", "ចេញ")); </c>
+            </a>
         </div>
     </div>
 </div>

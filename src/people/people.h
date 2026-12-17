@@ -8,10 +8,8 @@
 // live with their entities (user.c, notes.c).
 
 /* Entity-owned column shapes (defined in user.c / notes.c). */
-extern MD_Column md_users_columns[];
-extern const size_t md_users_columns_count;
-extern MD_Column md_notes_columns[];
-extern const size_t md_notes_columns_count;
+extern MD_Columns md_users_columns;
+extern MD_Columns md_notes_columns;
 
 /* GET /people: users as master, their notes as the child tab. */
 void serve_people(Serve_Context *sc);

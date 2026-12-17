@@ -13,9 +13,7 @@ void serve_pos_products_soft_delete(Serve_Context *sc);
 void serve_pos_products_restore(Serve_Context *sc);
 void serve_pos_products_delete(Serve_Context *sc);
 
-extern MD_Column md_products_columns[];
-extern const size_t md_products_columns_count;
-extern MD_Column md_products_child_columns[];
-extern const size_t md_products_child_columns_count;
+extern MD_Columns md_products_columns;
+extern MD_Columns md_products_child_columns;
 
 #endif // !POS_PRODUCTS_H_

@@ -3,12 +3,35 @@
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
-#include "src/pos/pos_util.h"
 #include "src/http/utils.h"
+
+static const Sql_Fields comm_fields = SQL_FIELDS_INIT( 
+    { "comm_id", SQLF_TEXT },
+    { "name_kh", SQLF_TEXT },
+    { "name_en", SQLF_TEXT },
+    { "district_id", FLD_OPT|SQLF_TEXT },
+);
+
+static const Sql_Fields dist_fields = SQL_FIELDS_INIT( 
+    { "dist_id", SQLF_TEXT },
+    { "name_kh", SQLF_TEXT },
+    { "name_en", SQLF_TEXT },
+    { "type",    SQLF_TEXT },
+    { "province_id", FLD_OPT|SQLF_TEXT },
+);
+
+
+static const Sql_Fields prov_fields = SQL_FIELDS_INIT(
+    { "prov_id", FLD_NONEMPTY|SQLF_TEXT },
+    { "name_kh", SQLF_TEXT },
+    { "name_en", SQLF_TEXT },
+);
+
+
 
 // ---- /pos/provinces -----------------------------------------------------
 
-MD_Column md_provinces_columns[] = {
+MD_Columns md_provinces_columns = MD_COLS_INIT( 
     {
         .name     = "prov_id",
         .label    = "Code",
@@ -26,12 +49,11 @@ MD_Column md_provinces_columns[] = {
         .label    = "Created",
         .flags = COL_TYPE_DATE | MD_COL_COMPUTED
     },
-};
+);
 
-const size_t md_provinces_columns_count = ARRAY_LEN(md_provinces_columns);
 
-static bool create_province(db_t *db, String_View *fields, size_t count) {
-    if (count < 3) return false;
+static bool create_province(db_t *db, String_View *values, size_t count) {
+    if (count < prov_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO provinces (prov_id, name_kh, name_en) "
                          "VALUES (?, ?, ?);",
@@ -40,22 +62,16 @@ static bool create_province(db_t *db, String_View *fields, size_t count) {
         [SQL_POSTGRES] = "INSERT INTO provinces (prov_id, name_kh, name_en) "
                          "VALUES ($1, $2, $3);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    for (int i = 1; i <= 3; ++i) {
-        if (!sql_bind(&stmt, i, SQL_SV(fields[i - 1]))) return_defer(false);
-    }
-    if (!sql_final_step(&stmt)) return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        SQL_SV(values[2]));
 }
 
-static bool update_province(db_t *db, String_View *fields, size_t count,
+static bool update_province(db_t *db, String_View *values, size_t count,
                             String_View id)
 {
-    if (count < 3) return false;
+    if (count < prov_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE provinces SET "
                          "prov_id = COALESCE(NULLIF(?, ''), prov_id), "
@@ -73,17 +89,11 @@ static bool update_province(db_t *db, String_View *fields, size_t count,
                          "name_en = COALESCE(NULLIF($3, ''), name_en) "
                          "WHERE id = $4;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))    return_defer(false);
-    for (int i = 1; i <= 3; ++i) {
-        if (!sql_bind(&stmt, i, SQL_SV(fields[i - 1]))) return_defer(false);
-    }
-    if (!sql_bind(&stmt, 4, SQL_SV(id)))         return_defer(false);
-    if (!sql_final_step(&stmt))                  return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        SQL_SV(values[2]),
+        SQL_SV(id));
 }
 
 static bool soft_delete_province(db_t *db, String_View id) {
@@ -94,14 +104,8 @@ static bool soft_delete_province(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE provinces SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE provinces SET deleted_at = now() WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 static bool restore_province(db_t *db, String_View id) {
@@ -110,50 +114,35 @@ static bool restore_province(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE provinces SET deleted_at = NULL WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE provinces SET deleted_at = NULL WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 void serve_pos_provinces(Serve_Context *sc) {
     MD_ChildTab childrens[] = {
     {
-        .table        = "districts",
-        .title        = "Districts",
-        .fk_column    = "province_id",
-        .fk_subquery  = NULL,
-        .id_column    = "id",
-        .crud_path    = "/pos/districts",
-        .columns      = md_districts_columns,
-        .column_count = md_districts_columns_count,
+        .table       = "districts",
+        .title       = "Districts",
+        .fk_column   = "province_id",
+        .id_column   = "id",
+        .crud_path   = "/pos/districts",
+        .cols        = md_districts_columns,
     }, {
-        .table        = "communes",
-        .title        = "Communes",
-        .fk_column    = "district_id",
-        .fk_subquery  = "district_id IN ("
-                            "SELECT id FROM districts "
-                            "WHERE province_id = '%s')",
-        .id_column    = "id",
-        .crud_path    = "/pos/communes",
-        .columns      = md_communes_columns,
-        .column_count = md_communes_columns_count,
+        .table       = "communes",
+        .title       = "Communes",
+        .fk_column   = "district_id",
+        .fk_subquery = "district_id IN (SELECT id FROM districts WHERE province_id = '%s')",
+        .id_column   = "id",
+        .crud_path   = "/pos/communes",
+        .cols        = md_communes_columns,
     }, {
-        .table        = "villages",
-        .title        = "Villages",
-        .fk_column    = "commune_id",
-        .fk_subquery  = "commune_id IN ("
-                            "SELECT c.id FROM communes c "
-                            "JOIN districts d ON c.district_id = d.id "
-                            "WHERE d.province_id = '%s')",
-        .id_column    = "id",
-        .crud_path    = "/pos/villages",
-        .columns      = md_villages_columns,
-        .column_count = md_villages_columns_count,
+        .table       = "villages",
+        .title       = "Villages",
+        .fk_column   = "commune_id",
+        .fk_subquery = "commune_id IN (SELECT c.id FROM communes c JOIN districts d ON c.district_id = d.id WHERE d.province_id = '%s')",
+        .id_column   = "id",
+        .crud_path   = "/pos/villages",
+        .cols        = md_villages_columns,
     }
     };
 
@@ -162,8 +151,7 @@ void serve_pos_provinces(Serve_Context *sc) {
         .title          = "Provinces",
         .id_column      = "id",
         .crud_path      = "/pos/provinces",
-        .columns        = md_provinces_columns,
-        .column_count   = md_provinces_columns_count,
+        .cols           = md_provinces_columns,
         .soft_delete    = 1,
         .children       = childrens,
         .children_count = ARRAY_LEN(childrens)
@@ -171,15 +159,13 @@ void serve_pos_provinces(Serve_Context *sc) {
     serve_master_child(sc, &config);
 }
 
-static const char *prov_fields[]     = { "prov_id", "name_kh", "name_en" };
-static const char *prov_opt_fields[] = { "created_at" };
-SERVE_CREATE(pos_provinces, province, prov_fields, prov_opt_fields)
-SERVE_UPDATE(pos_provinces, province, prov_fields, prov_opt_fields)
+SERVE_CREATE(pos_provinces, province, prov_fields)
+SERVE_UPDATE(pos_provinces, province, prov_fields)
 SERVE_SOFT_DELETE(pos_provinces, province)
 
 // ---- /pos/districts -----------------------------------------------------
 
-MD_Column md_districts_columns[] = {
+MD_Columns md_districts_columns = MD_COLS_INIT(
     {
         .name     = "type",
         .label    = "Type",
@@ -193,37 +179,10 @@ MD_Column md_districts_columns[] = {
         .label    = "English Name",
         .flags = COL_TYPE_TEXT
     }
-};
-const size_t md_districts_columns_count = ARRAY_LEN(md_districts_columns);
+);
 
-/* Master /pos/districts: same display cells as the province child tab,
- * plus the form-only code and parent FK the table hides. */
-MD_Column md_districts_master_columns[] = {
-    {
-        .name     = "type",
-        .label    = "Type",
-        .flags = COL_TYPE_TEXT
-    }, {
-        .name     = "name_kh",
-        .label    = "Khmer Name",
-        .flags = COL_TYPE_TEXT
-    }, {
-        .name     = "name_en",
-        .label    = "English Name",
-        .flags = COL_TYPE_TEXT
-    }, {
-        .name     = "dist_id",
-        .label    = "Code",
-        .flags = COL_TYPE_TEXT | MD_COL_FORM_ONLY
-    },
-    MD_FK("province_id", "Province", "provinces", "name_kh",
-          COL_TYPE_FK_SELECT | MD_COL_FORM_ONLY),
-};
-const size_t md_districts_master_columns_count =
-    ARRAY_LEN(md_districts_master_columns);
-
-static bool create_district(db_t *db, String_View *fields, size_t count) {
-    if (count < 5) return false;
+static bool create_district(db_t *db, String_View *values, size_t count) {
+    if (count < dist_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO districts "
                          "(dist_id, name_kh, name_en, type, province_id) "
@@ -235,22 +194,18 @@ static bool create_district(db_t *db, String_View *fields, size_t count) {
                          "(dist_id, name_kh, name_en, type, province_id) "
                          "VALUES ($1, $2, $3, $4, $5);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    for (int i = 1; i <= 5; ++i) {
-        if (!sql_bind(&stmt, i, SQL_SV(fields[i - 1]))) return_defer(false);
-    }
-    if (!sql_final_step(&stmt)) return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        SQL_SV(values[2]),
+        SQL_SV(values[3]),
+        SQL_SV(values[4]));
 }
 
-static bool update_district(db_t *db, String_View *fields, size_t count,
+static bool update_district(db_t *db, String_View *values, size_t count,
                             String_View id)
 {
-    if (count < 5) return false;
+    if (count < dist_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE districts SET "
                          "dist_id = COALESCE(NULLIF(?, ''), dist_id), "
@@ -274,17 +229,13 @@ static bool update_district(db_t *db, String_View *fields, size_t count,
                          "province_id = COALESCE(NULLIF($5, ''), province_id) "
                          "WHERE id = $6;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))    return_defer(false);
-    for (int i = 1; i <= 5; ++i) {
-        if (!sql_bind(&stmt, i, SQL_SV(fields[i - 1]))) return_defer(false);
-    }
-    if (!sql_bind(&stmt, 6, SQL_SV(id)))         return_defer(false);
-    if (!sql_final_step(&stmt))                  return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        SQL_SV(values[2]),
+        SQL_SV(values[3]),
+        SQL_SV(values[4]),
+        SQL_SV(id));
 }
 
 static bool soft_delete_district(db_t *db, String_View id) {
@@ -295,14 +246,8 @@ static bool soft_delete_district(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE districts SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE districts SET deleted_at = now() WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 static bool restore_district(db_t *db, String_View id) {
@@ -311,14 +256,8 @@ static bool restore_district(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE districts SET deleted_at = NULL WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE districts SET deleted_at = NULL WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 void serve_pos_districts(Serve_Context *sc) {
@@ -327,59 +266,38 @@ void serve_pos_districts(Serve_Context *sc) {
         .title          = "Districts",
         .id_column      = "id",
         .crud_path      = "/pos/districts",
-        .columns        = md_districts_master_columns,
-        .column_count   = md_districts_master_columns_count,
+        .cols           = MD_COLS(
+            { .name = "type",    .label = "Type",         .flags = COL_TYPE_TEXT },
+            { .name = "name_kh", .label = "Khmer Name",   .flags = COL_TYPE_TEXT }, 
+            { .name = "name_en", .label = "English Name", .flags = COL_TYPE_TEXT },
+            { .name = "dist_id", .label = "Code",         .flags = COL_TYPE_TEXT|MD_COL_FORM_ONLY},
+            MD_FK("province_id", "Province", "provinces", "name_kh", COL_TYPE_FK_SELECT|MD_COL_FORM_ONLY),
+        ),
         .soft_delete    = 1,
     };
     serve_master_child(sc, &config);
 }
 
-static const char *dist_fields[] = {
-    "dist_id", "name_kh", "name_en", "type"
-};
-static const char *dist_opt_fields[] = { "province_id" };
-SERVE_CREATE(pos_districts, district, dist_fields, dist_opt_fields)
-SERVE_UPDATE(pos_districts, district, dist_fields, dist_opt_fields)
+SERVE_CREATE(pos_districts, district, dist_fields)
+SERVE_UPDATE(pos_districts, district, dist_fields)
 SERVE_SOFT_DELETE(pos_districts, district)
 
 // ---- /pos/communes ------------------------------------------------------
 
-MD_Column md_communes_columns[] = {
+MD_Columns md_communes_columns = MD_COLS_INIT(
     {
-        .name     = "name_kh",
-        .label    = "Khmer Name",
+        .name  = "name_kh",
+        .label = "Khmer Name",
         .flags = COL_TYPE_TEXT
     }, {
-        .name     = "name_en",
-        .label    = "English Name",
+        .name  = "name_en",
+        .label = "English Name",
         .flags = COL_TYPE_TEXT
     }
-};
-const size_t md_communes_columns_count = ARRAY_LEN(md_communes_columns);
+);
 
-/* Master /pos/communes: display cells plus form-only code + parent FK. */
-MD_Column md_communes_master_columns[] = {
-    {
-        .name     = "name_kh",
-        .label    = "Khmer Name",
-        .flags = COL_TYPE_TEXT
-    }, {
-        .name     = "name_en",
-        .label    = "English Name",
-        .flags = COL_TYPE_TEXT
-    }, {
-        .name     = "comm_id",
-        .label    = "Code",
-        .flags = COL_TYPE_TEXT | MD_COL_FORM_ONLY
-    },
-    MD_FK("district_id", "District", "districts", "name_kh",
-          COL_TYPE_FK_SELECT | MD_COL_FORM_ONLY),
-};
-const size_t md_communes_master_columns_count =
-    ARRAY_LEN(md_communes_master_columns);
-
-static bool create_commune(db_t *db, String_View *fields, size_t count) {
-    if (count < 4) return false;
+static bool create_commune(db_t *db, String_View *values, size_t count) {
+    if (count < comm_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO communes (comm_id, name_kh, name_en, "
                          "district_id) VALUES (?, ?, ?, ?);",
@@ -388,22 +306,17 @@ static bool create_commune(db_t *db, String_View *fields, size_t count) {
         [SQL_POSTGRES] = "INSERT INTO communes (comm_id, name_kh, name_en, "
                          "district_id) VALUES ($1, $2, $3, $4);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    for (int i = 1; i <= 4; ++i) {
-        if (!sql_bind(&stmt, i, SQL_SV(fields[i - 1]))) return_defer(false);
-    }
-    if (!sql_final_step(&stmt)) return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        SQL_SV(values[2]),
+        SQL_SV(values[3]));
 }
 
-static bool update_commune(db_t *db, String_View *fields, size_t count,
+static bool update_commune(db_t *db, String_View *values, size_t count,
                            String_View id)
 {
-    if (count < 4) return false;
+    if (count < comm_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE communes SET "
                          "comm_id = COALESCE(NULLIF(?, ''), comm_id), "
@@ -424,17 +337,12 @@ static bool update_commune(db_t *db, String_View *fields, size_t count,
                          "district_id = COALESCE(NULLIF($4, ''), district_id) "
                          "WHERE id = $5;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))    return_defer(false);
-    for (int i = 1; i <= 4; ++i) {
-        if (!sql_bind(&stmt, i, SQL_SV(fields[i - 1]))) return_defer(false);
-    }
-    if (!sql_bind(&stmt, 5, SQL_SV(id)))         return_defer(false);
-    if (!sql_final_step(&stmt))                  return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        SQL_SV(values[2]),
+        SQL_SV(values[3]),
+        SQL_SV(id));
 }
 
 static bool soft_delete_commune(db_t *db, String_View id) {
@@ -445,14 +353,8 @@ static bool soft_delete_commune(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE communes SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE communes SET deleted_at = now() WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 static bool restore_commune(db_t *db, String_View id) {
@@ -461,40 +363,37 @@ static bool restore_commune(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE communes SET deleted_at = NULL WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE communes SET deleted_at = NULL WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 void serve_pos_communes(Serve_Context *sc) {
     MD_MasterConfig config = {
-        .table          = "communes",
-        .title          = "Communes",
-        .id_column      = "id",
-        .crud_path      = "/pos/communes",
-        .columns        = md_communes_master_columns,
-        .column_count   = md_communes_master_columns_count,
-        .soft_delete    = 1,
+        .table       = "communes",
+        .title       = "Communes",
+        .id_column   = "id",
+        .crud_path   = "/pos/communes",
+        .cols        = MD_COLS(
+            { .name = "name_kh", .label = "Khmer Name",   .flags = COL_TYPE_TEXT },
+            { .name = "name_en", .label = "English Name", .flags = COL_TYPE_TEXT },
+            { .name = "comm_id", .label = "Code",         .flags = COL_TYPE_TEXT | MD_COL_FORM_ONLY },
+            MD_FK("district_id", "District", "districts", "name_kh",
+                  COL_TYPE_FK_SELECT | MD_COL_FORM_ONLY),
+        ),
+        .soft_delete = 1,
     };
     serve_master_child(sc, &config);
 }
 
-static const char *comm_fields[]     = { "comm_id", "name_kh", "name_en" };
-static const char *comm_opt_fields[] = { "district_id" };
-SERVE_CREATE(pos_communes, commune, comm_fields, comm_opt_fields)
-SERVE_UPDATE(pos_communes, commune, comm_fields, comm_opt_fields)
+SERVE_CREATE(pos_communes, commune, comm_fields)
+SERVE_UPDATE(pos_communes, commune, comm_fields)
 SERVE_SOFT_DELETE(pos_communes, commune)
 
 // ---- /pos/villages (read_only catalog) ----------------------------------
 // 14,858 seeded rows: browse + search the windowed list only, the module
 // registers the GET route alone (same contract as /pos/dictionaries).
 
-MD_Column md_villages_columns[] = {
+MD_Columns md_villages_columns = MD_COLS_INIT(
     {
         .name     = "name_kh",
         .label    = "Khmer Name",
@@ -504,8 +403,7 @@ MD_Column md_villages_columns[] = {
         .label    = "English Name",
         .flags = COL_TYPE_TEXT
     }
-};
-const size_t md_villages_columns_count = ARRAY_LEN(md_villages_columns);
+);
 
 void serve_pos_villages(Serve_Context *sc) {
     MD_MasterConfig config = {
@@ -513,8 +411,7 @@ void serve_pos_villages(Serve_Context *sc) {
         .title        = "Villages",
         .id_column    = "id",
         .crud_path    = "/pos/villages",
-        .columns      = md_villages_columns,
-        .column_count = md_villages_columns_count,
+        .cols         = md_villages_columns,
         .read_only    = 1,
     };
     serve_master_child(sc, &config);
@@ -523,40 +420,19 @@ void serve_pos_villages(Serve_Context *sc) {
 // =========================================================================
 // Unified Geo Master View
 // =========================================================================
-MD_Column md_geo_hierarchy_columns[] = {
-    {
-        .name     = "province_name",
-        .label    = "Province",
-        .flags = COL_TYPE_TEXT,
-    }, {
-        .name     = "district_name",
-        .label    = "District",
-        .flags = COL_TYPE_TEXT,
-    }, {
-        .name     = "commune_name",
-        .label    = "Commune",
-        .flags = COL_TYPE_TEXT,
-    }, {
-        .name     = "village_name",
-        .label    = "Village",
-        .flags = COL_TYPE_TEXT,
-    }, {
-        .name     = "village_code",
-        .label    = "Code",
-        .flags = COL_TYPE_TEXT,
-    }
-};
-
-const size_t md_geo_hierarchy_columns_count = ARRAY_LEN(md_geo_hierarchy_columns);
-
 void serve_pos_geo_workspace(Serve_Context *sc) {
     MD_MasterConfig config = {
         .table          = "v_geo_hierarchy",
         .title          = "Geo Locations",
         .id_column      = "id",
         .crud_path      = "/pos/villages",
-        .columns        = md_geo_hierarchy_columns,
-        .column_count   = md_geo_hierarchy_columns_count,
+        .cols           = MD_COLS(
+            {.name = "province_name", .label = "Province", .flags = COL_TYPE_TEXT,},
+            {.name = "district_name", .label = "District", .flags = COL_TYPE_TEXT,},
+            {.name = "commune_name",  .label = "Commune",  .flags = COL_TYPE_TEXT,},
+            {.name = "village_name",  .label = "Village",  .flags = COL_TYPE_TEXT,},
+            {.name = "village_code",  .label = "Code",     .flags = COL_TYPE_TEXT,},
+        ),
         .soft_delete    = 1,
         .read_only      = 1,
         .children       = NULL,
@@ -638,13 +514,20 @@ static bool geo_cascade_level(db_t *db, String_Builder *sb,
  * twenty tiny lookups, done here in one pass. */
 static bool geo_cascade_chosen(db_t *db, String_Builder *sb,
                                const MD_MasterRows *rows,
-                               const MD_MasterConfig *config) {
-    size_t leaf_ci = config->column_count;
-    for (size_t ci = 0; ci < config->column_count; ++ci) {
-        if (md_col_fk_cascade(&config->columns[ci])) { leaf_ci = ci; break; }
+                               const MD_MasterConfig *config)
+{
+    size_t leaf_ci = config->cols.count;
+    for (size_t ci = 0; ci < config->cols.count; ++ci) {
+        if (md_col_fk_cascade(&config->cols.items[ci])) {
+            leaf_ci = ci;
+            break;
+        }
     }
-    if (leaf_ci == config->column_count) { sb_append_cstr(sb, "{}"); return true; }
-    size_t slot = md_col_slot(config->columns, leaf_ci);
+    if (leaf_ci == config->cols.count) {
+        sb_append_cstr(sb, "{}");
+        return true;
+    }
+    size_t slot = md_col_slot(config->cols.items, leaf_ci);
 
     sb_append_cstr(sb, "{");
     bool first = true, ok = true;

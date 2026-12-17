@@ -12,7 +12,6 @@ void serve_pos_categories_delete(Serve_Context *sc);
 void serve_pos_categories_soft_delete(Serve_Context *sc);
 void serve_pos_categories_restore(Serve_Context *sc);
 
-extern MD_Column md_categories_columns[];
-extern const size_t md_categories_columns_count;
+extern MD_Columns md_categories_columns;
 
 #endif // !POS_CATEGORIES_H_

@@ -145,16 +145,16 @@ char *audit_last_insert_id(db_t *db, const char *table) {
 }
 
 const char *audit_source_for_uri(String_View uri) {
-    if (uri.count >= 5 && memcmp(uri.data, "/pos/", 5) == 0) return "POS";
-    if (uri.count == 4 && memcmp(uri.data, "/pos", 4) == 0) return "POS";
-    if (uri.count >= 8 && memcmp(uri.data, "/product", 8) == 0) return "STORE";
-    if (uri.count >= 5 && memcmp(uri.data, "/cart", 5) == 0) return "STORE";
+    if (uri.count >= 5 && memcmp(uri.data, "/pos/", 5) == 0)     return "POS";
+    if (uri.count == 4 && memcmp(uri.data, "/pos", 4) == 0)      return "POS";
+    if (uri.count >= 8 && memcmp(uri.data, "/product", 8) == 0)  return "STORE";
+    if (uri.count >= 5 && memcmp(uri.data, "/cart", 5) == 0)     return "STORE";
     if (uri.count >= 8 && memcmp(uri.data, "/checkout", 8) == 0) return "STORE";
-    if (uri.count >= 6 && memcmp(uri.data, "/order", 6) == 0) return "STORE";
-    if (uri.count >= 6 && memcmp(uri.data, "/login", 6) == 0) return "AUTH";
-    if (uri.count >= 7 && memcmp(uri.data, "/logout", 7) == 0) return "AUTH";
-    if (uri.count >= 7 && memcmp(uri.data, "/signup", 7) == 0) return "AUTH";
-    if (uri.count >= 7 && memcmp(uri.data, "/switch", 7) == 0) return "AUTH";
+    if (uri.count >= 6 && memcmp(uri.data, "/order", 6) == 0)    return "STORE";
+    if (uri.count >= 6 && memcmp(uri.data, "/login", 6) == 0)    return "AUTH";
+    if (uri.count >= 7 && memcmp(uri.data, "/logout", 7) == 0)   return "AUTH";
+    if (uri.count >= 7 && memcmp(uri.data, "/signup", 7) == 0)   return "AUTH";
+    if (uri.count >= 7 && memcmp(uri.data, "/switch", 7) == 0)   return "AUTH";
     return "APP";
 }
 

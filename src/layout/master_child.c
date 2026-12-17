@@ -83,8 +83,8 @@ static const char *md_col_sql(const MD_Column *col) {
 static char *build_column_list(const MD_ChildTab *child) {
     String_Builder sb = {0};
     sb_append_cstr(&sb, child->id_column);
-    for (size_t i = 0; i < child->column_count; ++i) {
-        const MD_Column *col = &child->columns[i];
+    for (size_t i = 0; i < child->cols.count; ++i) {
+        const MD_Column *col = &child->cols.items[i];
         if (col->subcols != NULL && col->subcol_count > 0) {
             for (size_t p = 0; p < col->subcol_count; ++p) {
                 sb_append_cstr(&sb, ", ");
@@ -465,8 +465,10 @@ static void md_form_cols_free(MD_FormCols *form_col) {
 
 static bool md_form_cols_load(db_t *db, const MD_MasterConfig *config,
                               bool lazy_cascade, MD_FormCols *out) {
-    for (size_t i = 0; i < config->column_count; ++i) {
-        MD_FormCol fc = { .col = &config->columns[i] };
+    for (size_t i = 0; i < config->cols.count; ++i) {
+        MD_FormCol fc = {
+            .col = &config->cols.items[i]
+        };
         if (fc.col->subcols != NULL && fc.col->subcol_count > 0) {
             for (size_t p = 0; p < fc.col->subcol_count; ++p) {
                 md_col_load_options(db, &fc.col->subcols[p],
@@ -519,7 +521,7 @@ static bool md_col_queryable(const MD_Column *col) {
     return col && !md_col_hidden(col) && !md_col_form_only(col);
 }
 
-#define MD_MAX_SEARCH_TERMS 8
+#define MD_MAX_SEARCH_TERMS  8
 #define MD_MAX_SEARCH_TOKENS 8
 #define MD_MAX_RAW_FILTERS   8
 
@@ -661,8 +663,8 @@ static const char *md_where(db_t *db, const MD_MasterConfig *config,
             int term_start = total_binds;
             int ph = 0;
 
-            for (size_t ci = 0; ci < config->column_count; ++ci) {
-                const MD_Column *col = &config->columns[ci];
+            for (size_t ci = 0; ci < config->cols.count; ++ci) {
+                const MD_Column *col = &config->cols.items[ci];
                 if (!md_col_queryable(col)) continue;
                 if (term->col && term->col != col) continue;
                 if (cond.count > 0) sb_append_cstr(&cond, " OR ");
@@ -752,8 +754,8 @@ static bool md_load_master_with_children(db_t                  *db,
 {
     String_Builder cl = {0};
     sb_append_cstr(&cl, config->id_column);
-    for (size_t ci2 = 0; ci2 < config->column_count; ++ci2) {
-        const MD_Column *col = &config->columns[ci2];
+    for (size_t ci2 = 0; ci2 < config->cols.count; ++ci2) {
+        const MD_Column *col = &config->cols.items[ci2];
         if (col->subcols != NULL && col->subcol_count > 0) {
             for (size_t p = 0; p < col->subcol_count; ++p) {
                 sb_append_cstr(&cl, ", ");
@@ -958,8 +960,8 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
     MD_Search search = {0};
     if (q.count > 0) {
         const MD_Column *legacy_col = NULL;
-        for (size_t ci = 0; ci < config->column_count; ++ci) {
-            const MD_Column *col = &config->columns[ci];
+        for (size_t ci = 0; ci < config->cols.count; ++ci) {
+            const MD_Column *col = &config->cols.items[ci];
             if (col->name && md_col_queryable(col)
                     && sv_eq(qcol_sv, sv_from_cstr(col->name))) {
                 legacy_col = col;
@@ -969,8 +971,8 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
         }
         md_search_add(&search, legacy_col, q);
     }
-    for (size_t ci = 0; ci < config->column_count; ++ci) {
-        const MD_Column *col = &config->columns[ci];
+    for (size_t ci = 0; ci < config->cols.count; ++ci) {
+        const MD_Column *col = &config->cols.items[ci];
         const char *box_key = NULL;
         if (col->name != NULL) {
             box_key = col->name;
@@ -1018,25 +1020,25 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                                            child_pages, show_deleted, &search)
               && md_form_cols_load(db, config, lazy_cascade, &form_cols);
     if (ok) {
-        for (size_t i = 0; i < config->column_count; ++i) {
-            md_col_load_options(db, &config->columns[i],
+        for (size_t i = 0; i < config->cols.count; ++i) {
+            md_col_load_options(db, &config->cols.items[i],
                                 config->table, config->soft_delete);
         }
         for (size_t ti = 0; ti < config->children_count; ++ti) {
-            for (size_t cci = 0; cci < config->children[ti].column_count; ++cci) {
-                md_col_load_options(db, &config->children[ti].columns[cci],
+            for (size_t cci = 0; cci < config->children[ti].cols.count; ++cci) {
+                md_col_load_options(db, &config->children[ti].cols.items[cci],
                                     config->children[ti].table,
                                     config->children[ti].soft_delete);
             }
         }
         for (size_t ri = 0; ri < rows->count; ++ri) {
             MD_MasterRow *r = &rows->items[ri];
-            for (size_t ci = 0; ci < config->column_count; ++ci) {
-                const MD_Column *col = &config->columns[ci];
+            for (size_t ci = 0; ci < config->cols.count; ++ci) {
+                const MD_Column *col = &config->cols.items[ci];
                 if (col->subcols != NULL && col->subcol_count > 0) {
                     for (size_t p = 0; p < col->subcol_count; ++p) {
                         const MD_Column *scol = &col->subcols[p];
-                        size_t slot = md_col_slot(config->columns, ci) + p;
+                        size_t slot = md_col_slot(config->cols.items, ci) + p;
                         if (md_col_type(scol) == COL_TYPE_DATE) {
                             r->disp[slot] = (char *)md_date_human(r->values[slot]);
                         } else if (md_id_backed(scol)) {
@@ -1045,7 +1047,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                     }
                     continue;
                 }
-                size_t slot = md_col_slot(config->columns, ci);
+                size_t slot = md_col_slot(config->cols.items, ci);
                 if (md_col_type(col) == COL_TYPE_DATE) {
                     r->disp[slot] = (char *)md_date_human(r->values[slot]);
                 } else {
@@ -1056,12 +1058,12 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                 const MD_ChildTab *ct = &config->children[ti];
                 MD_ChildRows *cr = &r->children[ti];
                 for (size_t cj = 0; cj < cr->count; ++cj) {
-                    for (size_t cci = 0; cci < ct->column_count; ++cci) {
-                        const MD_Column *col = &ct->columns[cci];
+                    for (size_t cci = 0; cci < ct->cols.count; ++cci) {
+                        const MD_Column *col = &ct->cols.items[cci];
                         if (col->subcols != NULL && col->subcol_count > 0) {
                             for (size_t p = 0; p < col->subcol_count; ++p) {
                                 const MD_Column *scol = &col->subcols[p];
-                                size_t slot = md_col_slot(ct->columns, cci) + p;
+                                size_t slot = md_col_slot(ct->cols.items, cci) + p;
                                 if (md_col_type(scol) == COL_TYPE_DATE) {
                                     cr->items[cj].disp[slot] = (char *)md_date_human(cr->items[cj].values[slot]);
                                 } else if (md_id_backed(scol)) {
@@ -1070,7 +1072,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                             }
                             continue;
                         }
-                        size_t slot = md_col_slot(ct->columns, cci);
+                        size_t slot = md_col_slot(ct->cols.items, cci);
                         if (md_col_type(col) == COL_TYPE_DATE) {
                             cr->items[cj].disp[slot] = (char *)md_date_human(cr->items[cj].values[slot]);
                         } else {
@@ -1079,18 +1081,18 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                     }
                 }
             }
-            for (size_t ci = 0; ci < config->column_count; ++ci) {
-                const MD_Column *col = &config->columns[ci];
+            for (size_t ci = 0; ci < config->cols.count; ++ci) {
+                const MD_Column *col = &config->cols.items[ci];
                 if (!md_col_fk_cascade(col)) continue;
-                md_implode_chain(db, r, col, r->values[md_col_slot(config->columns, ci)]);
+                md_implode_chain(db, r, col, r->values[md_col_slot(config->cols.items, ci)]);
             }
         }
     }
 
     const char *geo_data = NULL;
     if (!nojs) {
-        for (size_t i = 0; i < config->column_count && !geo_data; ++i) {
-            if (md_col_fk_cascade(&config->columns[i])) {
+        for (size_t i = 0; i < config->cols.count && !geo_data; ++i) {
+            if (md_col_fk_cascade(&config->cols.items[i])) {
                 geo_data = md_cascade_json(db, rows, config);
             }
         }

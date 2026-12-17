@@ -5,25 +5,19 @@
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
-#include "src/pos/pos_util.h"
 #include "src/pos/shifts.h"
 #include "src/http/utils.h"
 
-// =========================================================================
-// /pos/staff: staff_code + computed Name (lives on users via user_id) +
-// user/org/type FKs + hire_date/salary. Staff is a MASTER table: it
-// renders only here, never as a child tab of /pos/users or /pos/org. The
-// single create/update serves the one form body; user/org/type/hire/salary
-// are opt fields (body first, query fallback) so a pre-0013 API body
-// without them keeps working. Person names/phone/village were dropped
-// from staff in the 0003 schema fix - they live on the linked users row.
-// =========================================================================
+static const Sql_Fields stf_fields = SQL_FIELDS_INIT(
+    { "staff_code", SQLF_TEXT },
+    { "user_id", FLD_OPT|SQLF_NULL_EMPTY },
+    { "org_unit_id", FLD_OPT|SQLF_NULL_EMPTY },
+    { "staff_type_dict_id", FLD_OPT|SQLF_NULL_EMPTY },
+    { "hire_date", FLD_OPT|SQLF_NULL_EMPTY },
+    { "salary", FLD_OPT|SQLF_NULL_EMPTY },
+);
 
-// Name: read-only scalar subquery over the linked user (computed = no
-// form input in either form; the row query and ?q_name search both read
-// this expression through md_col_sql). One sub-column so the stack
-// renderer draws a single line and the slot layout stays value_count = 2.
-MD_Column md_staff_columns[] = {
+MD_Columns md_staff_columns = MD_COLS_INIT(
     { .name = "staff_code", .label = "Code", .flags = COL_TYPE_TEXT },
     {
         .label        = "Name",
@@ -41,22 +35,21 @@ MD_Column md_staff_columns[] = {
         .subcol_count = 1,
     },
     { .name = "user_id", .label = "User", .flags = COL_TYPE_FK_SELECT,
- .fk_table = "users", .fk_label = "name" },
+      .fk_table = "users", .fk_label = "name" },
     { .name = "org_unit_id", .label = "Org", .flags = COL_TYPE_INPUT_SELECT,
- .fk_table = "org_units", .fk_label = "ou_name" },
+      .fk_table = "org_units", .fk_label = "ou_name" },
     { .name = "staff_type_dict_id", .label = "Role", .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
- .fk_table = "dictionaries", .fk_label = "label",
+      .fk_table = "dictionaries", .fk_label = "label",
       .fk_where = "category = 'STAFF_TYPE'" },
     { .name = "hire_date", .label = "Hired", .flags = COL_TYPE_DATE | MD_COL_NULLABLE },
     { .name = "salary", .label = "Salary", .flags = COL_TYPE_NUM | MD_COL_NULLABLE },
-};
-const size_t md_staff_columns_count = ARRAY_LEN(md_staff_columns);
+);
 
 // DB mutations only -- list loading lives in the master_child engine.
 // Column order: (user_id, org_unit_id, staff_code, staff_type_dict_id,
 // hire_date, salary).
-static bool create_staff_member(db_t *db, String_View *fields, size_t count) {
-    if (count < 6) return false;
+static bool create_staff_member(db_t *db, String_View *values, size_t count) {
+    if (count < stf_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO staff "
                          "(user_id, org_unit_id, staff_code, "
@@ -71,25 +64,19 @@ static bool create_staff_member(db_t *db, String_View *fields, size_t count) {
                           "staff_type_dict_id, hire_date, salary) "
                          "VALUES ($1, $2, $3, $4, $5, $6);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, sql_fgsv(fields[1]))) return_defer(false);  // user
-    if (!sql_bind(&stmt, 2, sql_fgsv(fields[2]))) return_defer(false);  // org
-    if (!sql_bind(&stmt, 3, SQL_SV(fields[0]))) return_defer(false);  // code
-    if (!sql_bind(&stmt, 4, sql_fgsv(fields[3]))) return_defer(false);  // type
-    if (!sql_bind(&stmt, 5, sql_fgsv(fields[4]))) return_defer(false);  // hire
-    if (!sql_bind(&stmt, 6, sql_fgsv(fields[5]))) return_defer(false);  // salary
-    if (!sql_final_step(&stmt))                 return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        sql_field_val(&stf_fields.items[1], values[1]),
+        sql_field_val(&stf_fields.items[2], values[2]),
+        sql_field_val(&stf_fields.items[0], values[0]),
+        sql_field_val(&stf_fields.items[3], values[3]),
+        sql_field_val(&stf_fields.items[4], values[4]),
+        sql_field_val(&stf_fields.items[5], values[5]));
 }
 
-static bool update_staff_member(db_t *db, String_View *fields, size_t count,
+static bool update_staff_member(db_t *db, String_View *values, size_t count,
                                 String_View id)
 {
-    if (count < 6) return false;
+    if (count < stf_fields.count) return false;
     // Every set is COALESCE: fields missing from a view's body (type,
     // hire_date, salary) keep their stored values; the two fk opts come
     // from body (master) or query (child) -- both carry the same value.
@@ -101,7 +88,7 @@ static bool update_staff_member(db_t *db, String_View *fields, size_t count,
                          "staff_type_dict_id = COALESCE(NULLIF(?, ''), "
                          "staff_type_dict_id), "
                          "hire_date = COALESCE(NULLIF(?, ''), hire_date), "
-                         "salary = COALESCE(NULLIF(?, ''), salary) "
+                         "salary = COALESCE(?, salary) "
                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE staff SET "
                          "staff_code = COALESCE(NULLIF(?, ''), staff_code), "
@@ -110,7 +97,7 @@ static bool update_staff_member(db_t *db, String_View *fields, size_t count,
                          "staff_type_dict_id = COALESCE(NULLIF(?, ''), "
                          "staff_type_dict_id), "
                          "hire_date = COALESCE(NULLIF(?, ''), hire_date), "
-                         "salary = COALESCE(NULLIF(?, ''), salary) "
+                         "salary = COALESCE(?, salary) "
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE staff SET "
                          "staff_code = COALESCE(NULLIF($1, ''), staff_code), "
@@ -119,23 +106,17 @@ static bool update_staff_member(db_t *db, String_View *fields, size_t count,
                          "staff_type_dict_id = COALESCE(NULLIF($4, ''), "
                          "staff_type_dict_id), "
                          "hire_date = COALESCE(NULLIF($5, ''), hire_date), "
-                         "salary = COALESCE(NULLIF($6, ''), salary) "
+                         "salary = COALESCE($6, salary) "
                          "WHERE id = $7;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(fields[0])))   return_defer(false);  // code
-    if (!sql_bind(&stmt, 2, sql_fgsv(fields[2]))) return_defer(false);  // org
-    if (!sql_bind(&stmt, 3, sql_fgsv(fields[1]))) return_defer(false);  // user
-    if (!sql_bind(&stmt, 4, sql_fgsv(fields[3]))) return_defer(false);  // type
-    if (!sql_bind(&stmt, 5, sql_fgsv(fields[4]))) return_defer(false);  // hire
-    if (!sql_bind(&stmt, 6, sql_fgsv(fields[5]))) return_defer(false);  // salary
-    if (!sql_bind(&stmt, 7, SQL_SV(id)))          return_defer(false);
-    if (!sql_final_step(&stmt))                   return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        sql_null_if_empty(values[2]),
+        sql_null_if_empty(values[1]),
+        sql_null_if_empty(values[3]),
+        sql_null_if_empty(values[4]),
+        sql_null_if_empty(values[5]),
+        SQL_SV(id));
 }
 
 static bool soft_delete_staff_member(db_t *db, String_View id) {
@@ -146,14 +127,8 @@ static bool soft_delete_staff_member(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE staff SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE staff SET deleted_at = now() WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 static bool restore_staff_member(db_t *db, String_View id) {
@@ -162,14 +137,8 @@ static bool restore_staff_member(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE staff SET deleted_at = NULL WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE staff SET deleted_at = NULL WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(id));
 }
 
 void serve_pos_staff(Serve_Context *sc) {
@@ -180,8 +149,7 @@ void serve_pos_staff(Serve_Context *sc) {
             .fk_column    = "staff_id",
             .id_column    = "id",
             .crud_path    = "/pos/shifts",
-            .columns      = md_shifts_child_columns,
-            .column_count = md_shifts_child_columns_count,
+            .cols      = md_shifts_child_columns,
             // pos_shifts has no deleted_at (financial history).
             .soft_delete  = 0,
             .no_delete    = 1,
@@ -192,8 +160,7 @@ void serve_pos_staff(Serve_Context *sc) {
         .title          = "Staff",
         .id_column      = "id",
         .crud_path      = "/pos/staff",
-        .columns        = md_staff_columns,
-        .column_count   = md_staff_columns_count,
+        .cols        = md_staff_columns,
         .children       = children,
         .children_count = ARRAY_LEN(children),
         .soft_delete    = 1,
@@ -204,12 +171,6 @@ void serve_pos_staff(Serve_Context *sc) {
 // body keys first (present in all three views), query-driven fks after.
 // No name/phone/village keys: person data lives on the linked users row
 // (computed Name column reads it), employment facts only here.
-static const char *stf_fields[] = {
-    "staff_code",
-};
-static const char *stf_opt_fields[] = {
-    "user_id", "org_unit_id", "staff_type_dict_id", "hire_date", "salary",
-};
-SERVE_CREATE(pos_staff, staff_member, stf_fields, stf_opt_fields)
-SERVE_UPDATE(pos_staff, staff_member, stf_fields, stf_opt_fields)
+SERVE_CREATE(pos_staff, staff_member, stf_fields)
+SERVE_UPDATE(pos_staff, staff_member, stf_fields)
 SERVE_SOFT_DELETE(pos_staff, staff_member)

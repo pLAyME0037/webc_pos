@@ -1,3 +1,3 @@
-<c> STR(md_cell_render(&config->columns[cfg_colc],
+<c> STR(md_cell_render(&config->cols.items[cfg_colc],
                    rows->items[rc].disp,
-                   md_col_slot(config->columns, cfg_colc))); </c>
+                   md_col_slot(config->cols.items, cfg_colc))); </c>

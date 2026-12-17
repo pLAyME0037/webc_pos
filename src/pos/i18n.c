@@ -5,34 +5,39 @@
 #include "src/layout/master_child.h"
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
-#include "src/pos/pos_util.h"
 #include "src/http/utils.h"
+
+enum {
+    LNG_CODE, LNG_NAME, LNG_IS_DEFAULT, LNG_IS_ACTIVE,
+};
+
+static const Sql_Fields lng_fields = SQL_FIELDS_INIT(
+    [LNG_CODE]       = { "code",       SQLF_TEXT },
+    [LNG_NAME]       = { "name",       SQLF_TEXT },
+    [LNG_IS_DEFAULT] = { "is_default", FLD_OPT|SQLF_INT0 },
+    [LNG_IS_ACTIVE]  = { "is_active",  FLD_OPT|SQLF_INT0 },
+);
 
 // =========================================================================
 // /pos/i18n: code + name + is_default/is_active (0/1 numerics; empty
-// input -> 0 via sql_num). created_at rides its column default (not a
+// input -> 0 via sql_int_if_empty). created_at rides its column default (not a
 // form key). Child: translations (fk language_id via query).
 // =========================================================================
 
-MD_Column md_languages_columns[] = {
+MD_Columns md_languages_columns = MD_COLS_INIT(
     { .name = "code", .label = "Code", .flags = COL_TYPE_TEXT },
     { .name = "name", .label = "Name", .flags = COL_TYPE_TEXT },
     { .name = "is_default", .label = "Default", .flags = COL_TYPE_NUM },
     { .name = "is_active", .label = "Active", .flags = COL_TYPE_NUM },
-};
-const size_t md_languages_columns_count = ARRAY_LEN(md_languages_columns);
-
-// Child shape: key/value pairs under a language.
-static MD_Column md_translation_columns[] = {
+);
+// Child shape: key/value pairs under a
+static MD_Columns md_translation_columns = MD_COLS_INIT(
     { .name = "trans_key", .label = "Key", .flags = COL_TYPE_TEXT },
     { .name = "trans_value", .label = "Value", .flags = COL_TYPE_TEXT },
-};
-static const size_t md_translation_columns_count =
-    ARRAY_LEN(md_translation_columns);
-
+);
 // DB mutations only -- list loading lives in the master_child engine.
-static bool create_language(db_t *db, String_View *fields, size_t count) {
-    if (count < 4) return false;
+static bool create_language(db_t *db, String_View *values, size_t count) {
+    if (count < lng_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "INSERT INTO languages (code, name, is_default, "
                          "is_active) VALUES (?, ?, ?, ?);",
@@ -41,54 +46,43 @@ static bool create_language(db_t *db, String_View *fields, size_t count) {
         [SQL_POSTGRES] = "INSERT INTO languages (code, name, is_default, "
                          "is_active) VALUES ($1, $2, $3, $4);",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))    return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(fields[0])))  return_defer(false);  // code
-    if (!sql_bind(&stmt, 2, SQL_SV(fields[1])))  return_defer(false);  // name
-    if (!sql_bind(&stmt, 3, sql_num(fields[2]))) return_defer(false);  // default
-    if (!sql_bind(&stmt, 4, sql_num(fields[3]))) return_defer(false);  // active
-    if (!sql_final_step(&stmt))                  return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        sql_field_val(&lng_fields.items[LNG_CODE], values[0]),
+        sql_field_val(&lng_fields.items[LNG_NAME], values[1]),
+        sql_field_val(&lng_fields.items[LNG_IS_DEFAULT], values[2]),
+        sql_field_val(&lng_fields.items[LNG_IS_ACTIVE], values[3]));
 }
 
-static bool update_language(db_t *db, String_View *fields, size_t count,
+static bool update_language(db_t *db, String_View *values, size_t count,
                             String_View id)
 {
-    if (count < 4) return false;
+    if (count < lng_fields.count) return false;
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE languages SET "
                          "code = COALESCE(NULLIF(?, ''), code), "
                          "name = COALESCE(NULLIF(?, ''), name), "
-                         "is_default = COALESCE(NULLIF(?, ''), is_default), "
-                         "is_active = COALESCE(NULLIF(?, ''), is_active) "
+                         "is_default = COALESCE(?, is_default), "
+                         "is_active = COALESCE(?, is_active) "
                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE languages SET "
                          "code = COALESCE(NULLIF(?, ''), code), "
                          "name = COALESCE(NULLIF(?, ''), name), "
-                         "is_default = COALESCE(NULLIF(?, ''), is_default), "
-                         "is_active = COALESCE(NULLIF(?, ''), is_active) "
+                         "is_default = COALESCE(?, is_default), "
+                         "is_active = COALESCE(?, is_active) "
                          "WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE languages SET "
                          "code = COALESCE(NULLIF($1, ''), code), "
                          "name = COALESCE(NULLIF($2, ''), name), "
-                         "is_default = COALESCE(NULLIF($3, ''), is_default), "
-                         "is_active = COALESCE(NULLIF($4, ''), is_active) "
+                         "is_default = COALESCE($3, is_default), "
+                         "is_active = COALESCE($4, is_active) "
                          "WHERE id = $5;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt))  return_defer(false);
-    for (int i = 1; i <= 4; ++i) {
-        if (!sql_bind(&stmt, i, SQL_SV(fields[i - 1]))) return_defer(false);
-    }
-    if (!sql_bind(&stmt, 5, SQL_SV(id)))        return_defer(false);
-    if (!sql_final_step(&stmt))                 return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang],
+        SQL_SV(values[0]),
+        SQL_SV(values[1]),
+        sql_null_or_int(values[LNG_IS_DEFAULT]),
+        sql_null_or_int(values[LNG_IS_ACTIVE]),
+        SQL_SV(id));
 }
 
 static bool soft_delete_language(db_t *db, String_View id) {
@@ -99,14 +93,7 @@ static bool soft_delete_language(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE languages SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE languages SET deleted_at = now() WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang], SQL_SV(id));
 }
 
 static bool restore_language(db_t *db, String_View id) {
@@ -115,14 +102,7 @@ static bool restore_language(db_t *db, String_View id) {
         [SQL_MYSQL]    = "UPDATE languages SET deleted_at = NULL WHERE id = ?;",
         [SQL_POSTGRES] = "UPDATE languages SET deleted_at = NULL WHERE id = $1;",
     };
-    sql_stmt stmt = {0};
-    bool result = true;
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
-defer:
-    sql_finalize(&stmt);
-    return result;
+    return sql_exec(db, q[db->lang], SQL_SV(id));
 }
 
 void serve_pos_i18n(Serve_Context *sc) {
@@ -133,8 +113,7 @@ void serve_pos_i18n(Serve_Context *sc) {
             .fk_column    = "language_id",
             .id_column    = "id",
             .crud_path    = "/pos/translations",
-            .columns      = md_translation_columns,
-            .column_count = md_translation_columns_count,
+            .cols         = md_translation_columns,
             .soft_delete  = 1,
         },
     };
@@ -143,8 +122,7 @@ void serve_pos_i18n(Serve_Context *sc) {
         .title          = "Languages",
         .id_column      = "id",
         .crud_path      = "/pos/i18n",
-        .columns        = md_languages_columns,
-        .column_count   = md_languages_columns_count,
+        .cols           = md_languages_columns,
         .children       = children,
         .children_count = ARRAY_LEN(children),
         .soft_delete    = 1,
@@ -152,8 +130,6 @@ void serve_pos_i18n(Serve_Context *sc) {
     serve_master_child(sc, &config);
 }
 
-static const char *lng_fields[] = { "code", "name" };
-static const char *lng_opt_fields[] = { "is_default", "is_active" };
-SERVE_CREATE(pos_i18n, language, lng_fields, lng_opt_fields)
-SERVE_UPDATE(pos_i18n, language, lng_fields, lng_opt_fields)
+SERVE_CREATE(pos_i18n, language, lng_fields)
+SERVE_UPDATE(pos_i18n, language, lng_fields)
 SERVE_SOFT_DELETE(pos_i18n, language)

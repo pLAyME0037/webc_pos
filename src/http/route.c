@@ -302,7 +302,6 @@ void route_initialize(void) {
     route_new(&routes, "/pos/stocks/provenance",    NULL, "GET",  ROUTE_EXACT, serve_pos_stocks_provenance);
 
     route_new(&routes, "/pos/ledger/create", NULL, "POST", ROUTE_EXACT,    serve_pos_ledger_create);
-    route_new(&routes, "/pos/ledger", "/update",  "POST", ROUTE_ID_ACTION, serve_pos_ledger_update);
 
     // Phase 5c SALES
     route_new(&routes, "/pos/orders", NULL,       "GET",  ROUTE_EXACT,     serve_pos_orders);

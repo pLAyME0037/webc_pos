@@ -13,7 +13,6 @@ void serve_pos_roles_soft_delete(Serve_Context *sc);
 void serve_pos_roles_restore(Serve_Context *sc);
 void serve_pos_roles_delete(Serve_Context *sc);
 
-extern MD_Column md_roles_columns[];
-extern const size_t md_roles_columns_count;
+extern MD_Columns md_roles_columns;
 
 #endif // !POS_ROLES_H_

@@ -15,7 +15,6 @@ void serve_pos_deliveries_restore(Serve_Context *sc);
 void serve_pos_deliveries_delete(Serve_Context *sc);
 
 /* Column shape shared with the /pos/orders Delivery child tab. */
-extern MD_Column md_pos_delivery_columns[];
-extern const size_t md_pos_delivery_columns_count;
+extern MD_Columns md_pos_delivery_columns;
 
 #endif // !POS_DELIVERIES_H_

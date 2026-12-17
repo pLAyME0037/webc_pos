@@ -391,9 +391,6 @@ void serve_shop_checkout_post(Serve_Context *sc) {
                 "VALUES ($1, $2, $3, $4, $5, 'PENDING', $6, $7, $8, 0, 0, "
                  "0, $9, $10);",
         };
-        const char *sub = temp_sprintf("%lld", subtotal);
-        const char *fxs = temp_sprintf("%lld", fx_x100);
-        const char *bkh = temp_sprintf("%lld", base_total_khr);
         sql_stmt stmt = {0};
         if (sql_prepare(db, oq[db->lang], &stmt)
             && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(order_id)))
@@ -402,10 +399,11 @@ void serve_shop_checkout_post(Serve_Context *sc) {
             && sql_bind(&stmt, 4, SQL_SV(sv_from_cstr(customer_id)))
             && sql_bind(&stmt, 5, SQL_SV(sv_from_cstr(order_number)))
             && sql_bind(&stmt, 6, SQL_SV(sv_from_cstr(currency)))
-            && sql_bind(&stmt, 7, SQL_SV(sv_from_cstr(fxs)))
-            && sql_bind(&stmt, 8, SQL_SV(sv_from_cstr(sub)))
-            && sql_bind(&stmt, 9, SQL_SV(sv_from_cstr(sub)))
-            && sql_bind(&stmt, 10, SQL_SV(sv_from_cstr(bkh)))
+            && sql_bind(&stmt, 7, SQL_I(fx_x100)) // keep &stmt
+            && sql_bind(&stmt, 7, SQL_I(fx_x100))
+            && sql_bind(&stmt, 8, SQL_I(subtotal))
+            && sql_bind(&stmt, 9, SQL_I(subtotal))
+            && sql_bind(&stmt, 10, SQL_I(base_total_khr))
             && sql_final_step(&stmt)) {
             // inserted
         } else {

@@ -499,7 +499,7 @@ static void render_login(Serve_Context *sc, String_View next, const char *err) {
         ? temp_sprintf("%.*s", (int) next.count, next.data) : "";
     String_Builder content = {0};
     String_Builder *sb = &content;
-#include "build/h_to_html/auth/login.h"
+#   include "build/h_to_html/auth/login.h"
     sc->body.count = 0;
     String_View title = sv_from_cstr(tr("auth.page_title", "ចូលគណនី"));
     render_page_shell(sc, title, sb_to_sv(content));
@@ -733,9 +733,9 @@ static const Signup_Field signup_fields[] = {
 static void render_signup(Serve_Context *sc, const char *err) {
     String_Builder content = {0};
     String_Builder *sb = &content;
-#include "build/h_to_html/auth/signup.h"
+#   include "build/h_to_html/auth/signup.h"
     sc->body.count = 0;
-    String_View title = sv_from_cstr(tr("auth.signup_title", "បង្កើតគណនីថ្មី"));
+    String_View title = sv_from_cstr(tr("auth.signup_title", "mis signup tr"));
     render_page_shell(sc, title, sb_to_sv(content));
     http_render_response(sc, 200, "text/html", sb_to_sv(sc->body));
     sb_free(content);
@@ -999,12 +999,15 @@ typedef struct {
 // /accounts switcher shell: display/auth/accounts.h.tt (current-vs-switch
 // row state is code state -> template, per the design rule in
 // wiki/templates.md).
-static void render_accounts(Serve_Context *sc, const Acct_Row *accts, size_t naccts) {
+static void render_accounts(Serve_Context *sc,
+                            const Acct_Row *accts,
+                            size_t naccts)
+{
     String_Builder content = {0};
     String_Builder *sb = &content;
-#include "build/h_to_html/auth/accounts.h"
+#   include "build/h_to_html/auth/accounts.h"
     sc->body.count = 0;
-    render_page_shell(sc, sv_from_cstr(tr("auth.acct_title", "គណនី")),
+    render_page_shell(sc, sv_from_cstr(tr("auth.acct_title", "no acc tr")),
                       sb_to_sv(content));
     http_render_response(sc, 200, "text/html", sb_to_sv(sc->body));
     sb_free(content);
