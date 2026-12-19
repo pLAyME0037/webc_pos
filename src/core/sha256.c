@@ -81,7 +81,7 @@ void sha256_final(Sha256 *s, unsigned char out[32]) {
 }
 
 void sha256_hex(const void *data, size_t n, char *out) {
-    static const char hex[] = "01234567890abcdef";
+    static const char hex[] = "0123456789abcdef";
     Sha256 s;
     unsigned char digest[32];
     sha256_init(&s);

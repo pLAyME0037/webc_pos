@@ -39,12 +39,29 @@ static void iso_day(char *out /* 11 */, time_t t) {
     strftime(out, 11, "%Y-%m-%d", &tmv);
 }
 
+static bool parse_fixed_digits(const char *s, size_t n, int *out) {
+    int v = 0;
+    for (size_t i = 0; i < n; ++i) {
+        if (s[i] < '0' || s[i] > '9') return false;
+        v = v * 10 + (s[i] - '0');
+    }
+    *out = v;
+    return true;
+}
+
 // "YYYY-MM-DDTHH:MM..." (stored UTC) -> shop-local "HH:MM" for the two
 // clock displays (recent orders time, open-since). Bad/short input -> "-".
 static void local_hm(const char *iso, char *out, size_t n) {
     int y, mo, d, h, mi;
     if (iso && strlen(iso) >= 16
-        && sscanf(iso, "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) == 5) {
+        && iso[4] == '-' && iso[7] == '-' && iso[10] == 'T' && iso[13] == ':'
+        && parse_fixed_digits(iso, 4, &y)
+        && parse_fixed_digits(iso + 5, 2, &mo)
+        && parse_fixed_digits(iso + 8, 2, &d)
+        && parse_fixed_digits(iso + 11, 2, &h)
+        && parse_fixed_digits(iso + 14, 2, &mi)
+        && mo >= 1 && mo <= 12 && d >= 1 && d <= 31
+        && h >= 0 && h <= 23 && mi >= 0 && mi <= 59) {
         struct tm utc = {0};
         utc.tm_year = y - 1900;
         utc.tm_mon  = mo - 1;

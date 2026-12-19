@@ -175,9 +175,6 @@ int build_bundle(bool *changed) {
         { .file_path = "./js/sidebarSwitcher.js" },
         { .file_path = "./js/themeSwitcher.js" },
         { .file_path = "./resource/geo_admin.tsv" },
-        // Phase 4 seed layers, consumed by src/db/seed_baseline.c and
-        // src/db/seed_demo.c (bundled like migrations, never applied by
-        // the migration engine).
         { .file_path = "./seeds/baseline.sqlite3.sql" },
         { .file_path = "./seeds/baseline.mysql.sql" },
         { .file_path = "./seeds/baseline.postgres.sql" },

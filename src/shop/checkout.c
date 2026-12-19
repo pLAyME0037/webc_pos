@@ -848,10 +848,12 @@ void serve_shop_order(Serve_Context *sc) {
                     ? sql_col_text(&stmt, 0) : "";
                 const char *qm = sql_col_text(&stmt, 2);
                 const char *tl = sql_col_text(&stmt, 3);
+                char qty_buf[32];
+                snprintf(qty_buf, sizeof qty_buf, "%lld",
+                         qm ? atoll(qm) / 1000 : 0);
                 Order_Line ln = {
                     .name = temp_strdup(nm),
-                    .qty = temp_strdup(temp_sprintf(
-                        "%lld", qm ? atoll(qm) / 1000 : 0)),
+                    .qty = temp_strdup(qty_buf),
                     .money = shop_money_minor(tl ? atoll(tl) : 0, cur),
                 };
                 da_append(&lines, ln);

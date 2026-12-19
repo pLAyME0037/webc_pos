@@ -333,7 +333,7 @@ static void md_master_rows_free(MD_MasterRows *rows) {
 
 static char *col_to_str(sql_stmt *stmt, int col) {
     const char *val = sql_column_text(stmt, col);
-    return val ? temp_strdup(val) : temp_strdup("");
+    return temp_strdup(val ? val : "");
 }
 
 static const char *md_col_sql(const MD_Column *col) {
@@ -368,7 +368,7 @@ static const char *md_child_where(const MD_ChildTab *child, bool show_deleted) {
     else trash = " AND deleted_at IS NULL";
     if (!child->soft_delete) trash = "";
 
-    char *where_fk = NULL;
+    const char *where_fk = NULL;
     if (child->fk_subquery != NULL) { where_fk = child->fk_subquery; }
     else { where_fk = temp_sprintf("%s = ?", child->fk_column); }
     return temp_sprintf("%s%s", where_fk, trash);
@@ -870,7 +870,7 @@ static void md_append_col_search(String_Builder *cond, db_t *db,
     if (md_id_backed(col) && col->fk_label != NULL) {
         sb_append_cstr(cond, "(");
         md_append_like_cast(cond, db, col->name);
-        sb_append_cstr(cond, "? ESCAPEk '!'");
+        sb_append_cstr(cond, "? ESCAPE '!'");
         ++*n;
         sb_append_cstr(cond, " OR EXISTS (SELECT 1 FROM ");
         sb_append_cstr(cond, col->fk_table);
@@ -880,12 +880,12 @@ static void md_append_col_search(String_Builder *cond, db_t *db,
         sb_append_cstr(cond, col->name);
         sb_append_cstr(cond, " AND ");
         md_append_like_cast(cond, db, temp_sprintf("mdq.%s", col->fk_label));
-        sb_append_cstr(cond, "? ESCAPEk '!'");
+        sb_append_cstr(cond, "? ESCAPE '!'");
         ++*n;
         sb_append_cstr(cond, "))");
     } else {
         md_append_like_cast(cond, db, md_col_sql(col));
-        sb_append_cstr(cond, "? ESCAPEk '!'");
+        sb_append_cstr(cond, "? ESCAPE '!'");
         ++*n;
     }
 }

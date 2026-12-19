@@ -7,16 +7,34 @@
 #include "cells.h"
 #include "src/http/serve.h"
 
+static bool parse_fixed_digits(const char *s, size_t n, int *out) {
+    int v = 0;
+    for (size_t i = 0; i < n; ++i) {
+        if (s[i] < '0' || s[i] > '9') return false;
+        v = v * 10 + (s[i] - '0');
+    }
+    *out = v;
+    return true;
+}
+
 const char *md_date_human(const char *iso) {
     if (iso == NULL || iso[0] == '\0') {
         return "";
     }
     int y, mo, d, h = 0, mi = 0;
-    int got = sscanf(iso, "%d-%d-%d%*c%d:%d", &y, &mo, &d, &h, &mi);
-    if (got < 3 || mo < 1 || mo > 12 || d < 1 || d > 31) {
+    size_t len = strlen(iso);
+    if (len < 10 || iso[4] != '-' || iso[7] != '-'
+        || !parse_fixed_digits(iso, 4, &y)
+        || !parse_fixed_digits(iso + 5, 2, &mo)
+        || !parse_fixed_digits(iso + 8, 2, &d)
+        || mo < 1 || mo > 12 || d < 1 || d > 31) {
         return iso;
     }
-    if (got >= 5) {
+    bool has_time = len >= 16 && iso[13] == ':'
+        && parse_fixed_digits(iso + 11, 2, &h)
+        && parse_fixed_digits(iso + 14, 2, &mi)
+        && h >= 0 && h <= 23 && mi >= 0 && mi <= 59;
+    if (has_time) {
         struct tm utc = {0};
         utc.tm_year = y - 1900;
         utc.tm_mon  = mo - 1;
@@ -38,7 +56,7 @@ const char *md_date_human(const char *iso) {
         "Jan", "Feb", "Mar", "Apr", "May", "Jun",
         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     };
-    if (got >= 5) {
+    if (has_time) {
         return temp_sprintf("%02d %s %04d, %02d:%02d",
                             d, mon[mo - 1], y, h, mi);
     }
