@@ -50,6 +50,12 @@ static int pg_drv_column_count(sql_stmt *stmt) {
     return 0;
 }
 
+static const char *pg_drv_column_name(sql_stmt *stmt, int column) {
+    (void) stmt;
+    (void) column;
+    return NULL;
+}
+
 static bool pg_drv_bind(sql_stmt *stmt, int index, sql_val value) {
     (void) stmt;
     (void) index;
@@ -84,6 +90,20 @@ static const char *pg_drv_errmsg(db_t *db) {
 }
 
 const Sql_Driver drv_postgres = {
+    .meta = {
+        .name               = "postgres",
+        .dsn_prefix         = "postgres:",
+        .is_sql             = true,
+        .ph_prefix          = "$",
+        .cast_text_type     = "TEXT",
+        .now_utc            = "now()",
+        .now_plus_7d        = "now() + interval '7 days'",
+        .int_div            = "/",
+        .is_null_eq         = "IS NOT DISTINCT FROM",
+        .insert_ignore      = "INSERT",
+        .on_conflict_ignore = " ON CONFLICT DO NOTHING",
+        .legacy_lang        = SQL_POSTGRES,
+    },
     .open         = pg_drv_open,
     .close        = pg_drv_close,
     .prepare      = pg_drv_prepare,
@@ -92,6 +112,7 @@ const Sql_Driver drv_postgres = {
     .column_text  = pg_drv_column_text,
     .column_int64 = pg_drv_column_int64,
     .column_count = pg_drv_column_count,
+    .column_name  = pg_drv_column_name,
     .bind         = pg_drv_bind,
     .exec_script  = pg_drv_exec_script,
     .txn_begin    = pg_drv_txn_begin,

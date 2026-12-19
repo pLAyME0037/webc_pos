@@ -18,6 +18,14 @@
 #define internal static
 #define local static
 
+/* Phase 5 soft-delete/restore cascades (src/layout/master_child.c): the
+ * old trg_soft_del_* / trg_restore_* trigger bodies, keyed by the audit
+ * table name. Unknown tables are a no-op; both run inside the caller's
+ * transaction. Declared here so every SERVE_SOFT_DELETE expansion sees
+ * them (master_child.h repeats the pair for its own users). */
+bool md_soft_delete_cascade(db_t *db, const char *table, String_View id);
+bool md_restore_cascade(db_t *db, const char *table, String_View id);
+
 // =========================================================================
 // Helper macros for tt template
 // =========================================================================
@@ -118,106 +126,102 @@
 // query only overrides when it carries the key; without it the body value
 // is kept verbatim, so an empty input still reads "" (non-NULL driver
 // data) and an absent key still reads NULL.
-#define SERVE_EXTRACT_FIELDS(sc, body_sv, values, fields)                  \
-    do {                                                                   \
-        for (size_t i_ = 0; i_ < (fields).count; ++i_) {                   \
-            bool opt_ = ((fields).items[i_].flags & FLD_OPT) != 0;         \
-            SERVE_EXTRACT_ONE(sc, body_sv, values, i_,                     \
-                (fields).items[i_].name,                                   \
-                { if (opt_) { (values)[i_] = (Nob_String_View){0}; }       \
-                  else { serve_error((sc), 400); return; } });             \
-            if (opt_ && (values)[i_].count == 0) {                         \
-                String_View qv_ = {0};                                     \
-                if (form_find((sc)->query_string,                          \
-                              (fields).items[i_].name, &qv_)) {            \
-                    (values)[i_] = qv_;                                    \
-                }                                                          \
-            }                                                              \
-        }                                                                  \
+#define SERVE_EXTRACT_FIELDS(sc, body_sv, values, fields)            \
+    do {                                                             \
+        for (size_t i_ = 0; i_ < (fields).count; ++i_) {             \
+            bool opt_ = ((fields).items[i_].flags & FLD_OPT) != 0;   \
+            SERVE_EXTRACT_ONE(sc, body_sv, values, i_,               \
+                (fields).items[i_].name,                             \
+                { if (opt_) { (values)[i_] = (Nob_String_View){0}; } \
+                  else { serve_error((sc), 400); return; } });       \
+            if (opt_ && (values)[i_].count == 0) {                   \
+                String_View qv_ = {0};                               \
+                if (form_find((sc)->query_string,                    \
+                              (fields).items[i_].name, &qv_)) {      \
+                    (values)[i_] = qv_;                              \
+                }                                                    \
+            }                                                        \
+        }                                                            \
     } while (0)
 
-#define SERVE_CREATE(plural, singular, fields)                                 \
-    void serve_##plural##_create(Serve_Context *sc) {                          \
+#define SERVE_CREATE(plural, singular, fields)                              \
+    void serve_##plural##_create(Serve_Context *sc) {                       \
         size_t field_count = (fields).count;                                \
-        Nob_String_View values[field_count];                                   \
-        Nob_String_View body_sv = sb_to_sv(sc->body);                          \
-                                                                               \
-        SERVE_EXTRACT_FIELDS(sc, body_sv, values, fields);                     \
-        bool has_nonempty_ = false;                                            \
-        for (size_t k_ = 0; k_ < field_count; ++k_) {                         \
-            if ((fields).items[k_].flags & FLD_NONEMPTY) {                            \
-                has_nonempty_ = true;                                         \
-                if (values[k_].count == 0) {                                  \
-                    serve_error(sc, 400);                                     \
-                    return;                                                   \
-                }                                                             \
-            }                                                                 \
-        }                                                                     \
-        /* Only the first required field must be non-empty (the form's         \
-         * primary input); the rest of the required set only has to be         \
-         * PRESENT - the extraction loop already enforced that. */             \
-        if (!has_nonempty_) {                                                  \
-            for (size_t k_ = 0; k_ < field_count; ++k_) {                      \
-                if ((fields).items[k_].flags & FLD_OPT) continue;                      \
-                if (values[k_].count == 0) {                                   \
-                    serve_error(sc, 400);                                      \
-                    return;                                                    \
-                }                                                              \
-                break;                                                         \
-            }                                                                  \
-        }                                                                      \
-                                                                               \
-        db_t *db = open_webc_db();                                             \
-        if (!db) { serve_error(sc, 500); return; }                             \
-        if (!sql_txn_begin(db)) {                                              \
-            db_close(db);                                                      \
-            serve_error(sc, 500);                                              \
-            return;                                                            \
-        }                                                                      \
-                                                                               \
-        bool ok = create_##singular(db, values, field_count);                  \
-        /* Copy + judge the driver message BEFORE the rollback -- a            \
-         * successful rollback resets sqlite/mysql last-error state. */        \
-        const char *dbmsg = NULL;                                              \
-        if (!ok) {                                                             \
-            dbmsg = temp_sprintf("%s", db_errmsg(db));                         \
-        }                                                                      \
-        bool dup = db_msg_is_unique(dbmsg);                                    \
-        /* System blame protocol: audit the insert inside the same txn. */     \
-        const char *audit_tbl = audit_table_for_plural(#plural);               \
-        char *audit_id = NULL;                                                 \
-        char *audit_new = NULL;                                                \
-        if (ok) {                                                              \
-            audit_id = audit_last_insert_id(db, audit_tbl);                   \
-            if (audit_id != NULL) {                                            \
-                audit_new = audit_snapshot(db, audit_tbl, audit_id);           \
-            }                                                                  \
-            const char *rec_id = "";                                           \
-            if (audit_id != NULL) {                                            \
-                rec_id = audit_id;                                             \
-            }                                                                  \
-            ok = audit_log(db, sc, audit_tbl, rec_id,                          \
-                           "INSERT", NULL, audit_new, NULL);                   \
-        }                                                                      \
-        if (ok) { sql_txn_commit(db); }                                        \
-        else    { sql_txn_rollback(db); }                                      \
-        db_close(db);                                                          \
-                                                                               \
-        if (!ok) {                                                             \
-            /* A duplicate unique value (code, sku, pair ...) is a user        \
-             * mistake, not a crash: 409 + plain reason, which the JS          \
-             * banner shows instead of "HTTP 500". */                          \
-            if (dup) {                                                         \
-                http_render_response(sc, 409, "text/plain", sv_from_cstr(      \
-                    temp_sprintf(                                              \
-                    "A %s with the same unique value already exists. (%s)",    \
-                    #singular, dbmsg)));                                       \
-                return;                                                        \
-            }                                                                  \
-            serve_error(sc, 500); return;                                      \
-        }                                                                      \
-        http_render_redirect(sc, 302,                                          \
-                             http_redirect_target(sc, "/" #plural));           \
+        Nob_String_View values[field_count];                                \
+        Nob_String_View body_sv = sb_to_sv(sc->body);                       \
+                                                                            \
+        SERVE_EXTRACT_FIELDS(sc, body_sv, values, fields);                  \
+        bool has_nonempty_ = false;                                         \
+        for (size_t k_ = 0; k_ < field_count; ++k_) {                       \
+            if ((fields).items[k_].flags & FLD_NONEMPTY) {                  \
+                has_nonempty_ = true;                                       \
+                if (values[k_].count == 0) {                                \
+                    serve_error(sc, 400);                                   \
+                    return;                                                 \
+                }                                                           \
+            }                                                               \
+        }                                                                   \
+        /* Only the first required field must be non-empty (the form's      \
+         * primary input); the rest of the required set only has to be      \
+         * PRESENT - the extraction loop already enforced that. */          \
+        if (!has_nonempty_) {                                               \
+            for (size_t k_ = 0; k_ < field_count; ++k_) {                   \
+                if ((fields).items[k_].flags & FLD_OPT) continue;           \
+                if (values[k_].count == 0) {                                \
+                    serve_error(sc, 400);                                   \
+                    return;                                                 \
+                }                                                           \
+                break;                                                      \
+            }                                                               \
+        }                                                                   \
+                                                                            \
+        db_t *db = open_webc_db();                                          \
+        if (!db) { serve_error(sc, 500); return; }                          \
+        if (!sql_txn_begin(db)) {                                           \
+            db_close(db);                                                   \
+            serve_error(sc, 500);                                           \
+            return;                                                         \
+        }                                                                   \
+                                                                            \
+        char audit_id[37] = {0};                                            \
+        bool ok = webc_uuid(audit_id)                                       \
+               && create_##singular(db, audit_id, values, field_count);     \
+        /* Copy + judge the driver message BEFORE the rollback -- a         \
+         * successful rollback resets sqlite/mysql last-error state. */     \
+        const char *dbmsg = NULL;                                           \
+        if (!ok) {                                                          \
+            dbmsg = temp_sprintf("%s", db_errmsg(db));                      \
+        }                                                                   \
+        bool dup = db_msg_is_unique(dbmsg);                                 \
+        /* System blame protocol: audit the insert inside the same txn. */  \
+        const char *audit_tbl = audit_table_for_plural(#plural);            \
+        char *audit_new = NULL;                                             \
+        if (ok) {                                                           \
+            if (audit_id[0] != '\0') {                                      \
+                audit_new = audit_snapshot(db, audit_tbl, audit_id);        \
+            }                                                               \
+            ok = audit_log(db, sc, audit_tbl, audit_id,                     \
+                           "INSERT", NULL, audit_new, NULL);                \
+        }                                                                   \
+        if (ok) { sql_txn_commit(db); }                                     \
+        else    { sql_txn_rollback(db); }                                   \
+        db_close(db);                                                       \
+                                                                            \
+        if (!ok) {                                                          \
+            /* A duplicate unique value (code, sku, pair ...) is a user     \
+             * mistake, not a crash: 409 + plain reason, which the JS       \
+             * banner shows instead of "HTTP 500". */                       \
+            if (dup) {                                                      \
+                http_render_response(sc, 409, "text/plain", sv_from_cstr(   \
+                    temp_sprintf(                                           \
+                    "A %s with the same unique value already exists. (%s)", \
+                    #singular, dbmsg)));                                    \
+                return;                                                     \
+            }                                                               \
+            serve_error(sc, 500); return;                                   \
+        }                                                                   \
+        http_render_redirect(sc, 302,                                       \
+                             http_redirect_target(sc, "/" #plural));        \
     }
 
 #define SERVE_UPDATE(plural, singular, fields)                              \
@@ -228,14 +232,14 @@
             return;                                                         \
         }                                                                   \
                                                                             \
-        size_t field_count = (fields).count;                             \
+        size_t field_count = (fields).count;                                \
         Nob_String_View values[field_count];                                \
         Nob_String_View body_sv = sb_to_sv(sc->body);                       \
                                                                             \
         SERVE_EXTRACT_FIELDS(sc, body_sv, values, fields);                  \
         bool has_nonempty_ = false;                                         \
         for (size_t k_ = 0; k_ < field_count; ++k_) {                       \
-            if ((fields).items[k_].flags & FLD_NONEMPTY) {                          \
+            if ((fields).items[k_].flags & FLD_NONEMPTY) {                  \
                 has_nonempty_ = true;                                       \
                 if (values[k_].count == 0) {                                \
                     serve_error(sc, 400);                                   \
@@ -245,7 +249,7 @@
         }                                                                   \
         if (!has_nonempty_) {                                               \
             for (size_t k_ = 0; k_ < field_count; ++k_) {                   \
-                if ((fields).items[k_].flags & FLD_OPT) continue;                   \
+                if ((fields).items[k_].flags & FLD_OPT) continue;           \
                 if (values[k_].count == 0) {                                \
                     serve_error(sc, 400);                                   \
                     return;                                                 \
@@ -377,6 +381,9 @@
         char *audit_old = audit_snapshot(db, audit_tbl, temp_sprintf(       \
             "%.*s", (int) id.raw.count, id.raw.data));                      \
         bool ok = soft_delete_##singular(db, id.raw);                       \
+        if (ok) {                                                           \
+            ok = md_soft_delete_cascade(db, audit_tbl, id.raw);             \
+        }                                                                   \
         char *audit_new = ok ? audit_snapshot(db, audit_tbl, temp_sprintf(  \
             "%.*s", (int) id.raw.count, id.raw.data)) : NULL;               \
         if (ok) {                                                           \
@@ -407,7 +414,12 @@
         const char *audit_tbl = audit_table_for_plural(#plural);            \
         char *audit_old = audit_snapshot(db, audit_tbl, temp_sprintf(       \
             "%.*s", (int) id.raw.count, id.raw.data));                      \
-        bool ok = restore_##singular(db, id.raw);                           \
+        /* Cascade first: the parent still carries the stamp the kids      \
+           inherited (trg_restore_* matched OLD.deleted_at). */            \
+        bool ok = md_restore_cascade(db, audit_tbl, id.raw);                \
+        if (ok) {                                                           \
+            ok = restore_##singular(db, id.raw);                            \
+        }                                                                   \
         char *audit_new = ok ? audit_snapshot(db, audit_tbl, temp_sprintf(  \
             "%.*s", (int) id.raw.count, id.raw.data)) : NULL;               \
         if (ok) {                                                           \

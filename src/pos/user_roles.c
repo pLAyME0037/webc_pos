@@ -22,17 +22,13 @@ static const Sql_Fields ur_fields = SQL_FIELDS_INIT(
 // a duplicate link fails loudly (500).
 // =========================================================================
 
-static bool create_user_role(db_t *db, String_View *values, size_t count) {
+static bool create_user_role(db_t *db, const char *id,
+                             String_View *values, size_t count)
+{
     if (count < ur_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO user_roles (user_id, role_id) "
-                         "VALUES (?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO user_roles (user_id, role_id) "
-                         "VALUES (?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO user_roles (user_id, role_id) "
-                         "VALUES ($1, $2);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] = "INSERT INTO user_roles (id, user_id, role_id) "
+                         "VALUES (?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&ur_fields.items[1], values[1]),
         sql_field_val(&ur_fields.items[0], values[0]));
 }
@@ -89,17 +85,13 @@ SERVE_SOFT_DELETE(pos_user_roles, user_role)
 // The body/query split mirrors this view: user_id is a body column and
 // role_id rides the query string. SERVE_EXTRACT_FIELDS is body-only (a
 // missing key is a 400), so the two views cannot share one fields array.
-static bool create_role_member(db_t *db, String_View *values, size_t count) {
+static bool create_role_member(db_t *db, const char *id,
+                               String_View *values, size_t count)
+{
     if (count < rm_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO user_roles (user_id, role_id) "
-                         "VALUES (?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO user_roles (user_id, role_id) "
-                         "VALUES (?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO user_roles (user_id, role_id) "
-                         "VALUES ($1, $2);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] = "INSERT INTO user_roles (id, user_id, role_id) "
+                         "VALUES (?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&rm_fields.items[0], values[0]),
         sql_field_val(&rm_fields.items[1], values[1]));
 }

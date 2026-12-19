@@ -20,7 +20,7 @@ typedef struct {
 // Keep in sync with the SERVE_* invocation sites (route plural is not always
 // the table name: pos_users -> users, pos_dict -> dictionaries, ...).
 static const Audit_Table audit_tables[] = {
-    { "notes",                    "notes" },
+    { "notes",                    "notes_demo" },
     { "users",                    "users" },
     { "pos_config",               "system_configs" },
     { "pos_product_images",       "product_images" },
@@ -206,20 +206,21 @@ const char *audit_client_ip(Serve_Context *sc) {
 
 const char *audit_severity_for(const char *table, const char *action) {
     bool critical_table = table
-        && (strcmp(table, "users") == 0
-            || strcmp(table, "roles") == 0
-            || strcmp(table, "permissions") == 0
-            || strcmp(table, "role_permissions") == 0
-            || strcmp(table, "user_roles") == 0
-            || strcmp(table, "staff") == 0
-            || strcmp(table, "payments") == 0
-            || strcmp(table, "orders") == 0
-            || strcmp(table, "journal_entries") == 0
-            || strcmp(table, "inventory_stocks") == 0
-            || strcmp(table, "products") == 0
-            || strcmp(table, "product_reviews") == 0);
-    if (action && (strcmp(action, "DELETE") == 0
-                   || strcmp(action, "SOFT_DELETE") == 0)) {
+                          && (strcmp(table, "users") == 0
+                           || strcmp(table, "roles") == 0
+                           || strcmp(table, "permissions") == 0
+                           || strcmp(table, "role_permissions") == 0
+                           || strcmp(table, "user_roles") == 0
+                           || strcmp(table, "staff") == 0
+                           || strcmp(table, "payments") == 0
+                           || strcmp(table, "orders") == 0
+                           || strcmp(table, "journal_entries") == 0
+                           || strcmp(table, "inventory_stocks") == 0
+                           || strcmp(table, "products") == 0
+                           || strcmp(table, "product_reviews") == 0);
+    if (action 
+        && (strcmp(action, "DELETE") == 0
+         || strcmp(action, "SOFT_DELETE") == 0)) {
         return critical_table ? "CRITICAL" : "WARN";
     }
     if (action && strcmp(action, "RESTORE") == 0) return "WARN";
@@ -261,30 +262,17 @@ bool audit_log_as(db_t *db, Serve_Context *sc,
     sql_val oldv = old_values ? SQL_SV(sv_from_cstr(old_values)) : SQL_NIL();
     sql_val newv = new_values ? SQL_SV(sv_from_cstr(new_values)) : SQL_NIL();
 
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] = "INSERT INTO audit_logs "
-            "(user_id, actor_role, table_name, record_id, action, "
-             " old_values, new_values, ip, user_agent, request_path, "
-             " reason, severity, source) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        [SQL_MYSQL] = "INSERT INTO audit_logs "
-            "(user_id, actor_role, table_name, record_id, action, "
-             " old_values, new_values, ip, user_agent, request_path, "
-             " reason, severity, source) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO audit_logs "
-            "(user_id, actor_role, table_name, record_id, action, "
-             " old_values, new_values, ip, user_agent, request_path, "
-             " reason, severity, source) "
-            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);",
-    };
+    static const char q[] = "INSERT INTO audit_logs "
+                          "(user_id, actor_role, table_name, record_id, action, "
+                           " old_values, new_values, ip, user_agent, request_path, "
+                           " reason, severity, source) "
+                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
     sql_stmt stmt = {0};
-    bool ok = sql_prepare(db, q[db->lang], &stmt)
+    bool ok = sql_prepare(db, q, &stmt)
         && sql_bind(&stmt, 1, actor)
         && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(actor_role)))
         && sql_bind(&stmt, 3, SQL_SV(sv_from_cstr(table)))
-        && sql_bind(&stmt, 4, record_id
-                    ? SQL_SV(sv_from_cstr(record_id)) : SQL_NIL())
+        && sql_bind(&stmt, 4, record_id ? SQL_SV(sv_from_cstr(record_id)) : SQL_NIL())
         && sql_bind(&stmt, 5, SQL_SV(sv_from_cstr(action)))
         && sql_bind(&stmt, 6, oldv)
         && sql_bind(&stmt, 7, newv)

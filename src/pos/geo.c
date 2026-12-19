@@ -31,38 +31,20 @@ static const Sql_Fields prov_fields = SQL_FIELDS_INIT(
 
 // ---- /pos/provinces -----------------------------------------------------
 
-MD_Columns md_provinces_columns = MD_COLS_INIT( 
-    {
-        .name     = "prov_id",
-        .label    = "Code",
-        .flags = COL_TYPE_TEXT
-    }, {
-        .name     = "name_kh",
-        .label    = "Khmer Name",
-        .flags = COL_TYPE_TEXT,
-    }, {
-        .name     = "name_en",
-        .label    = "English Name",
-        .flags = COL_TYPE_TEXT
-    }, {
-        .name     = "created_at",
-        .label    = "Created",
-        .flags = COL_TYPE_DATE | MD_COL_COMPUTED
-    },
+MD_Columns md_provinces_columns = MD_COLS_INIT(
+    MD_FIELD("prov_id", "Code", COL_TYPE_TEXT),
+    MD_FIELD("name_kh", "Khmer Name", COL_TYPE_TEXT),
+    MD_FIELD("name_en", "English Name", COL_TYPE_TEXT),
+    MD_FIELD("created_at", "Created", COL_TYPE_DATE | MD_COL_COMPUTED)
 );
 
-
-static bool create_province(db_t *db, String_View *values, size_t count) {
+static bool create_province(db_t *db, const char *id,
+                            String_View *values, size_t count)
+{
     if (count < prov_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO provinces (prov_id, name_kh, name_en) "
-                         "VALUES (?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO provinces (prov_id, name_kh, name_en) "
-                         "VALUES (?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO provinces (prov_id, name_kh, name_en) "
-                         "VALUES ($1, $2, $3);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] = "INSERT INTO provinces (id, prov_id, name_kh, "
+                         "name_en) VALUES (?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         SQL_SV(values[0]),
         SQL_SV(values[1]),
         SQL_SV(values[2]));
@@ -131,7 +113,7 @@ void serve_pos_provinces(Serve_Context *sc) {
         .table       = "communes",
         .title       = "Communes",
         .fk_column   = "district_id",
-        .fk_subquery = "district_id IN (SELECT id FROM districts WHERE province_id = '%s')",
+        .fk_subquery = "district_id IN (SELECT id FROM districts WHERE province_id = ?)",
         .id_column   = "id",
         .crud_path   = "/pos/communes",
         .cols        = md_communes_columns,
@@ -139,7 +121,7 @@ void serve_pos_provinces(Serve_Context *sc) {
         .table       = "villages",
         .title       = "Villages",
         .fk_column   = "commune_id",
-        .fk_subquery = "commune_id IN (SELECT c.id FROM communes c JOIN districts d ON c.district_id = d.id WHERE d.province_id = '%s')",
+        .fk_subquery = "commune_id IN (SELECT c.id FROM communes c JOIN districts d ON c.district_id = d.id WHERE d.province_id = ?)",
         .id_column   = "id",
         .crud_path   = "/pos/villages",
         .cols        = md_villages_columns,
@@ -181,20 +163,15 @@ MD_Columns md_districts_columns = MD_COLS_INIT(
     }
 );
 
-static bool create_district(db_t *db, String_View *values, size_t count) {
+static bool create_district(db_t *db, const char *id,
+                            String_View *values, size_t count)
+{
     if (count < dist_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO districts "
-                         "(dist_id, name_kh, name_en, type, province_id) "
-                         "VALUES (?, ?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO districts "
-                         "(dist_id, name_kh, name_en, type, province_id) "
-                         "VALUES (?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO districts "
-                         "(dist_id, name_kh, name_en, type, province_id) "
-                         "VALUES ($1, $2, $3, $4, $5);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO districts "
+        "(id, dist_id, name_kh, name_en, type, province_id) "
+        "VALUES (?, ?, ?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         SQL_SV(values[0]),
         SQL_SV(values[1]),
         SQL_SV(values[2]),
@@ -296,17 +273,14 @@ MD_Columns md_communes_columns = MD_COLS_INIT(
     }
 );
 
-static bool create_commune(db_t *db, String_View *values, size_t count) {
+static bool create_commune(db_t *db, const char *id,
+                           String_View *values, size_t count)
+{
     if (count < comm_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO communes (comm_id, name_kh, name_en, "
-                         "district_id) VALUES (?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO communes (comm_id, name_kh, name_en, "
-                         "district_id) VALUES (?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO communes (comm_id, name_kh, name_en, "
-                         "district_id) VALUES ($1, $2, $3, $4);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO communes (id, comm_id, name_kh, name_en, district_id) "
+        "VALUES (?, ?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         SQL_SV(values[0]),
         SQL_SV(values[1]),
         SQL_SV(values[2]),

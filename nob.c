@@ -137,6 +137,26 @@ int inject_reload_snippet(const char *path) {
     return 0;
 }
 
+static int cmp_cstr_ptr(const void *a, const void *b) {
+    const char *const *sa = (const char *const *) a;
+    const char *const *sb = (const char *const *) b;
+    return strcmp(*sa, *sb);
+}
+
+static bool bundle_walk_migrations(Nob_Walk_Entry entry) {
+    if (entry.type != NOB_FILE_REGULAR) return true;
+    String_View p = sv_from_cstr(entry.path);
+    if (!sv_ends_with_cstr(p, ".sql") && !sv_ends_with_cstr(p, ".json")) {
+        return true;
+    }
+    Nob_File_Paths *list = (Nob_File_Paths *) entry.data;
+    char *norm = temp_strdup(entry.path);
+    for (char *q = norm; *q; ++q) {
+        if (*q == '\\') *q = '/';
+    }
+    da_append(list, norm);
+    return true;
+}
 // Regenerate build/bundle.h from the bundled resources, writing it only when
 // the bytes really differ. `changed` reports whether it moved on, which is
 // how main() learns that a resource (or tailwind's output.css) is new.
@@ -145,7 +165,7 @@ int build_bundle(bool *changed) {
         const char *file_path;
         size_t      offset;
         size_t      size;
-    } resources[] = {
+    } resources[128] = {
         { .file_path = "./css/output.css" },
         { .file_path = "./resource/image/company_icon.png" },
         { .file_path = "./js/ListExpandSwitcher.js" },
@@ -154,7 +174,25 @@ int build_bundle(bool *changed) {
         { .file_path = "./js/ImageUpload.js" },
         { .file_path = "./js/sidebarSwitcher.js" },
         { .file_path = "./js/themeSwitcher.js" },
+        { .file_path = "./resource/geo_admin.tsv" },
+        // Phase 4 seed layers, consumed by src/db/seed_baseline.c and
+        // src/db/seed_demo.c (bundled like migrations, never applied by
+        // the migration engine).
+        { .file_path = "./seeds/baseline.sqlite3.sql" },
+        { .file_path = "./seeds/baseline.mysql.sql" },
+        { .file_path = "./seeds/baseline.postgres.sql" },
+        { .file_path = "./seeds/demo.sqlite3.sql" },
+        { .file_path = "./seeds/demo.mysql.sql" },
+        { .file_path = "./seeds/demo.postgres.sql" },
     };
+    // Static entries above are the ones with a non-NULL file_path; the walk
+    // of ./migrations appends after them (fixed capacity, no heap growth).
+    size_t static_count = 0;
+    while (static_count < NOB_ARRAY_LEN(resources)
+           && resources[static_count].file_path) {
+        ++static_count;
+    }
+    size_t resources_count = static_count;
 
     Nob_String_Builder bundle = {0};
     Nob_String_Builder content = {0};
@@ -162,7 +200,32 @@ int build_bundle(bool *changed) {
 
     mkdir_if_not_exists(BUILD_FOLDER);
 
-    for (size_t i = 0; i < NOB_ARRAY_LEN(resources); ++i) {
+    // ./migrations: portable .sql plus optional dialect overrides
+    // (0003/mysql.sql, *.json, ...). Bundled in alphabetical order so
+    // schema.c's resolve_migrations() applies units in that order too.
+    Nob_File_Paths mig_paths = {0};
+    if (!nob_walk_dir("./migrations", bundle_walk_migrations,
+                      .data = &mig_paths)) {
+        nob_log(NOB_ERROR, "Could not walk ./migrations");
+        return 1;
+    }
+    if (mig_paths.count > 1) {
+        qsort(mig_paths.items, mig_paths.count, sizeof(*mig_paths.items),
+              cmp_cstr_ptr);
+    }
+    for (size_t i = 0; i < mig_paths.count; ++i) {
+        if (resources_count >= NOB_ARRAY_LEN(resources)) {
+            nob_log(NOB_ERROR, "Too many resources to bundle (max %zu)",
+                    NOB_ARRAY_LEN(resources));
+            return 1;
+        }
+        resources[resources_count].file_path = mig_paths.items[i];
+        resources[resources_count].offset = 0;
+        resources[resources_count].size = 0;
+        ++resources_count;
+    }
+
+    for (size_t i = 0; i < resources_count; ++i) {
         content.count = 0;
         if (!nob_read_entire_file(resources[i].file_path, &content)) {
             nob_log(NOB_ERROR, "Could not read %s for bundling", resources[i].file_path);
@@ -183,13 +246,25 @@ int build_bundle(bool *changed) {
     genf(&out, "    size_t      size;");
     genf(&out, "} Resource;");
     genf(&out, "#ifdef BUNDLE_IMPLEMENTATION");
-    genf(&out, "static size_t resources_count = %zu;", NOB_ARRAY_LEN(resources));
+    genf(&out, "static size_t resources_count = %zu;", resources_count);
     genf(&out, "static Resource resources[] = {");
-    for (size_t i = 0; i < NOB_ARRAY_LEN(resources); ++i) {
+    for (size_t i = 0; i < resources_count; ++i) {
         genf(&out, "    {.file_path = \"%s\", .offset = %zu, .size = %zu},",
                 resources[i].file_path, resources[i].offset, resources[i].size);
     }
     genf(&out, "};");
+
+    // Index of bundled migration files (paths only; their bytes live in
+    // bundle[] above, found via bundle_find_data()). Consumed by
+    // bundle_migration_count()/bundle_migration_at() in src/http/serve.c.
+    genf(&out, "static const char *const bundled_migrations[] = {");
+    for (size_t i = static_count; i < resources_count; ++i) {
+        genf(&out, "    \"%s\",", resources[i].file_path);
+    }
+    if (resources_count == static_count) genf(&out, "    NULL,");
+    genf(&out, "};");
+    genf(&out, "static const size_t bundled_migrations_count = %zu;",
+            resources_count - static_count);
 
     genf(&out, "static unsigned char bundle[] = {");
     size_t row_size = 20;
@@ -212,7 +287,7 @@ int build_bundle(bool *changed) {
     if (ok) {
         if (*changed) {
             nob_log(NOB_INFO, "%s: updated (%zu resources, %zu bytes)",
-                    BUNDLE_H_PATH, NOB_ARRAY_LEN(resources), bundle.count);
+                    BUNDLE_H_PATH, resources_count, bundle.count);
         } else {
             nob_log(NOB_INFO, "%s is up to date", BUNDLE_H_PATH);
         }
@@ -221,6 +296,7 @@ int build_bundle(bool *changed) {
     sb_free(out);
     free(content.items);
     free(bundle.items);
+    nob_da_free(mig_paths);
     return ok ? 0 : 1;
 }
 

@@ -14,20 +14,16 @@ static const Sql_Fields cst_fields = SQL_FIELDS_INIT(
 );
 
 // DB mutations only -- list loading lives in the master_child engine.
-static bool create_customer(db_t *db, String_View *values, size_t count) {
+static bool create_customer(db_t *db, const char *id,
+                            String_View *values, size_t count)
+{
     if (count < cst_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO customers "
-                         "(customer_type_dict_id, loyalty_points) "
-                         "VALUES (?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO customers "
-                         "(customer_type_dict_id, loyalty_points) "
-                         "VALUES (?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO customers "
-                         "(customer_type_dict_id, loyalty_points) "
-                         "VALUES ($1, $2);",
-    };
-    return sql_exec_fields(db, q[db->lang], &cst_fields, values, count);
+    static const char q[] =
+        "INSERT INTO customers (id, customer_type_dict_id, loyalty_points) "
+        "VALUES (?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
+        sql_field_val(&cst_fields.items[0], values[0]),
+        sql_field_val(&cst_fields.items[1], values[1]));
 }
 
 static bool update_customer(db_t *db, String_View *values, size_t count,

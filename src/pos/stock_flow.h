@@ -60,4 +60,13 @@ bool stock_move_ex(db_t *db, const char *stock_id, long long delta_milli,
                    Stock_Move_Result *out,
                    char *err, size_t err_sz);
 
+/* Same as stock_move, but writes the stock_ledger row under the caller's
+ * pre-generated UUID (SERVE_CREATE's audit id) instead of minting one. */
+bool stock_move_with_id(db_t *db, const char *ledger_id,
+                        const char *stock_id, long long delta_milli,
+                        const char *ref_type, const char *ref_id,
+                        long long unit_cost_khr, const char *created_by,
+                        const char *note, Stock_Move_Result *out,
+                        char *err, size_t err_sz);
+
 #endif // !POS_STOCK_FLOW_H_

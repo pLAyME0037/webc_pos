@@ -2,10 +2,7 @@
 #define SRC_DB_H_
 
 #include <stdbool.h>
-#include "sqlite3.h"
 #include "sql.h"
-
-#define LOG_SQLITE3_ERROR(db) fprintf(stderr, "%s:%d: SQLITE3 ERROR: %s\n", __FILE__, __LINE__, sqlite3_errmsg(db))
 
 // Set once in main() (src/webc.c) from the environment and the compiled-in
 // WEBC_DEFAULT_DSN; read-only afterwards. There is NO baked $HOME default:
@@ -17,21 +14,12 @@ typedef struct {
                               // mysql/postgres (not file paths); NULL if no dsn
     const char *default_sql;  // WEBC_DEFAULT_SQL dialect pin; or NULL
 } Db_Cfg;
+
 extern Db_Cfg db_cfg;
 #define WEBC_DB_PATH     (db_cfg.dsn)
 #define WEBC_DIR_PATH    (db_cfg.dir)
 #define WEBC_DEFAULT_SQL (db_cfg.default_sql)
 extern bool WEBC_TRACE_MIGRATION_QUERIES;
-
-bool txn_begin(sqlite3 *db);
-bool txn_commit(sqlite3 *db);
-bool txn_rollback(sqlite3 *db);
-// Dialect + connection string. Resolution order (both in webc_db_lang()):
-//   1. WEBC_DEFAULT_SQL            - explicit dialect, prefix ignored
-//   2. `mysql:` / `postgres:` prefix on WEBC_DB_PATH
-//   3. anything else (incl. NULL)  - SQLite file path
-sql_lang_t webc_db_lang(void);
-const char *webc_db_dsn(void);  // WEBC_DB_PATH without the dialect prefix
 
 // Primary database, pooled: checks a connection out of the pool (in-use
 // tracking) and db_close() hands it back. Every call site in the

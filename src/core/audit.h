@@ -17,10 +17,6 @@ const char *audit_table_for_plural(const char *plural);
 // Returned pointer is temp-allocated for the caller's request.
 char *audit_snapshot(db_t *db, const char *table, const char *id);
 
-// Best-effort id of the row just inserted by create_<singular>():
-// SQLite uses last_insert_rowid; MySQL falls back to the newest row.
-char *audit_last_insert_id(db_t *db, const char *table);
-
 // INSERT into audit_logs. Returns false only when the audit row could not be
 // written, so the mutation transaction can roll back (fail closed).
 bool audit_log(db_t *db, Serve_Context *sc, const char *table,

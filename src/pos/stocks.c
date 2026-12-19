@@ -13,12 +13,12 @@
 #include "src/http/utils.h"
 
 static const Sql_Fields stk_fields = SQL_FIELDS_INIT(
-    { "org_unit_id", SQLF_TEXT },
-    { "variant_id", SQLF_NULL_EMPTY },
-    { "quantity_milli", SQLF_TEXT },
+    { "org_unit_id",         SQLF_TEXT },
+    { "variant_id",          SQLF_NULL_EMPTY },
+    { "quantity_milli",      SQLF_TEXT },
     { "min_threshold_milli", FLD_OPT|SQLF_INT0 },
     { "max_threshold_milli", FLD_OPT|SQLF_INT0 },
-    { "product_id", FLD_OPT|SQLF_NULL_EMPTY },
+    { "product_id",          FLD_OPT|SQLF_NULL_EMPTY },
 );
 
 // =========================================================================
@@ -32,24 +32,19 @@ static const Sql_Fields stk_fields = SQL_FIELDS_INIT(
 // ledger row, alert and journal in the same transaction.
 // =========================================================================
 
-static bool create_pos_stock(db_t *db, String_View *values, size_t count) {
-   if (count < stk_fields.count) return false;
+static bool create_pos_stock(db_t *db, const char *id,
+                             String_View *values, size_t count)
+{
+    if (count < stk_fields.count) return false;
     long long qty = 0;
     if (values[2].count != 0) {
         qty = atoll(temp_sprintf("%.*s", (int) values[2].count, values[2].data));
     }
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO inventory_stocks "
-                         "(org_unit_id, variant_id, quantity_milli, min_threshold_milli, "
-                          "max_threshold_milli, product_id) VALUES (?, ?, 0, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO inventory_stocks "
-                         "(org_unit_id, variant_id, quantity_milli, min_threshold_milli, "
-                          "max_threshold_milli, product_id) VALUES (?, ?, 0, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO inventory_stocks "
-                         "(org_unit_id, variant_id, quantity_milli, min_threshold_milli, "
-                          "max_threshold_milli, product_id) VALUES ($1, $2, 0, $3, $4, $5);",
-    };
-    if (!sql_exec(db, q[db->lang],
+    static const char q[] = "INSERT INTO inventory_stocks "
+                         "(id, org_unit_id, variant_id, quantity_milli, "
+                         "min_threshold_milli, max_threshold_milli, product_id) "
+                         "VALUES (?, ?, ?, 0, ?, ?, ?);";
+    if (!sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&stk_fields.items[0], values[0]),
         sql_field_val(&stk_fields.items[1], values[1]),
         sql_field_val(&stk_fields.items[3], values[3]),
@@ -58,10 +53,8 @@ static bool create_pos_stock(db_t *db, String_View *values, size_t count) {
         return false;
     }
     if (qty != 0) {
-        char *sid = audit_last_insert_id(db, "inventory_stocks");
-        if (!sid) return false;
         char err[192] = {0};
-        if (!stock_move(db, sid, qty, "OPENING", NULL, 0, NULL, NULL,
+        if (!stock_move(db, id, qty, "OPENING", NULL, 0, NULL, NULL,
                         NULL, err, sizeof err)) {
             nob_log(NOB_ERROR, "stock create: %s", err);
             return false;
@@ -123,6 +116,14 @@ static bool update_pos_stock(db_t *db, String_View *values, size_t count,
                          "product_id = COALESCE(NULLIF($5, ''), product_id) "
                          "WHERE id = $6;",
     };
+    // trg_upd_stocks (Phase 5 -> C): every row edit bumps updated_at.
+    static const char *const ua[SQL_LANG_COUNT] = {
+        [SQL_SQLITE]   = "UPDATE inventory_stocks SET updated_at = "
+                         "strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?;",
+        [SQL_MYSQL]    = "UPDATE inventory_stocks SET updated_at = UTC_TIMESTAMP() WHERE id = ?;",
+        [SQL_POSTGRES] = "UPDATE inventory_stocks SET updated_at = now() WHERE id = $1;",
+    };
+    if (!sql_exec(db, ua[db->lang], SQL_SV(id))) return false;
 
     if (!sql_exec(db, q[db->lang],
             SQL_SV(values[0]), SQL_SV(values[1]),

@@ -38,6 +38,29 @@ Resource *find_resource(const char *file_path) {
     return NULL;
 }
 
+bool bundle_find_data(const char *file_path,
+                      const unsigned char **data, size_t *size)
+{
+    Resource *r = find_resource(file_path);
+    if (!r) return false;
+    if (data) *data = &bundle[r->offset];
+    if (size) *size = r->size;
+    return true;
+}
+
+size_t bundle_migration_count(void) {
+    return bundled_migrations_count;
+}
+
+bool bundle_migration_at(size_t index, const char **path,
+                         const unsigned char **data, size_t *size)
+{
+    if (index >= bundled_migrations_count) return false;
+    const char *p = bundled_migrations[index];
+    if (!p) return false;
+    if (path) *path = p;
+    return bundle_find_data(p, data, size);
+}
 // WEBC_DEV deployment flag: any non-empty value except "0" enables
 // developer-only routes and nav entries (wiki/finance.md Stage 7).
 bool webc_dev_mode(void) {

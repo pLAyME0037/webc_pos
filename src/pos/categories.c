@@ -24,17 +24,14 @@ MD_Columns md_categories_columns = MD_COLS_INIT(
 );
 
 // DB mutations only -- list loading lives in the master_child engine.
-static bool create_category(db_t *db, String_View *values, size_t count) {
+static bool create_category(db_t *db, const char *id,
+                            String_View *values, size_t count)
+{
     if (count < cat_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO categories "
-                         "(cat_code, name, parent_id) VALUES (?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO categories "
-                         "(cat_code, name, parent_id) VALUES (?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO categories "
-                         "(cat_code, name, parent_id) VALUES ($1, $2, $3);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO categories (id, cat_code, name, parent_id) "
+        "VALUES (?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&cat_fields.items[0], values[0]),
         sql_field_val(&cat_fields.items[1], values[1]),
         sql_field_val(&cat_fields.items[2], values[2]));
