@@ -69,31 +69,20 @@ void serve_pos_deliveries(Serve_Context *sc) {
     serve_master_child(sc, &config);
 }
 
-static bool create_delivery(db_t *db, String_View *values, size_t count) {
+static bool create_delivery(db_t *db, const char *id,
+                            String_View *values, size_t count)
+{
     if (count < dl_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO deliveries "
-                         "(order_id, driver_staff_id, delivery_status, "
-                          "recipient_name, recipient_phone, delivery_address, "
-                          "delivery_cost_khr, dispatched_at, delivered_at, "
-                          "delivery_metadata) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO deliveries "
-                         "(order_id, driver_staff_id, delivery_status, "
-                          "recipient_name, recipient_phone, delivery_address, "
-                          "delivery_cost_khr, dispatched_at, delivered_at, "
-                          "delivery_metadata) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO deliveries "
-                         "(order_id, driver_staff_id, delivery_status, "
-                          "recipient_name, recipient_phone, delivery_address, "
-                          "delivery_cost_khr, dispatched_at, delivered_at, "
-                          "delivery_metadata) "
-                         "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);",
-    };
+    static const char q[] =
+        "INSERT INTO deliveries "
+        "(id, order_id, driver_staff_id, delivery_status, "
+         "recipient_name, recipient_phone, delivery_address, "
+         "delivery_cost_khr, dispatched_at, delivered_at, "
+         "delivery_metadata) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
     String_View status = sv_from_cstr("pending");
     if (values[3].count != 0) status = values[3];
-    return sql_exec(db, q[db->lang],
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&dl_fields.items[6], values[6]),
         sql_field_val(&dl_fields.items[5], values[5]),
         SQL_SV(status),
@@ -138,6 +127,14 @@ static bool update_delivery(db_t *db, String_View *values, size_t count,
                          "delivery_cost_khr = COALESCE($6, delivery_cost_khr) "
                          "WHERE id = $7;",
     };
+    // trg_upd_deliveries (Phase 5 -> C): every row edit bumps updated_at.
+    static const char *const ua[SQL_LANG_COUNT] = {
+        [SQL_SQLITE]   = "UPDATE deliveries SET updated_at = "
+                         "strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?;",
+        [SQL_MYSQL]    = "UPDATE deliveries SET updated_at = UTC_TIMESTAMP() WHERE id = ?;",
+        [SQL_POSTGRES] = "UPDATE deliveries SET updated_at = now() WHERE id = $1;",
+    };
+    if (!sql_exec(db, ua[db->lang], SQL_SV(id))) return false;
     return sql_exec(db, q[db->lang],
         sql_null_if_empty(values[5]), SQL_SV(values[3]),
         SQL_SV(values[0]), SQL_SV(values[1]), SQL_SV(values[2]),

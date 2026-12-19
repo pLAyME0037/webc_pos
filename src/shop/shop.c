@@ -344,18 +344,23 @@ typedef struct {
     int    sold;         // recommendation cards only
 } Shop_Card;
 
-// Non-SQLite dialects have no counter triggers (repo convention), so the
-// writer applies the same deltas 0014's SQLite triggers do.
+// The writer applies the deltas 0014's trg_product_reviews_insert used to
+// apply (the repo is trigger-free since Phase 5), on every dialect.
 static bool shop_review_apply_insert(db_t *db, String_View pid,
                                      const char *parent_id,
                                      bool has_rating, int rating) {
-    if (db->lang == SQL_SQLITE) return true;  // trg_product_reviews_insert
     bool is_root = parent_id[0] == '\0';
     long review_delta = is_root ? 1 : 0;
     long rating_delta = (is_root && has_rating) ? 1 : 0;
     long sum_delta = (is_root && has_rating) ? rating : 0;
 
     static const char *const products_sql[SQL_LANG_COUNT] = {
+        [SQL_SQLITE]    = "UPDATE products SET "
+                          "review_count = review_count + ?, "
+                          "rating_count = rating_count + ?, "
+                          "rating_sum = rating_sum + ?, "
+                          "comment_count = comment_count + 1 "
+                          "WHERE id = ?;",
         [SQL_MYSQL]    = "UPDATE products SET "
                          "review_count = review_count + ?, "
                          "rating_count = rating_count + ?, "
@@ -381,6 +386,8 @@ static bool shop_review_apply_insert(db_t *db, String_View pid,
 
     if (!is_root) {
         static const char *const parent_sql[SQL_LANG_COUNT] = {
+            [SQL_SQLITE]    = "UPDATE product_reviews SET "
+                              "reply_count = reply_count + 1 WHERE id = ?;",
             [SQL_MYSQL]    = "UPDATE product_reviews SET "
                              "reply_count = reply_count + 1 WHERE id = ?;",
             [SQL_POSTGRES] = "UPDATE product_reviews SET "
@@ -396,6 +403,10 @@ static bool shop_review_apply_insert(db_t *db, String_View pid,
 
     if (is_root && has_rating) {
         static const char *const star_sql[SQL_LANG_COUNT] = {
+            [SQL_SQLITE]    = "INSERT INTO product_review_stars "
+                              "(product_id, rating, count) VALUES (?, ?, 1) "
+                              "ON CONFLICT(product_id, rating) DO UPDATE "
+                              "SET count = count + 1;",
             [SQL_MYSQL]    = "INSERT INTO product_review_stars "
                              "(product_id, rating, count) VALUES (?, ?, 1) "
                              "ON DUPLICATE KEY UPDATE count = count + 1;",
@@ -414,14 +425,17 @@ static bool shop_review_apply_insert(db_t *db, String_View pid,
     return ok;
 }
 
-// Non-SQLite like toggle: keep product_reviews.like_count in step.
+// Keep product_reviews.like_count in step with review_likes on every
+// dialect: the old trg_review_likes_* triggers are gone (Phase 5 moved
+// the invariant into C).
 static bool shop_review_apply_like_delta(db_t *db, String_View rid, int delta) {
-    if (db->lang == SQL_SQLITE) return true;  // trg_review_likes_*
     static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_MYSQL]    = "UPDATE product_reviews SET "
-                         "like_count = like_count + ? WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE product_reviews SET "
-                         "like_count = like_count + $1 WHERE id = $2;",
+        [SQL_SQLITE]    = "UPDATE product_reviews SET "
+                          "like_count = like_count + ? WHERE id = ?;",
+        [SQL_MYSQL]     = "UPDATE product_reviews SET "
+                          "like_count = like_count + ? WHERE id = ?;",
+        [SQL_POSTGRES]  = "UPDATE product_reviews SET "
+                          "like_count = like_count + $1 WHERE id = $2;",
     };
     sql_stmt stmt = {0};
     bool ok = sql_prepare(db, q[db->lang], &stmt)
@@ -994,6 +1008,8 @@ void serve_shop_product_review(Serve_Context *sc) {
 
 // POST /review/<id>/like - toggle the viewer's like on one comment
 // (INSERT-or-DELETE; the unique pair keeps double clicks idempotent).
+// POST /review/<id>/like - toggle the viewer's like on one comment
+// (INSERT-or-DELETE; the unique pair keeps double clicks idempotent).
 void serve_shop_review_like(Serve_Context *sc) {
     Route_Id id = sc->route_id;
     if (id.kind == ID_NONE) { serve_error(sc, 404); return; }
@@ -1020,6 +1036,12 @@ void serve_shop_review_like(Serve_Context *sc) {
     if (shop_review_login_gate(sc, pid)) { db_close(db); return; }
     const Auth_User *viewer = auth_current_user();
 
+    if (!sql_txn_begin(db)) {
+        db_close(db);
+        serve_error(sc, 500);
+        return;
+    }
+    bool ok = true;
     bool liked = false;
     {
         static const char q[] =
@@ -1027,15 +1049,16 @@ void serve_shop_review_like(Serve_Context *sc) {
             "WHERE review_id = ? AND user_id = ?;";
         sql_stmt stmt = {0};
         if (sql_prepare(db, q, &stmt)
-            && sql_bind(&stmt, 1, SQL_SV(id.raw))
-            && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(viewer->id)))
-            && sql_step(&stmt) == SQL_ROW) {
-            liked = true;
+                && sql_bind(&stmt, 1, SQL_SV(id.raw))
+                && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(viewer->id)))) {
+            Sql_Step rc = sql_step(&stmt);
+            if (rc == SQL_ROW) liked = true;
+            else if (rc == SQL_ERROR) ok = false;
+        } else {
+            ok = false;
         }
         sql_finalize(&stmt);
     }
-
-    bool ok = sql_txn_begin(db);
     if (ok && liked) {
         static const char q[] =
             "DELETE FROM review_likes "
@@ -1063,23 +1086,7 @@ void serve_shop_review_like(Serve_Context *sc) {
             && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(viewer->id)))
             && sql_final_step(&stmt);
         sql_finalize(&stmt);
-        if (ok && db->lang != SQL_SQLITE) {
-            // INSERT IGNORE may have been a no-op (double click); only bump
-            // the counter when the pair really exists now.
-            static const char q2[] =
-                "SELECT 1 FROM review_likes "
-                "WHERE review_id = ? AND user_id = ?;";
-            bool exists = false;
-            stmt = (sql_stmt) {0};
-            if (sql_prepare(db, q2, &stmt)
-                && sql_bind(&stmt, 1, SQL_SV(id.raw))
-                && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(viewer->id)))
-                && sql_step(&stmt) == SQL_ROW) {
-                exists = true;
-            }
-            sql_finalize(&stmt);
-            if (exists) ok = shop_review_apply_like_delta(db, id.raw, 1);
-        }
+       if (ok) ok = shop_review_apply_like_delta(db, id.raw, 1);
     }
     if (ok) sql_txn_commit(db);
     else    sql_txn_rollback(db);

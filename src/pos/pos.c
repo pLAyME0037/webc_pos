@@ -81,7 +81,9 @@ MD_Columns md_pos_users_columns = MD_COLS_INIT(
     ),
 );
 
-static bool create_pos_user(db_t *db, String_View *values, size_t count) {
+static bool create_pos_user(db_t *db, const char *id,
+                            String_View *values, size_t count)
+{
     if (count < usr_fields.count) return false;
     // Plain INSERT (not OR REPLACE): a colliding username/phone must fail
     // loudly instead of silently dropping the other row. Field order is
@@ -94,48 +96,22 @@ static bool create_pos_user(db_t *db, String_View *values, size_t count) {
     // deliberate account creation); status/gender are the 0003 INTEGER
     // enums: the form posts the label, the CASE stores 1/0/-1, and an
     // absent key falls back to the column default (1 = ACTIVE / MALE).
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO users "
-                         "(phone, first_name, last_name, username, email, "
-                          "profile_pic, status, customer_id, org_unit_id, "
-                          "village_id, user_type_dict_id, gender) "
-                         "VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), "
-                          "CASE NULLIF(?, '') WHEN 'ACTIVE' THEN 1 "
-                          "WHEN 'INACTIVE' THEN 0 WHEN 'SUSPENDED' THEN -1 "
-                          "ELSE 1 END, "
-                          "NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), "
-                          "COALESCE(NULLIF(?, ''), 'CUSTOMER'), "
-                          "CASE NULLIF(?, '') WHEN 'MALE' THEN 1 "
-                          "WHEN 'FEMALE' THEN 0 WHEN 'NON' THEN -1 "
-                          "ELSE 1 END);",
-        [SQL_MYSQL]    = "INSERT INTO users "
-                         "(phone, first_name, last_name, username, email, "
-                          "profile_pic, status, customer_id, org_unit_id, "
-                          "village_id, user_type_dict_id, gender) "
-                         "VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), "
-                          "CASE NULLIF(?, '') WHEN 'ACTIVE' THEN 1 "
-                          "WHEN 'INACTIVE' THEN 0 WHEN 'SUSPENDED' THEN -1 "
-                          "ELSE 1 END, "
-                          "NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), "
-                          "COALESCE(NULLIF(?, ''), 'CUSTOMER'), "
-                          "CASE NULLIF(?, '') WHEN 'MALE' THEN 1 "
-                          "WHEN 'FEMALE' THEN 0 WHEN 'NON' THEN -1 "
-                          "ELSE 1 END);",
-        [SQL_POSTGRES] = "INSERT INTO users "
-                         "(phone, first_name, last_name, username, email, "
-                          "profile_pic, status, customer_id, org_unit_id, "
-                          "village_id, user_type_dict_id, gender) "
-                         "VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), "
-                          "CASE NULLIF($7, '') WHEN 'ACTIVE' THEN 1 "
-                          "WHEN 'INACTIVE' THEN 0 WHEN 'SUSPENDED' THEN -1 "
-                          "ELSE 1 END, "
-                          "NULLIF($8, ''), NULLIF($9, ''), NULLIF($10, ''), "
-                          "COALESCE(NULLIF($11, ''), 'CUSTOMER'), "
-                          "CASE NULLIF($12, '') WHEN 'MALE' THEN 1 "
-                          "WHEN 'FEMALE' THEN 0 WHEN 'NON' THEN -1 "
-                          "ELSE 1 END);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO users "
+        "(id, phone, first_name, last_name, username, email, "
+        "profile_pic, status, customer_id, org_unit_id, "
+        "village_id, user_type_dict_id, gender) "
+        "VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), "
+        "CASE NULLIF(?, '') WHEN 'ACTIVE' THEN 1 "
+        "WHEN 'INACTIVE' THEN 0 WHEN 'SUSPENDED' THEN -1 "
+        "ELSE 1 END, "
+        "NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), "
+        "COALESCE(NULLIF(?, ''), 'CUSTOMER'), "
+        "CASE NULLIF(?, '') WHEN 'MALE' THEN 1 "
+        "WHEN 'FEMALE' THEN 0 WHEN 'NON' THEN -1 "
+        "ELSE 1 END);";
+    return sql_exec(db, q,
+        SQL_SV(sv_from_cstr(id)),
         SQL_SV(values[0]),
         SQL_SV(values[1]),
         SQL_SV(values[2]),
@@ -208,6 +184,14 @@ static bool update_pos_user(db_t *db, String_View *values, size_t count,
                           "ELSE gender END "
                          "WHERE id = $13;",
     };
+    // trg_upd_users (Phase 5 -> C): every row edit bumps updated_at.
+    static const char *const ua[SQL_LANG_COUNT] = {
+        [SQL_SQLITE]   = "UPDATE users SET updated_at = "
+                         "strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?;",
+        [SQL_MYSQL]    = "UPDATE users SET updated_at = UTC_TIMESTAMP() WHERE id = ?;",
+        [SQL_POSTGRES] = "UPDATE users SET updated_at = now() WHERE id = $1;",
+    };
+    if (!sql_exec(db, ua[db->lang], SQL_SV(id))) return false;
     return sql_exec(db, q[db->lang],
         SQL_SV(values[0]),
         SQL_SV(values[1]),
@@ -330,21 +314,15 @@ MD_Columns md_dictionaries_columns = MD_COLS_INIT(
 // create_ + singular -> create_pos_dict and generates the route handler
 // serve_pos_dict_create.
 
-static bool create_pos_dict(db_t *db, String_View *values, size_t count) {
+static bool create_pos_dict(db_t *db, const char *id,
+                            String_View *values, size_t count)
+{
     if (count < dict_fields.count) return false;
 
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO dictionaries "
-                         "(category, code, label, sort_order) "
-                         "VALUES (?, ?, ?, ?);",
-        [SQL_MYSQL]    =  "INSERT INTO dictionaries "
-                         "(category, code, label, sort_order) "
-                         "VALUES (?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO dictionaries "
-                         "(category, code, label, sort_order) "
-                         "VALUES ($1, $2, $3, $4);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO dictionaries (id, category, code, label, sort_order) "
+        "VALUES (?, ?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&dict_fields.items[0],   values[0]),
         sql_field_val(&dict_fields.items[1],       values[1]),
         sql_field_val(&dict_fields.items[2],      values[2]),

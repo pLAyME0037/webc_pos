@@ -76,11 +76,13 @@ def static_audit():
 
     # Pre-read every file once, comments stripped, for cross-line checks.
     srcs = {}
+    paths = {}
     for rel, path in _c_files():
+        paths[rel] = path
         srcs[rel] = _strip_comments("".join(_lines(path)))
 
-    for rel, path in sorted(srcs.items()):
-        text = srcs[rel]
+    for rel, text in sorted(srcs.items()):
+        path = paths[rel]
         raw = _lines(path)
         is_db = any(rel.endswith(sfx) for sfx in DB_LAYER)
 

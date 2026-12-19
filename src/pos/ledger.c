@@ -33,7 +33,9 @@ static const Sql_Fields ldg_fields = SQL_FIELDS_INIT(
 // soft-delete: stock_ledger has no deleted_at and never will.
 // =========================================================================
 
-static bool create_pos_ledger(db_t *db, String_View *values, size_t count) {
+static bool create_pos_ledger(db_t *db, const char *id,
+                              String_View *values, size_t count)
+{
     if (count < ldg_fields.count) return false;
     String_View stock_id = values[5];
     if (stock_id.count == 0) return false;
@@ -49,12 +51,13 @@ static bool create_pos_ledger(db_t *db, String_View *values, size_t count) {
     if (values[4].count != 0) {
         created_by = temp_sprintf("%.*s", (int) values[4].count, values[4].data);
     }
+    Stock_Move_Result res = {0};
     char err[192] = {0};
-    if (!stock_move(db,
+    if (!stock_move_with_id(db, id,
                     temp_sprintf("%.*s", (int) stock_id.count, stock_id.data),
                     delta,
                     temp_sprintf("%.*s", (int) values[0].count, values[0].data),
-                    ref_id, 0, created_by, NULL, NULL, err, sizeof err)) {
+                    ref_id, 0, created_by, NULL, &res, err, sizeof err)) {
         nob_log(NOB_ERROR, "ledger move: %s", err);
         return false;
     }

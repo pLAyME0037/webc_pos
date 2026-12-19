@@ -80,12 +80,12 @@ def main():
         resp = split_head_get(head, term + k)
         t.chk(f"split head at term+{k}", resp.startswith(b"HTTP/1.1"), "True")
 
-    # ---- migration files pin byte-exact history for existing DBs ----------
-    for mig in ("0001_notes", "0002_users", "0003_pos_eshop"):
-        got = open(os.path.join(PROJECT, "migrations", mig, "sqlite3.sql"),
+    # ---- migration files pin byte-exact schema for existing DBs ----------
+    for mig in ("0000_demo", "0001_schema"):
+        got = open(os.path.join(PROJECT, "migrations", f"{mig}.sql"),
                    "rb").read()
         want = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                 "golden", f"{mig}.sqlite3.sql"), "rb").read()
+                                 "golden", f"{mig}.sql"), "rb").read()
         t.chk(f"golden migration {mig}", got, want)
 
     # ---- seed: legacy numeric id row ----------------------------------
@@ -241,7 +241,7 @@ def main():
     st, _, _ = c.post_urlencoded("/notes/create",
                                  {"title": "nt", "body": "nb"})
     t.chk("notes urlencoded create", st, 302)
-    nid = db_query(DB, "SELECT id FROM notes WHERE title='nt'")
+    nid = db_query(DB, "SELECT id FROM notes_demo WHERE title='nt'")
     st, body, _ = c.get(f"/notes/{nid}/edit")
     t.chk("note edit (uuid)", st, 200)
     t.chk("note edit shows id", body.decode().count(nid), 2)
@@ -249,7 +249,7 @@ def main():
                                  {"title": "nt2", "body": "nb2"})
     t.chk("note update", st, 302)
     t.chk("note updated",
-          db_query(DB, "SELECT title FROM notes WHERE id=?", (nid,)), "nt2")
+          db_query(DB, "SELECT title FROM notes_demo WHERE id=?", (nid,)), "nt2")
 
     # ---- notes JSON API ------------------------------------------------
     st, data, _ = c.get("/api/notes")
@@ -262,7 +262,7 @@ def main():
 
     st, _, _ = c.post_json("/api/notes", {"title": "api_t", "body": "api_b"})
     t.chk("api POST", st, 200)
-    api_id = db_query(DB, "SELECT id FROM notes WHERE title='api_t'")
+    api_id = db_query(DB, "SELECT id FROM notes_demo WHERE title='api_t'")
     t.chk("api POST row", api_id is not None, "True")
 
     st, _, _ = c.req("PUT", "/api/notes",
@@ -271,7 +271,7 @@ def main():
                      {"Content-Type": "application/json"})
     t.chk("api PUT", st, 200)
     t.chk("api PUT updated",
-          db_query(DB, "SELECT title FROM notes WHERE id=?", (api_id,)),
+          db_query(DB, "SELECT title FROM notes_demo WHERE id=?", (api_id,)),
           "api_t3")
 
     st, _, _ = c.req("DELETE", "/api/notes",
@@ -279,7 +279,7 @@ def main():
                      {"Content-Type": "application/json"})
     t.chk("api DELETE", st, 200)
     t.chk("api DELETE gone",
-          db_query(DB, "SELECT count(*) FROM notes WHERE id=?", (api_id,)), 0)
+          db_query(DB, "SELECT count(*) FROM notes_demo WHERE id=?", (api_id,)), 0)
 
     st, _, _ = c.req("PATCH", "/api/notes",
                      json.dumps({"id": "x"}).encode(),
@@ -290,7 +290,7 @@ def main():
     t.chk("note delete route",
           c.req("POST", f"/notes/{nid}/delete")[0], 302)
     t.chk("note row gone",
-          db_query(DB, "SELECT count(*) FROM notes WHERE id=?", (nid,)), 0)
+          db_query(DB, "SELECT count(*) FROM notes_demo WHERE id=?", (nid,)), 0)
 
     # ---- /people master-detail (users master, notes child) --------------
     def urlenc(fields):
@@ -350,7 +350,7 @@ def main():
         {"title": "md_child_note", "body": "via people"})
     t.chk("md note create", f"{st} {hdr.get('Location')}", "302 /people")
     t.chk("md note linked to user",
-          db_query(DB, "SELECT user_id FROM notes WHERE title='md_child_note'"),
+          db_query(DB, "SELECT user_id FROM notes_demo WHERE title='md_child_note'"),
           "7")
 
     st, body, _ = c.get("/people")
@@ -372,7 +372,7 @@ def main():
                               {"title": "fallback_note", "body": "x"})
     t.chk("redirect fallback", f"{st} {hdr.get('Location')}", "302 /notes")
     t.chk("fallback note not linked",
-          db_query(DB, "SELECT user_id FROM notes "
+          db_query(DB, "SELECT user_id FROM notes_demo "
                        "WHERE title='fallback_note'"),
           "None")
     st, hdr, _, _ = post_form("/notes/create?redirect=//evil.example",
@@ -380,12 +380,12 @@ def main():
     t.chk("open redirect blocked", hdr.get("Location"), "/notes")
 
     # delete with ?redirect= comes back to /people
-    mid = db_query(DB, "SELECT id FROM notes WHERE title='md_child_note'")
+    mid = db_query(DB, "SELECT id FROM notes_demo WHERE title='md_child_note'")
     st, hdr, _, _ = c.req_full("POST", f"/notes/{mid}/delete?redirect=/people")
     t.chk("md delete back to people",
           f"{st} {hdr.get('Location')}", "302 /people")
     t.chk("md delete removed row",
-          db_query(DB, "SELECT count(*) FROM notes WHERE id=?", (mid,)), 0)
+          db_query(DB, "SELECT count(*) FROM notes_demo WHERE id=?", (mid,)), 0)
 
     # ---- pagination: SSR window, clamps, fragment prefetch contract ------
     def row_ids(page_html, path):

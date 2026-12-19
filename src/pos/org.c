@@ -25,20 +25,14 @@ MD_Columns md_org_columns = MD_COLS_INIT(
 );
 
 // DB mutations only -- list loading lives in the master_child engine.
-static bool create_org_unit(db_t *db, String_View *values, size_t count) {
+static bool create_org_unit(db_t *db, const char *id,
+                            String_View *values, size_t count)
+{
     if (count < org_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO org_units "
-                         "(parent_id, ou_code, ou_name, ou_type_dict_id, "
-                          "metadata) VALUES (?, ?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO org_units "
-                         "(parent_id, ou_code, ou_name, ou_type_dict_id, "
-                          "metadata) VALUES (?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO org_units "
-                         "(parent_id, ou_code, ou_name, ou_type_dict_id, "
-                          "metadata) VALUES ($1, $2, $3, $4, $5);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] = "INSERT INTO org_units "
+                         "(id, parent_id, ou_code, ou_name, ou_type_dict_id, "
+                          "metadata) VALUES (?, ?, ?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&org_fields.items[2], values[2]),
         sql_field_val(&org_fields.items[0], values[0]),
         sql_field_val(&org_fields.items[1], values[1]),

@@ -12,7 +12,8 @@
 void serve_people(Serve_Context *sc) {
     MD_ChildTab children[] = {
         {
-            .table     = "notes",
+            .table     = "notes_demo",
+            .page_name = "notes",
             .title     = "Notes",
             .fk_column = "user_id",
             .id_column = "id",

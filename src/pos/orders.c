@@ -51,33 +51,19 @@ MD_Columns md_orders_columns = MD_COLS_INIT(
 // as missing opts -> NULL/0) and are never UPDATEd. The form has no
 // currency box: created orders take the schema defaults (KHR, fx 100),
 // so base_total_khr = total_amount_minor (riels are already base).
-static bool create_order(db_t *db, String_View *values, size_t count) {
+static bool create_order(db_t *db, const char *id,
+                         String_View *values, size_t count)
+{
     if (count < ord_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO orders "
-                         "(order_number, org_unit_id, staff_id, customer_id, "
-                          "order_status_dict_id, subtotal_minor, "
-                          "discount_minor, tax_minor, delivery_fee_minor, "
-                          "total_amount_minor, base_total_khr, shift_id, "
-                          "order_metadata) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO orders "
-                         "(order_number, org_unit_id, staff_id, customer_id, "
-                          "order_status_dict_id, subtotal_minor, "
-                          "discount_minor, tax_minor, delivery_fee_minor, "
-                          "total_amount_minor, base_total_khr, shift_id, "
-                          "order_metadata) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO orders "
-                         "(order_number, org_unit_id, staff_id, customer_id, "
-                          "order_status_dict_id, subtotal_minor, "
-                          "discount_minor, tax_minor, delivery_fee_minor, "
-                          "total_amount_minor, base_total_khr, shift_id, "
-                          "order_metadata) "
-                         "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, "
-                                 "$11, $12, $13);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO orders "
+        "(id, order_number, org_unit_id, staff_id, customer_id, "
+        "order_status_dict_id, subtotal_minor, "
+        "discount_minor, tax_minor, delivery_fee_minor, "
+        "total_amount_minor, base_total_khr, shift_id, "
+        "order_metadata) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
                     sql_field_val(&ord_fields.items[0], values[0]),
                     sql_field_val(&ord_fields.items[1], values[1]),
                     sql_field_val(&ord_fields.items[2], values[2]),
@@ -137,6 +123,14 @@ static bool update_order(db_t *db, String_View *values, size_t count,
                          "total_amount_minor = coalesce($9, total_amount_minor) "
                          "WHERE id = $10;",
     };
+    // trg_upd_orders (Phase 5 -> C): every row edit bumps updated_at.
+    static const char *const ua[SQL_LANG_COUNT] = {
+        [SQL_SQLITE]   = "UPDATE orders SET updated_at = "
+                         "strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?;",
+        [SQL_MYSQL]    = "UPDATE orders SET updated_at = UTC_TIMESTAMP() WHERE id = ?;",
+        [SQL_POSTGRES] = "UPDATE orders SET updated_at = now() WHERE id = $1;",
+    };
+    if (!sql_exec(db, ua[db->lang], SQL_SV(id))) return false;
     if (!sql_exec(db, q[db->lang],
             SQL_SV(values[0]), SQL_SV(values[1]), SQL_SV(values[2]),
             SQL_SV(values[3]), SQL_SV(values[4]),

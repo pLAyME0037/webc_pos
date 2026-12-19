@@ -85,19 +85,11 @@ bool read_user_by_id(db_t *db, String_View id, User *out, bool *found) {
     *found = false;
     *out = (User){0};
     sql_stmt stmt = {0};
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "SELECT id, name, first_name, last_name, username, "
-                         "email, phone, profile_pic "
-                         "FROM Users WHERE id = ? LIMIT 1;",
-        [SQL_MYSQL]    = "SELECT id, name, first_name, last_name, username, "
-                         "email, phone, profile_pic "
-                         "FROM users WHERE id = ? LIMIT 1;",
-        [SQL_POSTGRES] = "SELECT id, name, first_name, last_name, username, "
-                         "email, phone, profile_pic "
-                         "FROM users WHERE id = $1 LIMIT 1;",
-    };
+    static const char q[] = "SELECT id, name, first_name, last_name, username, "
+                            "email, phone, profile_pic "
+                            "FROM users WHERE id = ? LIMIT 1;";
 
-    if (!sql_prepare(db, q[db->lang], &stmt)) {
+    if (!sql_prepare(db, q, &stmt)) {
         return_defer(false);
     }
     if (!sql_bind(&stmt, 1, SQL_SV(id))) {
@@ -136,12 +128,8 @@ defer:
 
 bool count_users(db_t *db, size_t *out) {
     sql_stmt stmt = {0};
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "SELECT count(*) FROM Users;",
-        [SQL_MYSQL]    = "SELECT count(*) FROM users;",
-        [SQL_POSTGRES] = "SELECT count(*) FROM users;",
-    };
-    if (!sql_prepare(db, q[db->lang], &stmt)) return false;
+    static const char q[] = "SELECT count(*) FROM users;";
+    if (!sql_prepare(db, q, &stmt)) return false;
     bool ok = false;
     if (sql_step(&stmt) == SQL_ROW) {
         *out = (size_t)sql_column_int64(&stmt, 0);
@@ -159,37 +147,19 @@ bool read_users(db_t *db, Users *rows, const Page_Info *slice) {
     // Table name case differs: MySQL on Linux stores `users` (from the
     // migration file) and is case-sensitive there.
     // ORDER BY id ASC is the single line that decides list order.
-    static const char *const q_all[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "SELECT id, name, first_name, last_name, username, "
-                         "email, phone, profile_pic "
-                         "FROM Users "
-                         "ORDER BY id ASC;",
-        [SQL_MYSQL]    = "SELECT id, name, first_name, last_name, username, "
-                         "email, phone, profile_pic "
-                         "FROM users "
-                         "ORDER BY id ASC;",
-        [SQL_POSTGRES] = "SELECT id, name, first_name, last_name, username, "
-                         "email, phone, profile_pic "
-                         "FROM users "
-                         "ORDER BY id ASC;",
-    };
+    static const char q_all[] = "SELECT id, name, first_name, last_name, username, "
+                                "email, phone, profile_pic "
+                                "FROM users "
+                                "ORDER BY id ASC;";
     // Same query with the page window appended (limit/offset bound below).
-    static const char *const q_page[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "SELECT id, name, first_name, last_name, username, "
-                         "email, phone, profile_pic "
-                         "FROM Users "
-                         "ORDER BY id ASC LIMIT ? OFFSET ?;",
-        [SQL_MYSQL]    = "SELECT id, name, first_name, last_name, username, "
-                         "email, phone, profile_pic "
-                         "FROM users "
-                         "ORDER BY id ASC LIMIT ? OFFSET ?;",
-        [SQL_POSTGRES] = "SELECT id, name, first_name, last_name, username, "
-                         "email, phone, profile_pic "
-                         "FROM users "
-                         "ORDER BY id ASC LIMIT $1 OFFSET $2;",
-    };
+    static const char q_page[] = "SELECT id, name, first_name, last_name, username, "
+                                 "email, phone, profile_pic "
+                                 "FROM users "
+                                 "ORDER BY id ASC LIMIT ? OFFSET ?;";
 
-    if (!sql_prepare(db, slice ? q_page[db->lang] : q_all[db->lang], &stmt)) {
+    const char *query = q_all;
+    if (slice) query = q_page;
+    if (!sql_prepare(db, query, &stmt)) {
         return_defer(false);
     }
     if (slice) {
@@ -230,7 +200,7 @@ defer:
     return result;
 }
 
-bool create_user(db_t *db, String_View *values, size_t count) {
+bool create_user(db_t *db, const char *id, String_View *values, size_t count) {
     bool result = true;
 
     // 0007: phone is the required handle (NOT NULL UNIQUE) - the demo
@@ -244,29 +214,22 @@ bool create_user(db_t *db, String_View *values, size_t count) {
     String_View email       = values[3];
     String_View phone       = values[4];
     String_View profile_pic = values[5];
-    sql_stmt stmt = {0};
+    sql_stmt stmt           = {0};
     // Conflict handling is the dialect-specific part (uuid PKs never collide
     // in practice, so MySQL/Postgres just insert).
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT OR REPLACE INTO Users "
-                         "(first_name, last_name, username, email, phone, profile_pic) "
-                         "VALUES (?, ?, ?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO users "
-                         "(first_name, last_name, username, email, phone, profile_pic) "
-                         "VALUES (?, ?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO users "
-                         "(first_name, last_name, username, email, phone, profile_pic) "
-                         "VALUES ($1, $2, $3, $4, $5, $6);",
-    };
+    static const char q[] = "INSERT INTO users "
+                            "(id, first_name, last_name, username, email, phone, profile_pic) "
+                            "VALUES (?, ?, ?, ?, ?, ?, ?);";
 
-    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(first_name)))  return_defer(false);
-    if (!sql_bind(&stmt, 2, SQL_SV(last_name)))   return_defer(false);
-    if (!sql_bind(&stmt, 3, SQL_SV(username)))    return_defer(false);
-    if (!sql_bind(&stmt, 4, SQL_SV(email)))       return_defer(false);
-    if (!sql_bind(&stmt, 5, SQL_SV(phone)))       return_defer(false);
-    if (!sql_bind(&stmt, 6, SQL_SV(profile_pic))) return_defer(false);
-    if (!sql_final_step(&stmt))                   return_defer(false);
+    if (!sql_prepare(db, q, &stmt))                    return_defer(false);
+    if (!sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(id)))) return_defer(false);
+    if (!sql_bind(&stmt, 2, SQL_SV(first_name)))       return_defer(false);
+    if (!sql_bind(&stmt, 3, SQL_SV(last_name)))        return_defer(false);
+    if (!sql_bind(&stmt, 4, SQL_SV(username)))         return_defer(false);
+    if (!sql_bind(&stmt, 5, SQL_SV(email)))            return_defer(false);
+    if (!sql_bind(&stmt, 6, SQL_SV(phone)))            return_defer(false);
+    if (!sql_bind(&stmt, 7, SQL_SV(profile_pic)))      return_defer(false);
+    if (!sql_final_step(&stmt))                        return_defer(false);
 
 defer:
     sql_finalize(&stmt);
@@ -287,25 +250,13 @@ bool update_user(db_t *db, String_View *values, size_t count, String_View id) {
     // (value NULL or empty), so editing name/email never wipes the picture.
     // An empty phone keeps the stored one too (0007: it is required - a
     // blank can only arrive from a hand-rolled POST, never the browser).
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE Users SET first_name = ?, last_name = ?, "
-                         "username = ?, email = ?, "
-                         "phone = COALESCE(NULLIF(?, ''), phone), "
-                         "profile_pic = COALESCE(NULLIF(?, ''), profile_pic) "
-                         "WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE users SET first_name = ?, last_name = ?, "
-                         "username = ?, email = ?, "
-                         "phone = COALESCE(NULLIF(?, ''), phone), "
-                         "profile_pic = COALESCE(NULLIF(?, ''), profile_pic) "
-                         "WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE users SET first_name = $1, last_name = $2, "
-                         "username = $3, email = $4, "
-                         "phone = COALESCE(NULLIF($5, ''), phone), "
-                         "profile_pic = COALESCE(NULLIF($6, ''), profile_pic) "
-                         "WHERE id = $7;",
-    };
-
-    if (!sql_prepare(db, q[db->lang], &stmt))     return_defer(false);
+    static const char q[] =
+        "UPDATE users SET first_name = ?, last_name = ?, "
+        "username = ?, email = ?, "
+        "phone = COALESCE(NULLIF(?, ''), phone), "
+        "profile_pic = COALESCE(NULLIF(?, ''), profile_pic) "
+        "WHERE id = ?;";
+    if (!sql_prepare(db, q, &stmt))               return_defer(false);
     if (!sql_bind(&stmt, 1, SQL_SV(first_name)))  return_defer(false);
     if (!sql_bind(&stmt, 2, SQL_SV(last_name)))   return_defer(false);
     if (!sql_bind(&stmt, 3, SQL_SV(username)))    return_defer(false);
@@ -323,15 +274,11 @@ defer:
 bool delete_user(db_t *db, String_View id) {
     bool result = true;
     sql_stmt stmt = {0};
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "DELETE FROM Users WHERE id = ?;",
-        [SQL_MYSQL]    = "DELETE FROM users WHERE id = ?;",
-        [SQL_POSTGRES] = "DELETE FROM users WHERE id = $1;",
-    };
+    static const char q[] = "DELETE FROM users WHERE id = ?;";
 
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(id)))      return_defer(false);
-    if (!sql_final_step(&stmt))               return_defer(false);
+    if (!sql_prepare(db, q, &stmt))      return_defer(false);
+    if (!sql_bind(&stmt, 1, SQL_SV(id))) return_defer(false);
+    if (!sql_final_step(&stmt))          return_defer(false);
 
 defer:
     sql_finalize(&stmt);

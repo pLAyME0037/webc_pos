@@ -337,28 +337,28 @@ const Report_Def report_registry[] = {
         .column_count = ARRAY_LEN(cols_ap_aging),    },
     {
         .id = "budget_vs_actual",
-        .khmer_title = "ថវិកាប្រឆាំងនឹងពិតប្រាកដ",
+        .khmer_title = "ថវិកាធៀបនឹងចំនួនជាក់ស្តែង",
         .sql =
             "SELECT v.period_code, v.cc_code, v.cc_name, "
             "v.account_code, v.account_name, v.budget_cap_khr, "
             "v.actual_khr, v.remaining_khr "
             "FROM v_budget_vs_actual v "
-            "WHERE date(v.period_code || '-01', '+1 month', '-1 day') "
-            ">= {from} AND v.period_code || '-01' < {to_excl} "
+            "WHERE v.period_code >= substr({from}, 1, 7) "
+            "AND v.period_code <= substr({to}, 1, 7) "
             "ORDER BY v.period_code, v.account_code;",
         .columns = cols_budget_vs_actual,
         .column_count = ARRAY_LEN(cols_budget_vs_actual),    },
     {
         .id = "payroll_run",
-        .khmer_title = "ការទូទាត់ប្រាក់ខែ",
+        .khmer_title = "ការដំណើរការបើកប្រាក់បៀវត្សរ៍",
         .sql =
             "SELECT v.run_code, v.period_code, v.staff_code, "
             "v.employee_name, v.base_salary_khr, v.gross_pay_khr, "
             "v.tax_on_salary_khr, v.nssf_employee_khr, v.net_pay_khr, "
             "v.total_company_cost_khr, v.run_status "
             "FROM v_payroll_run_report v "
-            "WHERE date(v.period_code || '-01', '+1 month', '-1 day') "
-            ">= {from} AND v.period_code || '-01' < {to_excl} "
+            "WHERE v.period_code >= substr({from}, 1, 7) "
+            "AND v.period_code <= substr({to}, 1, 7) "
             "ORDER BY v.run_code;",
         .columns = cols_payroll_run,
         .column_count = ARRAY_LEN(cols_payroll_run),    },
@@ -385,7 +385,8 @@ const Report_Def report_registry[] = {
             "FROM stock_cost_lots l "
             "WHERE l.org_unit_id = s.org_unit_id "
             "AND l.product_id = s.product_id "
-            "AND l.variant_id IS s.variant_id "
+            "AND (l.variant_id = s.variant_id "
+             "OR (l.variant_id IS NULL AND s.variant_id IS NULL)) "
             "AND l.qty_remaining_milli > 0), 0) "
             "FROM inventory_stocks s "
             "JOIN products p ON s.product_id = p.id "
@@ -839,15 +840,16 @@ bool report_build_html(const Report_Def *rep, String_Builder *out,
     // never raw user input. Reports without a token keep their text.
     String_Builder sql = {0};
     {
-        char from_q[16], to_q[16];
-        snprintf(from_q, sizeof from_q, "'%s'", params->from);
-        snprintf(to_q, sizeof to_q, "'%s'", params->to_excl);
-        const char *const toks[] = { "{from}", "{to_excl}", "{bucket}" };
+        char from_q[16], to_q[16], to_incl_q[16];
+        snprintf(from_q, sizeof(from_q), "'%s'", params->from);
+        snprintf(to_q, sizeof(to_q), "'%s'", params->to_excl);
+        snprintf(to_incl_q, sizeof(to_incl_q), "'%s'", params->to);
+        const char *const toks[] = { "{from}", "{to_excl}", "{to}", "{bucket}" };
         const char *const vals[] = {
-            from_q, to_q,
+            from_q, to_q, to_incl_q,
             params->bucket ? params->bucket->column : "",
         };
-        sb_replace_tokens(&sql, rep->sql, toks, vals, 3);
+        sb_replace_tokens(&sql, rep->sql, toks, vals, 4);
     }
     if (!sql_prepare(db, sql.items, &stmt)) {
         sb_free(sql);

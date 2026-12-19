@@ -1545,26 +1545,35 @@ def main():
         {"Content-Type": "application/x-www-form-urlencoded"})
     t.chk("re-lock of a locked period -> 303", st, 303)
 
-    # trg_je_validate_before_post: posting into the locked period aborts.
-    db_exec("INSERT INTO journal_entries (id, entry_no, org_unit_id, "
-            "period_id, entry_date, source_type, description, status, "
-            "created_by) VALUES ('sd-je-locktest', 'JE-LOCKTEST-1', "
-            "'sd-ou-phm', 'FP-2026-06', '2026-06-20', 'MANUAL_ADJ', "
-            "'lock test', 'DRAFT', 'sd-user-1')")
+    # journal_post (C): posting into a locked fiscal period aborts
+    # (trg_je_validate_before_post moved to C in Phase 5). The finance
+    # session has no sell rights, so switch to the manager and post a real
+    # sale dated today; FP-2026-12 is the period covering it.
+    st, _ = c.login_as("sd.staff1", "posadmin1")
+    t.chk("manager login for the locked-period posting", st, 303)
+    db_exec("INSERT INTO products (id, category_id, sku, name, "
+            "base_currency, base_price_minor, cost_price_minor) "
+            "VALUES ('t-prod-lock', (SELECT id FROM categories "
+            "WHERE deleted_at IS NULL LIMIT 1), 'T-LOCK-001', "
+            "'Lock test product', 'KHR', 1000, 0)")
+    db_exec("INSERT INTO inventory_stocks (id, org_unit_id, product_id, "
+            "quantity_milli) VALUES ('t-stock-lock', 'sd-ou-phm', "
+            "'t-prod-lock', 5000)")
+    db_exec("UPDATE fiscal_periods SET status = 'LOCKED', "
+            "locked_by = 'sd-user-1' WHERE id = 'FP-2026-12'")
     try:
-        posted = False
-        try:
-            db_exec("UPDATE journal_entries SET status='POSTED', "
-                    "posted_by='sd-user-1', "
-                    "posted_at='2026-06-20T00:00:00Z' "
-                    "WHERE id='sd-je-locktest'")
-            posted = True
-        except sqlite3.IntegrityError as e:
-            t.chk("posting into a locked period aborts (trigger)",
-                  "non-OPEN" in str(e), True)
-        t.chk("locked period rejected the posting", posted, False)
+        st, sale_body, _ = c.post_urlencoded(
+            "/pos/sale", {"line0_item": "t-prod-lock", "line0_qty": "1"})
+        t.chk("locked period rejected the posting",
+              (st, b"non-OPEN" in sale_body), (200, True))
+        t.chk("locked-period sale rolled back (no order row)",
+              db_row("SELECT COUNT(*) FROM order_items WHERE product_id = "
+                     "'t-prod-lock'")[0], 0)
     finally:
-        db_exec("DELETE FROM journal_entries WHERE id='sd-je-locktest'")
+        db_exec("UPDATE fiscal_periods SET status='OPEN', locked_by=NULL, "
+                "locked_at=NULL WHERE id='FP-2026-12'")
+        db_exec("DELETE FROM inventory_stocks WHERE id = 't-stock-lock'")
+        db_exec("DELETE FROM products WHERE id = 't-prod-lock'")
         # unlock is deliberately unguarded (no unlock route): the test
         # restores OPEN with direct SQL, like the plan's 4.5 prescribes.
         db_exec("UPDATE fiscal_periods SET status='OPEN', locked_by=NULL, "
@@ -1993,59 +2002,44 @@ def main():
     db_exec("UPDATE pos_shifts SET status = 'OPEN', "
             "reviewed_by_staff_id = NULL WHERE id = 'sd-shift-2'")
 
-    # trg_je_validate_before_post: an unbalanced entry cannot post.
-    today = datetime.date.today().isoformat()
-    db_exec("INSERT INTO journal_entries (id, entry_no, org_unit_id, "
-            "period_id, entry_date, source_type, description, status, "
-            "created_by) VALUES ('t-je-unbal', 'JE-2026-9001', "
-            "'sd-ou-phm', 'FP-2026-12', ?, 'MANUAL_ADJ', "
-            "'unbalanced test', 'DRAFT', 'sd-user-1')", (today,))
-    db_exec("INSERT INTO journal_lines (id, journal_entry_id, line_no, "
-            "account_id, entry_type, currency_code, amount_minor, "
-            "fx_rate_x100, base_amount_khr) VALUES "
-            "('t-jl-u1', 't-je-unbal', 1, 'COA_1010', 'DEBIT', "
-            "'KHR', 1000, 100, 1000), "
-            "('t-jl-u2', 't-je-unbal', 2, 'COA_4010', 'CREDIT', "
-            "'KHR', 999, 100, 999)")
-    unbal_err = ""
-    try:
-        db_exec("UPDATE journal_entries SET status = 'POSTED', "
-                "posted_by = 'sd-user-1' WHERE id = 't-je-unbal'")
-    except sqlite3.Error as e:
-        unbal_err = str(e)
-    t.chk("unbalanced journal post aborts", "balance" in unbal_err, True)
-    db_exec("DELETE FROM journal_lines WHERE journal_entry_id = "
-            "'t-je-unbal'")
-    db_exec("DELETE FROM journal_entries WHERE id = 't-je-unbal'")
+    # journal_post (C) rejects an entry whose debits do not balance and
+    # exceed zero (trg_je_validate_before_post moved to C in Phase 5). A
+    # zero-priced product makes the sale's journal lines 0, so the C check
+    # aborts the whole posting and the sale rolls back.
+    db_exec("INSERT INTO products (id, category_id, sku, name, "
+            "base_currency, base_price_minor, cost_price_minor) "
+            "VALUES ('t-prod-zero', ?, 'T-ZERO-001', 'Zero price product', "
+            "'KHR', 0, 0)", (cat,))
+    db_exec("INSERT INTO inventory_stocks (id, org_unit_id, product_id, "
+            "quantity_milli) VALUES ('t-stock-zero', 'sd-ou-phm', "
+            "'t-prod-zero', 5000)")
+    st, sale_body, _ = c.post_urlencoded(
+        "/pos/sale", {"line0_item": "t-prod-zero", "line0_qty": "1"})
+    t.chk("unbalanced journal post aborts",
+          (st, b"balance" in sale_body), (200, True))
+    t.chk("zero-price sale rolled back (no order row)",
+          db_row("SELECT COUNT(*) FROM order_items WHERE product_id = "
+                 "'t-prod-zero'")[0], 0)
+    db_exec("DELETE FROM inventory_stocks WHERE id = 't-stock-zero'")
+    db_exec("DELETE FROM products WHERE id = 't-prod-zero'")
 
-    # Locked fiscal period: the entry is written as DRAFT while the period
-    # is still open, then posting must abort once the period locks.
+    # Locked fiscal period: journal_post (C) aborts a posting dated inside
+    # a locked period (trg_je_validate_before_post moved to C in Phase 5).
+    # The sale posts with today's date, so lock FP-2026-12 (the period
+    # covering it) and try to sell into it.
     db_exec("UPDATE fiscal_periods SET status = 'LOCKED', "
-            "locked_by = 'sd-user-1' WHERE id = 'FP-2026-11'")
-    db_exec("INSERT INTO journal_entries (id, entry_no, org_unit_id, "
-            "period_id, entry_date, source_type, description, status, "
-            "created_by) VALUES ('t-je-lock', 'JE-2026-9002', "
-            "'sd-ou-phm', 'FP-2026-11', '2026-11-15', 'MANUAL_ADJ', "
-            "'locked period test', 'DRAFT', 'sd-user-1')")
-    db_exec("INSERT INTO journal_lines (id, journal_entry_id, line_no, "
-            "account_id, entry_type, currency_code, amount_minor, "
-            "fx_rate_x100, base_amount_khr) VALUES "
-            "('t-jl-l1', 't-je-lock', 1, 'COA_1010', 'DEBIT', "
-            "'KHR', 500, 100, 500), "
-            "('t-jl-l2', 't-je-lock', 2, 'COA_4010', 'CREDIT', "
-            "'KHR', 500, 100, 500)")
-    lock_err = ""
+            "locked_by = 'sd-user-1' WHERE id = 'FP-2026-12'")
     try:
-        db_exec("UPDATE journal_entries SET status = 'POSTED', "
-                "posted_by = 'sd-user-1' WHERE id = 't-je-lock'")
-    except sqlite3.Error as e:
-        lock_err = str(e)
-    t.chk("locked-period journal post aborts",
-          "non-OPEN fiscal period" in lock_err, True)
-    db_exec("DELETE FROM journal_lines WHERE journal_entry_id = 't-je-lock'")
-    db_exec("DELETE FROM journal_entries WHERE id = 't-je-lock'")
-    db_exec("UPDATE fiscal_periods SET status = 'OPEN', locked_by = NULL "
-            "WHERE id = 'FP-2026-11'")
+        n_before = db_row("SELECT COUNT(*) FROM journal_entries")[0]
+        st, sale_body, _ = c.post_urlencoded(
+            "/pos/sale", {"line0_item": "t-prod-usd", "line0_qty": "1"})
+        t.chk("locked-period journal post aborts",
+              (st, b"non-OPEN" in sale_body), (200, True))
+        t.chk("locked-period sale wrote no journal row",
+              db_row("SELECT COUNT(*) FROM journal_entries")[0], n_before)
+    finally:
+        db_exec("UPDATE fiscal_periods SET status = 'OPEN', locked_by = NULL "
+                "WHERE id = 'FP-2026-12'")
 
     # ---- Phase 5d: PARTY (/pos/customers, /pos/users+, /pos/staff, /pos/org)
     st, body, _ = c.get("/pos/customers")
@@ -3125,7 +3119,8 @@ def main():
           (st, b"data-export-log" in body, b"data-import-batch" in body),
           (200, True, True))
 
-    # ---- Phase 10/11/13/14/16 + finance + 0019: schema (0001..0019) -----
+    # ---- Phase 10/11/13/14/16 + finance + 0019: schema (0000_demo +
+    # 0001_schema, the Phase 4 split; seed layers add rows, not tables) ---
     want = sorted((
         "Migrations", "approval_logs", "approval_rules", "ar_invoices",
         "ar_receipt_allocations", "ar_receipts", "asset_depreciation_runs",
@@ -3141,7 +3136,7 @@ def main():
         "goods_receipts", "import_batches", "interaction_kind_dicts",
         "inventory_stocks",
         "journal_entries", "journal_lines", "languages", "loan_payments",
-        "loan_schedules", "notes", "nssf_insurance_rules", "order_items",
+        "loan_schedules", "notes_demo", "nssf_insurance_rules", "order_items",
         "orders", "org_units", "payments", "payroll_component_types",
         "payroll_run_component_lines", "payroll_run_items", "payroll_runs",
         "permissions", "pos_cash_movements", "pos_shift_counts",
@@ -3153,14 +3148,15 @@ def main():
         "staff_payroll_profiles", "stakeholders", "stock_cost_lots",
         "stock_ledger", "stock_lot_allocations", "system_alerts",
         "system_configs", "tax_bracket_rules", "translations", "user_roles",
-        "user_sessions", "users", "vendor_bill_items", "vendor_bills",
+        "user_sessions", "users", "users_demo", "vendor_bill_items",
+        "vendor_bills",
         "vendor_payment_allocations", "vendor_payments", "vendors",
         "villages",
     ))
     got = sorted(db_row(
         "SELECT GROUP_CONCAT(name) FROM sqlite_master "
         "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")[0].split(","))
-    t.chk("all 90 tables exist after migrations 0001-0019", got, want)
+    t.chk("all 91 tables exist after migrations 0000-0001", got, want)
     t.chk("financial_ledgers dropped (replaced by the journal)",
           "financial_ledgers" in got, False)
 

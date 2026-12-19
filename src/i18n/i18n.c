@@ -62,20 +62,12 @@ static bool lang_code_ok(String_View c) {
 // Load one language's rows. Returns the number stored in `out`.
 static size_t load_rows(db_t *db, const char *lang_id, Trans_Row *out) {
     size_t n = 0;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "SELECT trans_key, trans_value FROM translations "
-                         "WHERE language_id = ? AND deleted_at IS NULL "
-                         "ORDER BY trans_key LIMIT 512;",
-        [SQL_MYSQL]    = "SELECT trans_key, trans_value FROM translations "
-                         "WHERE language_id = ? AND deleted_at IS NULL "
-                         "ORDER BY trans_key LIMIT 512;",
-        [SQL_POSTGRES] = "SELECT trans_key, trans_value FROM translations "
-                         "WHERE language_id = $1 AND deleted_at IS NULL "
-                         "ORDER BY trans_key LIMIT 512;",
-    };
+    static const char q[] = "SELECT trans_key, trans_value FROM translations "
+                          "WHERE language_id = ? AND deleted_at IS NULL "
+                          "ORDER BY trans_key LIMIT 512;";
     sql_stmt stmt = {0};
-    if (sql_prepare(db, q[db->lang], &stmt)
-        && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(lang_id)))) {
+    if (sql_prepare(db, q, &stmt) &&
+        sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(lang_id)))) {
         while (sql_step(&stmt) == SQL_ROW && n < I18N_MAX_ROWS) {
             const char *k = sql_col_text(&stmt, 0);
             const char *v = sql_col_text(&stmt, 1);
@@ -111,21 +103,13 @@ static void i18n_resolve(void) {
     // Active languages. ORDER BY is_default DESC puts the default first,
     // so langs[0] doubles as the default fallback language.
     {
-        static const char *const q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = "SELECT id, code, name FROM languages "
-                             "WHERE is_active = 1 AND deleted_at IS NULL "
-                             "ORDER BY is_default DESC, code LIMIT 50;",
-            [SQL_MYSQL]    = "SELECT id, code, name FROM languages "
-                             "WHERE is_active = 1 AND deleted_at IS NULL "
-                             "ORDER BY is_default DESC, code LIMIT 50;",
-            [SQL_POSTGRES] = "SELECT id, code, name FROM languages "
-                             "WHERE is_active = 1 AND deleted_at IS NULL "
-                             "ORDER BY is_default DESC, code LIMIT 50;",
-        };
+        static const char q[] = "SELECT id, code, name FROM languages "
+                              "WHERE is_active = 1 AND deleted_at IS NULL "
+                              "ORDER BY is_default DESC, code LIMIT 50;";
         sql_stmt stmt = {0};
-        if (sql_prepare(db, q[db->lang], &stmt)) {
-            while (sql_step(&stmt) == SQL_ROW
-                   && g_i18n.nlangs < I18N_MAX_LANGS) {
+        if (sql_prepare(db, q, &stmt)) {
+            while (sql_step(&stmt) == SQL_ROW &&
+                   g_i18n.nlangs < I18N_MAX_LANGS) {
                 const char *id   = sql_col_text(&stmt, 0);
                 const char *code = sql_col_text(&stmt, 1);
                 const char *name = sql_col_text(&stmt, 2);
