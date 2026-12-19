@@ -21,7 +21,7 @@ bool read_note_by_id(db_t *db, String_View id, Note *out, bool *found);
 bool count_notes(db_t *db, size_t *out);
 
 bool read_notes(db_t *db, Notes *notes, const Page_Info *slice);
-bool create_note(db_t *db, String_View *values, size_t count);
+bool create_note(db_t *db, const char *id, String_View *values, size_t count);
 bool update_note(db_t *db, String_View *values, size_t count, String_View id);
 bool delete_note(db_t *db, String_View id);
 

@@ -124,7 +124,9 @@ void serve_shop_checkout_post(Serve_Context *sc) {
     Shop_Cart cart = {0};
     shop_cart_load(sc, &cart);
     size_t live = 0;
-    for (size_t i = 0; i < cart.count; ++i) live += cart.items[i].valid ? 1 : 0;
+    for (size_t i = 0; i < cart.count; ++i) {
+        live += cart.items[i].valid ? 1 : 0;
+    }
     if (live == 0) {
         http_render_redirect(sc, 303, "/cart");
         return;
@@ -136,8 +138,7 @@ void serve_shop_checkout_post(Serve_Context *sc) {
     }
     if (!sv_nonempty(phone) || phone.count < 6) {
         render_checkout(sc, &cart, name, phone, addr, note,
-                        tr("checkout.err_phone",
-                           "សូមបញ្ចូលលេខទូរស័ព្ទត្រឹមត្រូវ"));
+                        tr("checkout.err_phone", "សូមបញ្ចូលលេខទូរស័ព្ទត្រឹមត្រូវ"));
         return;
     }
     if (!sv_nonempty(addr)) {
@@ -399,7 +400,6 @@ void serve_shop_checkout_post(Serve_Context *sc) {
             && sql_bind(&stmt, 4, SQL_SV(sv_from_cstr(customer_id)))
             && sql_bind(&stmt, 5, SQL_SV(sv_from_cstr(order_number)))
             && sql_bind(&stmt, 6, SQL_SV(sv_from_cstr(currency)))
-            && sql_bind(&stmt, 7, SQL_I(fx_x100)) // keep &stmt
             && sql_bind(&stmt, 7, SQL_I(fx_x100))
             && sql_bind(&stmt, 8, SQL_I(subtotal))
             && sql_bind(&stmt, 9, SQL_I(subtotal))
@@ -455,20 +455,20 @@ void serve_shop_checkout_post(Serve_Context *sc) {
         };
         static const char *const led_q[SQL_LANG_COUNT] = {
             [SQL_SQLITE] = "INSERT INTO stock_ledger "
-                "(stock_id, reference_type, reference_id, qty_change_milli, "
+                "(id, stock_id, reference_type, reference_id, qty_change_milli, "
                  "balance_after_milli, unit_cost_khr, total_cost_khr, "
                  "created_by, note) "
-                "VALUES (?, 'ORDER', ?, ?, ?, ?, ?, ?, ?);",
+                "VALUES (?, ?, 'ORDER', ?, ?, ?, ?, ?, ?, ?);",
             [SQL_MYSQL] = "INSERT INTO stock_ledger "
-                "(stock_id, reference_type, reference_id, qty_change_milli, "
+                "(id, stock_id, reference_type, reference_id, qty_change_milli, "
                  "balance_after_milli, unit_cost_khr, total_cost_khr, "
                  "created_by, note) "
-                "VALUES (?, 'ORDER', ?, ?, ?, ?, ?, ?, ?);",
+                "VALUES (?, ?, 'ORDER', ?, ?, ?, ?, ?, ?, ?);",
             [SQL_POSTGRES] = "INSERT INTO stock_ledger "
-                "(stock_id, reference_type, reference_id, qty_change_milli, "
+                "(id, stock_id, reference_type, reference_id, qty_change_milli, "
                  "balance_after_milli, unit_cost_khr, total_cost_khr, "
                  "created_by, note) "
-                "VALUES ($1, 'ORDER', $2, $3, $4, $5, $6, $7, $8);",
+                "VALUES ($1, 'ORDER', $2, $3, $4, $5, $6, $7, $8, $9);",
         };
         static const char alloc_sql[] =
             "INSERT INTO stock_lot_allocations "
@@ -479,7 +479,8 @@ void serve_shop_checkout_post(Serve_Context *sc) {
             "(id, stock_ledger_id, lot_id, qty_milli, unit_cost_khr, "
              "total_cost_khr) VALUES ($1, $2, $3, $4, $5, $6);";
         static const char *const alloc_q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE] = alloc_sql, [SQL_MYSQL] = alloc_sql,
+            [SQL_SQLITE]   = alloc_sql,
+            [SQL_MYSQL]    = alloc_sql,
             [SQL_POSTGRES] = alloc_pg,
         };
 
@@ -582,20 +583,26 @@ void serve_shop_checkout_post(Serve_Context *sc) {
                 sql_finalize(&stmt);
                 if (fail) break;
 
-                const char *note_txt =
-                    temp_sprintf("%s %s",
-                                 tr("checkout.order_note", "កម្មង់"),
-                                 order_number);
+                const char *note_txt = temp_sprintf("%s %s",
+                                                    tr("checkout.order_note", "កម្មង់"),
+                                                     order_number);
+                char ledger_id[37] = {0};
+                if (!webc_uuid(ledger_id)) {
+                    fail = tr("checkout.err_ledger",
+                              "មិនអាចកត់ត្រាបញ្ជីស្តុកបានទេ");
+                    break;
+                }
                 stmt = (sql_stmt) {0};
                 if (sql_prepare(db, led_q[db->lang], &stmt)
-                    && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(rows[r].id)))
-                    && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(order_id)))
-                    && sql_bind(&stmt, 3, SQL_SV(sv_from_cstr(chg_s)))
-                    && sql_bind(&stmt, 4, SQL_SV(sv_from_cstr(bal_s)))
-                    && sql_bind(&stmt, 5, SQL_SV(sv_from_cstr(uc_s)))
-                    && sql_bind(&stmt, 6, SQL_SV(sv_from_cstr(tco_s)))
-                    && sql_bind(&stmt, 7, SQL_SV(sv_from_cstr(actor_id)))
-                    && sql_bind(&stmt, 8, SQL_SV(sv_from_cstr(note_txt)))
+                    && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(ledger_id)))
+                    && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(rows[r].id)))
+                    && sql_bind(&stmt, 3, SQL_SV(sv_from_cstr(order_id)))
+                    && sql_bind(&stmt, 4, SQL_SV(sv_from_cstr(chg_s)))
+                    && sql_bind(&stmt, 5, SQL_SV(sv_from_cstr(bal_s)))
+                    && sql_bind(&stmt, 6, SQL_SV(sv_from_cstr(uc_s)))
+                    && sql_bind(&stmt, 7, SQL_SV(sv_from_cstr(tco_s)))
+                    && sql_bind(&stmt, 8, SQL_SV(sv_from_cstr(actor_id)))
+                    && sql_bind(&stmt, 9, SQL_SV(sv_from_cstr(note_txt)))
                     && sql_final_step(&stmt)) {
                     // ledger row
                 } else {
@@ -608,12 +615,6 @@ void serve_shop_checkout_post(Serve_Context *sc) {
                 // FIFO: link the consumed lots to this ledger row (the
                 // ledger is append-only, so the cost was taken before it).
                 if (fifo_mode && nseg > 0) {
-                    char *ledger_id = audit_last_insert_id(db, "stock_ledger");
-                    if (!ledger_id) {
-                        fail = tr("checkout.err_ledger",
-                                  "មិនអាចកត់ត្រាបញ្ជីស្តុកបានទេ");
-                        break;
-                    }
                     for (size_t s = 0; s < nseg; ++s) {
                         char alloc_id[37];
                         const char *aq = temp_sprintf("%lld",

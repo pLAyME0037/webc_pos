@@ -46,20 +46,14 @@ MD_Columns md_alerts_columns = MD_COLS_INIT(
     MD_FIELD("raw_payload", "Payload", COL_TYPE_TEXTAREA),
 );
 // DB mutations only -- list loading lives in the master_child engine.
-static bool create_alert(db_t *db, String_View *values, size_t count) {
+static bool create_alert(db_t *db, const char *id,
+                         String_View *values, size_t count)
+{
     if (count < alrt_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO system_alerts (user_id, order_id, "
-                         "alert_type, raw_payload, is_seen, is_sent) "
-                         "VALUES (?, ?, ?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO system_alerts (user_id, order_id, "
-                         "alert_type, raw_payload, is_seen, is_sent) "
-                         "VALUES (?, ?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO system_alerts (user_id, order_id, "
-                         "alert_type, raw_payload, is_seen, is_sent) "
-                         "VALUES ($1, $2, $3, $4, $5, $6);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO system_alerts (id, user_id, order_id, alert_type, "
+        "raw_payload, is_seen, is_sent) VALUES (?, ?, ?, ?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&alrt_fields.items[ALRT_USER_ID], values[2]),
         sql_field_val(&alrt_fields.items[ALRT_ORDER_ID], values[3]),
         sql_field_val(&alrt_fields.items[ALRT_ALERT_TYPE], values[0]),

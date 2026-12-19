@@ -9,6 +9,7 @@
 #include "third_party/nob/nob.h"
 #include "src/auth/auth.h"
 #include "src/core/audit.h"
+#include "src/http/utils.h"
 #include "src/pos/fifo.h"
 #include "src/pos/journal.h"
 
@@ -56,12 +57,13 @@ static const char *sf_lot_source(const char *ref_type) {
     return "ADJUST_IN";
 }
 
-bool stock_move_ex(db_t *db, const char *stock_id, long long delta_milli,
-                   const char *ref_type, const char *ref_id,
-                   long long unit_cost_khr, const char *created_by,
-                   const char *note, bool skip_journal,
-                   Stock_Move_Result *out,
-                   char *err, size_t err_sz)
+static bool stock_move_impl(const char *forced_ledger_id,
+                            db_t *db, const char *stock_id, long long delta_milli,
+                            const char *ref_type, const char *ref_id,
+                            long long unit_cost_khr, const char *created_by,
+                            const char *note, bool skip_journal,
+                            Stock_Move_Result *out,
+                            char *err, size_t err_sz)
 {
     if (out) memset(out, 0, sizeof *out);
     if (!db || !stock_id || !stock_id[0] || !ref_type || !ref_type[0]) {
@@ -194,50 +196,43 @@ bool stock_move_ex(db_t *db, const char *stock_id, long long delta_milli,
         sf_err(err, err_sz, "stock move: no user to record the movement");
         return false;
     }
-    char ledger_id[40] = {0};
+    char ledger_id[37] = {0};
+    if (forced_ledger_id && forced_ledger_id[0]) {
+        snprintf(ledger_id, sizeof ledger_id, "%.36s", forced_ledger_id);
+    } else if (!webc_uuid(ledger_id)) {
+        sf_err(err, err_sz, "stock move: could not allocate ledger id");
+        return false;
+    }
     {
-        static const char *const lq[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = "INSERT INTO stock_ledger (stock_id, "
-                             "reference_type, reference_id, qty_change_milli, "
-                             "balance_after_milli, unit_cost_khr, "
-                             "total_cost_khr, created_by, note) "
-                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
-            [SQL_MYSQL]    = "INSERT INTO stock_ledger (stock_id, "
-                             "reference_type, reference_id, qty_change_milli, "
-                             "balance_after_milli, unit_cost_khr, "
-                             "total_cost_khr, created_by, note) "
-                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
-            [SQL_POSTGRES] = "INSERT INTO stock_ledger (stock_id, "
-                             "reference_type, reference_id, qty_change_milli, "
-                             "balance_after_milli, unit_cost_khr, "
-                             "total_cost_khr, created_by, note) "
-                             "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);",
-        };
-        sql_stmt st = {0};
-        bool ok = sql_prepare(db, lq[db->lang], &st)
-            && sql_bind(&st, 1, SQL_SV(sv_from_cstr(stock_id)))
-            && sql_bind(&st, 2, SQL_SV(sv_from_cstr(ref_type)))
-            && sql_bind(&st, 3, ref_id && ref_id[0]
-                        ? SQL_SV(sv_from_cstr(ref_id)) : SQL_NIL())
-            && sql_bind(&st, 4, SQL_I(delta_milli))
-            && sql_bind(&st, 5, SQL_I(new_qty))
-            && sql_bind(&st, 6, SQL_I(unit_out_khr < 0 ? 0 : unit_out_khr))
-            && sql_bind(&st, 7, SQL_I(cost_khr))
-            && sql_bind(&st, 8, SQL_SV(sv_from_cstr(who)))
-            && sql_bind(&st, 9, note && note[0]
-                        ? SQL_SV(sv_from_cstr(note)) : SQL_NIL())
-            && sql_final_step(&st);
+        static const char lq[] = "INSERT INTO stock_ledger (id, stock_id, "
+                                 "reference_type, reference_id, qty_change_milli, "
+                                 "balance_after_milli, unit_cost_khr, "
+                                 "total_cost_khr, created_by, note) "
+                                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
+        sql_stmt st      = {0};
+        sql_val ref_val  = SQL_NIL();
+        sql_val note_val = SQL_NIL();
+        long long uc     = unit_out_khr;
+        if (ref_id && ref_id[0]) ref_val  = SQL_SV(sv_from_cstr(ref_id));
+        if (note && note[0])     note_val = SQL_SV(sv_from_cstr(note));
+        if (uc < 0) uc = 0;
+        bool ok = sql_prepare(db, lq, &st)
+                  && sql_bind(&st, 1, SQL_SV(sv_from_cstr(ledger_id)))
+                  && sql_bind(&st, 2, SQL_SV(sv_from_cstr(stock_id)))
+                  && sql_bind(&st, 3, SQL_SV(sv_from_cstr(ref_type)))
+                  && sql_bind(&st, 4, ref_val)
+                  && sql_bind(&st, 5, SQL_I(delta_milli))
+                  && sql_bind(&st, 6, SQL_I(new_qty))
+                  && sql_bind(&st, 7, SQL_I(uc))
+                  && sql_bind(&st, 8, SQL_I(cost_khr))
+                  && sql_bind(&st, 9, SQL_SV(sv_from_cstr(who)))
+                  && sql_bind(&st, 10, note_val)
+                  && sql_final_step(&st);
         sql_finalize(&st);
         if (!ok) {
             sf_err(err, err_sz, "stock move: could not write the ledger row");
             return false;
         }
-        char *lid = audit_last_insert_id(db, "stock_ledger");
-        if (!lid) {
-            sf_err(err, err_sz, "stock move: could not read the ledger row");
-            return false;
-        }
-        snprintf(ledger_id, sizeof ledger_id, "%s", lid);
     }
 
     // ---- 6a. outbound: link the consumed lots to this ledger row ------
@@ -389,13 +384,37 @@ bool stock_move_ex(db_t *db, const char *stock_id, long long delta_milli,
     return true;
 }
 
+bool stock_move_with_id(db_t *db, const char *ledger_id,
+                        const char *stock_id, long long delta_milli,
+                        const char *ref_type, const char *ref_id,
+                        long long unit_cost_khr, const char *created_by,
+                        const char *note, Stock_Move_Result *out,
+                        char *err, size_t err_sz)
+{
+    return stock_move_impl(ledger_id, db, stock_id, delta_milli, ref_type,
+                           ref_id, unit_cost_khr, created_by, note,
+                           /*skip_journal=*/false, out, err, err_sz);
+}
+
 bool stock_move(db_t *db, const char *stock_id, long long delta_milli,
                 const char *ref_type, const char *ref_id,
                 long long unit_cost_khr, const char *created_by,
                 const char *note, Stock_Move_Result *out,
                 char *err, size_t err_sz)
 {
-    return stock_move_ex(db, stock_id, delta_milli, ref_type, ref_id,
-                         unit_cost_khr, created_by, note, /*skip_journal=*/false,
-                         out, err, err_sz);
+    return stock_move_impl(NULL, db, stock_id, delta_milli, ref_type,
+                           ref_id, unit_cost_khr, created_by, note,
+                           /*skip_journal=*/false, out, err, err_sz);
+}
+
+bool stock_move_ex(db_t *db, const char *stock_id, long long delta_milli,
+                   const char *ref_type, const char *ref_id,
+                   long long unit_cost_khr, const char *created_by,
+                   const char *note, bool skip_journal,
+                   Stock_Move_Result *out,
+                   char *err, size_t err_sz)
+{
+    return stock_move_impl(NULL, db, stock_id, delta_milli, ref_type,
+                           ref_id, unit_cost_khr, created_by, note,
+                           skip_journal, out, err, err_sz);
 }

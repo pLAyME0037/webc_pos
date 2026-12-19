@@ -381,11 +381,27 @@ typedef struct {
     const char  *fk_subquery;
     const char  *id_column;
     const char  *crud_path;
+    /* Paging name (query keys + tbody container) when it must differ from
+     * the table: notes_demo keeps the public notes_page / mc-tbody-notes-*
+     * names. NULL = use table. */
+    const char  *page_name;
     const char **sum_columns;
     size_t       sum_column_count;
     int          soft_delete;
     int          no_delete;
 } MD_ChildTab;
+
+/* Paging name for a child window: page_name when declared (notes_demo
+ * pages as notes), else the table name. */
+const char *md_child_page_prefix(const MD_ChildTab *ct);
+
+/* Phase 5: soft-delete/restore cascades - the old trg_soft_del_* /
+ * trg_restore_* trigger bodies (0003/0007/0012/0014), keyed by the audit
+ * table name. Unknown tables are a no-op. The SERVE_SOFT_DELETE macro
+ * calls both inside its transaction (webc_template.h declares the pair
+ * too, for translation units that do not include this header). */
+bool md_soft_delete_cascade(db_t *db, const char *table, String_View id);
+bool md_restore_cascade(db_t *db, const char *table, String_View id);
 
 typedef struct {
     MD_Columns    cols;

@@ -1,7 +1,8 @@
 <c>
 Page_Info page_info = rows->items[rc].children[ti].page_info;
 const char *page_container = temp_sprintf("mc-tbody-%s-%s",
-                                          config->children[ti].table,
+                                          md_child_page_prefix(
+                                              &config->children[ti]),
                                           rows->items[rc].id);
 const char *page_base = md_path;
 String_View page_query = sc->query_string;

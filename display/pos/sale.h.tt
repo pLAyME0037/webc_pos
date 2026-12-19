@@ -17,7 +17,7 @@
         <c> ESCAPED(err); </c>
     </div>
 <c> } </c>
-<c> if (!can_sell) { </c>
+<c> if (!can_sale) { </c>
     <div class="px-4 py-6 text-sm cat:text-gray-600">
         This account isn't linked to a staff record with a branch, so it can't
         record a sale. Ask a manager to link it under 
@@ -28,22 +28,57 @@
     <form method="POST" action="/pos/sale" class="p-4 space-y-4">
         <div>
             <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
-                <label class="text-xs cat:text-gray-600">Category<select id="sale-cat" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></select></label>
-                <label class="text-xs cat:text-gray-600">Type<select id="sale-type" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></select></label>
-                <label class="text-xs cat:text-gray-600">SKU<select id="sale-sku" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></select></label>
-                <label class="text-xs cat:text-gray-600">Barcode<select id="sale-bar" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></select></label>
+                <label class="text-xs cat:text-gray-600">
+                    Category
+                    <select id="sale-cat" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5">
+                    </select>
+                </label>
+                <label class="text-xs cat:text-gray-600">
+                    Type
+                    <select id="sale-type" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5">
+                    </select>
+                </label>
+                <label class="text-xs cat:text-gray-600">
+                    SKU
+                    <select id="sale-sku" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5">
+                    </select>
+                </label>
+                <label class="text-xs cat:text-gray-600">
+                    Barcode
+                    <select id="sale-bar" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5">
+                    </select>
+                </label>
             </div>
             <div class="flex flex-wrap items-end gap-3 mt-3">
-                <label class="flex-1 min-w-40 text-xs cat:text-gray-600">Product<select id="sale-product" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></select></label>
-                <div class="text-xs cat:text-gray-600">Price<div id="sale-price" class="mt-1 px-3 py-2 text-sm font-mono cat:bg-gray-300 border cat:border-gray-300 cat:text-gray-700">-</div></div>
-                <label class="w-24 text-xs cat:text-gray-600">Qty<input id="sale-qty" type="number" value="1" min="1" step="1" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5"></label>
-                <button type="button" id="sale-add" class="text-sm cat:text-blue border cat:border-gray-300 px-3 py-2">+ Add line</button>
+                <label class="flex-1 min-w-40 text-xs cat:text-gray-600">
+                    Product
+                    <select id="sale-product" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5">
+                    </select>
+                </label>
+                <div class="text-xs cat:text-gray-600">
+                    Price
+                    <div id="sale-price" class="mt-1 px-3 py-2 text-sm font-mono cat:bg-gray-300 border cat:border-gray-300 cat:text-gray-700">
+                    -</div>
+                </div>
+                <label class="w-24 text-xs cat:text-gray-600">
+                    Qty
+                    <input id="sale-qty" type="number" value="1" min="1" step="1" class="mt-1 w-full cat:bg-gray-50 border cat:border-gray-300 text-sm px-2 py-1.5">
+                    </label>
+
+                <button type="button" id="sale-add" class="text-sm cat:text-blue border cat:border-gray-300 px-3 py-2">
+                    + Add line
+                </button>
             </div>
         </div>
         <div id="sale-lines" class="space-y-2"></div>
         <div class="flex items-center justify-between pt-2 border-t cat:border-gray-300">
-            <div class="text-sm">Total&nbsp;<span id="sale-total" class="font-semibold">0.00</span></div>
-            <button type="submit" class="cat:bg-blue cat:text-gray-50 text-sm px-4 py-2">Complete sale (paid)</button>
+            <div class="text-sm">
+                Total &nbsp;
+                <span id="sale-total" class="font-semibold">0.00</span>
+            </div>
+            <button type="submit" class="cat:bg-blue cat:text-gray-50 text-sm px-4 py-2">
+                Complete sale (paid)
+            </button>
         </div>
     </form>
     <script>window.SALE_UNITS=<c> STR(units.items ? units.items : "[]"); </c>;</script>
@@ -117,8 +152,7 @@
             function refresh(){
                 F.forEach(function(f) { fill(f,opts(f,sel())); });
             }
-            var prod=g('sale-product'),
-                priceEl=g('sale-price');
+            var prod = g('sale-product'), priceEl = g('sale-price');
             // price is read-only text: mirror the picked unit's price
             function showPrice(){
                 var o=prod.options[prod.selectedIndex];

@@ -92,6 +92,8 @@ static uint64_t dev_watch_signature(void) {
         "css",
         "js",
         "resource",
+        "migrations",
+        "seeds",
         "nob.c"
     };
     for (size_t i = 0; i < ARRAY_LEN(roots); ++i) {
@@ -312,6 +314,29 @@ bool dev_run(Command *self, const char *program_name, int argc, char **argv) {
 
 bool help_run(Command *self, const char *program_name, int argc, char **argv);
 
+// `webc seed`: Layer 3 demo + geo load (plan Phase 4). The actual seeding
+// happens inside the bootstrap transaction when WEBC_DEMO is on (src/db/db.c),
+// so the command just turns the gate on and opens the database once.
+bool seed_run(Command *self, const char *program_name, int argc, char **argv) {
+    UNUSED(self);
+    UNUSED(program_name);
+    UNUSED(argc);
+    UNUSED(argv);
+#ifdef WEBC_WINDOWS
+    _putenv("WEBC_DEMO=1");
+#else
+    setenv("WEBC_DEMO", "1", 1);
+#endif
+    db_t *db = open_webc_db();
+    if (!db) {
+        fprintf(stderr, "seed: database unavailable (see errors above)\n");
+        return false;
+    }
+    nob_log(NOB_INFO, "seed: baseline + demo data are in place");
+    db_close(db);
+    return true;
+}
+
 static Command commands[] = {
     {
         .name = "serve",
@@ -323,6 +348,11 @@ static Command commands[] = {
         .signature = "[port]",
         .description = "Run the server with auto rebuild + reload on source change",
         .run = dev_run,
+    }, {
+        .name = "seed",
+        .signature = NULL,
+        .description = "Seed baseline + demo data (users, products, geo) into the configured database",
+        .run = seed_run,
     }, {
         .name = "help",
         .signature = "[command]",

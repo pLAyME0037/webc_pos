@@ -111,10 +111,12 @@ bool shop_activity_log(db_t *db, Serve_Context *sc, int kind,
         && sql_final_step(&stmt);
     sql_finalize(&stmt);
 
-    if (ok && db->lang != SQL_SQLITE) {
-        // SQLite has trg_customer_interactions_edge_insert; the other
-        // dialects add the edge row explicitly (repo is trigger-free).
+    if (ok) {
+        // Edge row on every dialect: trg_customer_interactions_edge_insert
+        // is gone (Phase 5 moved the invariant into C).
         static const char *const edge[SQL_LANG_COUNT] = {
+            [SQL_SQLITE]   = "INSERT OR IGNORE INTO customer_interaction_kinds "
+                             "(interaction_id, kind) VALUES (?, ?);",
             [SQL_MYSQL]    = "INSERT IGNORE INTO customer_interaction_kinds "
                              "(interaction_id, kind) VALUES (?, ?);",
             [SQL_POSTGRES] = "INSERT INTO customer_interaction_kinds "

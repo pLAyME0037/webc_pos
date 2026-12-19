@@ -492,6 +492,20 @@ static bool mysql_drv_bind(sql_stmt *stmt, int index, sql_val value) {
 }
 
 const Sql_Driver drv_mysql = {
+    .meta = {
+        .name               = "mysql",
+        .dsn_prefix         = "mysql:",
+        .is_sql             = true,
+        .ph_prefix          = "?",
+        .cast_text_type     = "CHAR",
+        .now_utc            = "UTC_TIMESTAMP()",
+        .now_plus_7d        = "DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY)",
+        .int_div            = "DIV",
+        .is_null_eq         = "<=>",
+        .insert_ignore      = "INSERT IGNORE",
+        .on_conflict_ignore = "",
+        .legacy_lang        = SQL_MYSQL,
+    },
     .open         = mysql_drv_open,
     .close        = mysql_drv_close,
     .prepare      = mysql_drv_prepare,
@@ -572,6 +586,20 @@ static const char *my_stub_errmsg(db_t *db) {
 }
 
 const Sql_Driver drv_mysql = {
+    .meta = {
+        .name               = "mysql",
+        .dsn_prefix         = "mysql:",
+        .is_sql             = true,
+        .ph_prefix          = "?",
+        .cast_text_type     = "CHAR",
+        .now_utc            = "UTC_TIMESTAMP()",
+        .now_plus_7d        = "DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY)",
+        .int_div            = "DIV",
+        .is_null_eq         = "<=>",
+        .insert_ignore      = "INSERT IGNORE",
+        .on_conflict_ignore = "",
+        .legacy_lang        = SQL_MYSQL,
+    },
     .open         = my_stub_open,
     .close        = my_stub_close,
     .prepare      = my_stub_prepare,

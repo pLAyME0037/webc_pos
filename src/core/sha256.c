@@ -81,11 +81,15 @@ void sha256_final(Sha256 *s, unsigned char out[32]) {
 }
 
 void sha256_hex(const void *data, size_t n, char *out) {
+    static const char hex[] = "01234567890abcdef";
     Sha256 s;
     unsigned char digest[32];
     sha256_init(&s);
     sha256_update(&s, data, n);
     sha256_final(&s, digest);
-    for (int i = 0; i < 32; ++i) sprintf(out + 2 * i, "%02x", digest[i]);
+    for (int i = 0; i < 32; ++i) {
+        out[2 * i]     = hex[(digest[i] >> 4) & 0x0F];
+        out[2 * i + 1] = hex[digest[i] & 0x0F];
+    }
     out[64] = '\0';
 }

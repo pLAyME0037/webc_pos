@@ -16,6 +16,7 @@ fi
 TMP="$(mktemp -d /tmp/webc_test.XXXXXX)"
 export HOME="$TMP"
 export WEBC_DB="$TMP/nested/deep/db"   # explicit db location; exercises recursive mkdir
+export WEBC_DEMO=1                     # Layer 3: seed demo + geo rows on first open
 HOST=127.0.0.1
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
 SERVER_PID=""

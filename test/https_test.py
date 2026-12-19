@@ -150,7 +150,7 @@ def main():
         t.chk("https form create", st, 302)
         conn = sqlite3.connect(db)
         row = conn.execute(
-            "SELECT title FROM notes WHERE title='tls_note'").fetchone()
+            "SELECT title FROM notes_demo WHERE title='tls_note'").fetchone()
         conn.close()
         t.chk("https post row", row[0] if row else None, "tls_note")
 
