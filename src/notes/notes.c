@@ -136,12 +136,12 @@ void serve_notes_api(Serve_Context *sc) {
             serve_error(sc, 500);
             return;
         }
-        bool ok = create_note(db, values, field_count);
+        char nid[37] = {0};
+        bool ok = webc_uuid(nid) && create_note(db, nid, values, field_count);
         if (ok) {
-            char *nid = audit_last_insert_id(db, "notes");
-            char *nv = nid ? audit_snapshot(db, "notes", nid) : NULL;
-            ok = nid && audit_log(db, sc, "notes", nid, "INSERT",
-                                  NULL, nv, NULL);
+            char *nv = audit_snapshot(db, "notes_demo", nid);
+            ok = audit_log(db, sc, "notes_demo", nid, "INSERT",
+                           NULL, nv, NULL);
         }
         if (ok) sql_txn_commit(db);
         else sql_txn_rollback(db);
@@ -176,13 +176,13 @@ void serve_notes_api(Serve_Context *sc) {
             serve_error(sc, 500);
             return;
         }
-        char *oldv = audit_snapshot(db, "notes", temp_sprintf(
+        char *oldv = audit_snapshot(db, "notes_demo", temp_sprintf(
             "%.*s", (int) api_id.raw.count, api_id.raw.data));
         bool ok = update_note(db, values, field_count, api_id.raw);
         if (ok) {
-            char *nv = audit_snapshot(db, "notes", temp_sprintf(
+            char *nv = audit_snapshot(db, "notes_demo", temp_sprintf(
                 "%.*s", (int) api_id.raw.count, api_id.raw.data));
-            ok = audit_log(db, sc, "notes", temp_sprintf(
+            ok = audit_log(db, sc, "notes_demo", temp_sprintf(
                                "%.*s", (int) api_id.raw.count,
                                api_id.raw.data),
                            "UPDATE", oldv, nv, NULL);
@@ -207,11 +207,11 @@ void serve_notes_api(Serve_Context *sc) {
             serve_error(sc, 500);
             return;
         }
-        char *oldv = audit_snapshot(db, "notes", temp_sprintf(
+        char *oldv = audit_snapshot(db, "notes_demo", temp_sprintf(
             "%.*s", (int) api_id.raw.count, api_id.raw.data));
         bool ok = delete_note(db, api_id.raw);
         if (ok) {
-            ok = audit_log(db, sc, "notes", temp_sprintf(
+            ok = audit_log(db, sc, "notes_demo", temp_sprintf(
                                "%.*s", (int) api_id.raw.count,
                                api_id.raw.data),
                            "DELETE", oldv, NULL, NULL);
@@ -245,12 +245,12 @@ bool read_note_by_id(db_t *db, String_View id, Note *out, bool *found) {
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "SELECT id, user_id, title, "
                          "datetime(created_at, 'localtime'), body "
-                         "FROM Notes WHERE id = ? LIMIT 1;",
+                         "FROM notes_demo WHERE id = ? LIMIT 1;",
         [SQL_MYSQL]    = "SELECT id, user_id, title, created_at, body "
-                         "FROM notes WHERE id = ? LIMIT 1;",
+                         "FROM notes_demo WHERE id = ? LIMIT 1;",
         [SQL_POSTGRES] = "SELECT id, user_id, title, "
                          "TO_CHAR(created_at, 'YYYY-MM-DD HH24:MI:SS'), body "
-                         "FROM notes WHERE id = $1 LIMIT 1;",
+                         "FROM notes_demo WHERE id = $1 LIMIT 1;",
     };
 
     if (!sql_prepare(db, q[db->lang], &stmt)) {
@@ -286,12 +286,8 @@ defer:
 
 bool count_notes(db_t *db, size_t *out) {
     sql_stmt stmt = {0};
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "SELECT count(*) FROM Notes;",
-        [SQL_MYSQL]    = "SELECT count(*) FROM notes;",
-        [SQL_POSTGRES] = "SELECT count(*) FROM notes;",
-    };
-    if (!sql_prepare(db, q[db->lang], &stmt)) return false;
+    static const char q[] = "SELECT count(*) FROM notes_demo;";
+    if (!sql_prepare(db, q, &stmt)) return false;
     bool ok = false;
     if (sql_step(&stmt) == SQL_ROW) {
         *out = (size_t)sql_column_int64(&stmt, 0);
@@ -312,25 +308,25 @@ bool read_notes(db_t *db, Notes *notes, const Page_Info *slice) {
     static const char *const q_all[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "SELECT id, user_id, title, "
                          "datetime(created_at, 'localtime'), body "
-                         "FROM Notes ORDER BY created_at DESC;",
+                         "FROM notes_demo ORDER BY created_at DESC;",
         [SQL_MYSQL]    = "SELECT id, user_id, title, created_at, body "
-                         "FROM notes ORDER BY created_at DESC;",
+                         "FROM notes_demo ORDER BY created_at DESC;",
         [SQL_POSTGRES] = "SELECT id, user_id, title, "
                          "TO_CHAR(created_at, 'YYYY-MM-DD HH24:MI:SS'), body "
-                         "FROM notes ORDER BY created_at DESC;",
+                         "FROM notes_demo ORDER BY created_at DESC;",
     };
     // Same query with the page window appended (limit/offset bound below).
     static const char *const q_page[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "SELECT id, user_id, title, "
                          "datetime(created_at, 'localtime'), body "
-                         "FROM Notes ORDER BY created_at DESC "
+                         "FROM notes_demo ORDER BY created_at DESC "
                          "LIMIT ? OFFSET ?;",
         [SQL_MYSQL]    = "SELECT id, user_id, title, created_at, body "
-                         "FROM notes ORDER BY created_at DESC "
+                         "FROM notes_demo ORDER BY created_at DESC "
                          "LIMIT ? OFFSET ?;",
         [SQL_POSTGRES] = "SELECT id, user_id, title, "
                          "TO_CHAR(created_at, 'YYYY-MM-DD HH24:MI:SS'), body "
-                         "FROM notes ORDER BY created_at DESC "
+                         "FROM notes_demo ORDER BY created_at DESC "
                          "LIMIT $1 OFFSET $2;",
     };
 
@@ -369,7 +365,7 @@ defer:
     return result;
 }
 
-bool create_note(db_t *db, String_View *values, size_t count) {
+bool create_note(db_t *db, const char *id, String_View *values, size_t count) {
     bool result = true;
 
     if (count < 2) return false;
@@ -382,20 +378,15 @@ bool create_note(db_t *db, String_View *values, size_t count) {
     if (count > 2) user_id = values[2];
     if (user_id.count == 0) user_id = (String_View){0};
     sql_stmt stmt = {0};
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO Notes (user_id, title, body) "
-                         "VALUES (?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO notes (user_id, title, body) "
-                         "VALUES (?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO notes (user_id, title, body) "
-                         "VALUES ($1, $2, $3);",
-    };
+    static const char q[] = "INSERT INTO notes_demo "
+                            "(id, user_id, title, body) VALUES (?, ?, ?, ?);";
 
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
-    if (!sql_bind(&stmt, 1, SQL_SV(user_id))) return_defer(false);
-    if (!sql_bind(&stmt, 2, SQL_SV(title)))   return_defer(false);
-    if (!sql_bind(&stmt, 3, SQL_SV(body)))    return_defer(false);
-    if (!sql_final_step(&stmt)) return_defer(false);
+    if (!sql_prepare(db, q, &stmt))                    return_defer(false);
+    if (!sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(id)))) return_defer(false);
+    if (!sql_bind(&stmt, 2, SQL_SV(user_id)))          return_defer(false);
+    if (!sql_bind(&stmt, 3, SQL_SV(title)))            return_defer(false);
+    if (!sql_bind(&stmt, 4, SQL_SV(body)))             return_defer(false);
+    if (!sql_final_step(&stmt))                        return_defer(false);
 
 defer:
     sql_finalize(&stmt);
@@ -409,17 +400,13 @@ bool update_note(db_t *db, String_View *values, size_t count, String_View id) {
     String_View title = values[0];
     String_View body  = values[1];
     sql_stmt stmt = {0};
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE Notes SET title = ?, body = ? WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE notes SET title = ?, body = ? WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE notes SET title = $1, body = $2 WHERE id = $3;",
-    };
+    static const char q[] = "UPDATE notes_demo SET title = ?, body = ? WHERE id = ?;";
 
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
+    if (!sql_prepare(db, q, &stmt))         return_defer(false);
     if (!sql_bind(&stmt, 1, SQL_SV(title))) return_defer(false);
     if (!sql_bind(&stmt, 2, SQL_SV(body)))  return_defer(false);
     if (!sql_bind(&stmt, 3, SQL_SV(id)))    return_defer(false);
-    if (!sql_final_step(&stmt)) return_defer(false);
+    if (!sql_final_step(&stmt))             return_defer(false);
 
 defer:
     sql_finalize(&stmt);
@@ -429,15 +416,11 @@ defer:
 bool delete_note(db_t *db, String_View id) {
     bool result = true;
     sql_stmt stmt = {0};
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "DELETE FROM Notes WHERE id = ?;",
-        [SQL_MYSQL]    = "DELETE FROM notes WHERE id = ?;",
-        [SQL_POSTGRES] = "DELETE FROM notes WHERE id = $1;",
-    };
+    static const char q[] = "DELETE FROM notes_demo WHERE id = ?;";
 
-    if (!sql_prepare(db, q[db->lang], &stmt)) return_defer(false);
+    if (!sql_prepare(db, q, &stmt))      return_defer(false);
     if (!sql_bind(&stmt, 1, SQL_SV(id))) return_defer(false);
-    if (!sql_final_step(&stmt)) return_defer(false);
+    if (!sql_final_step(&stmt))          return_defer(false);
 
 defer:
     sql_finalize(&stmt);

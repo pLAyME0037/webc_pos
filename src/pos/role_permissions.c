@@ -24,19 +24,14 @@ static const Sql_Fields rp_fields = SQL_FIELDS_INIT(
 // permission_id) -- a duplicate grant fails loudly (500).
 // =========================================================================
 
-static bool create_role_permission(db_t *db, String_View *values,
-                                   size_t count)
+static bool create_role_permission(db_t *db, const char *id,
+                                   String_View *values, size_t count)
 {
     if (count < rp_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO role_permissions (role_id, permission_id) "
-                         "VALUES (?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO role_permissions (role_id, permission_id) "
-                         "VALUES (?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO role_permissions (role_id, permission_id) "
-                         "VALUES ($1, $2);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO role_permissions (id, role_id, permission_id) "
+        "VALUES (?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&rp_fields.items[RP_ROLE_ID], values[1]),
         sql_field_val(&rp_fields.items[RP_PERMISSION_ID], values[0]));
 }

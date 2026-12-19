@@ -58,7 +58,9 @@ defer:
     return result;
 }
 
-static bool create_payment(db_t *db, String_View *values, size_t count) {
+static bool create_payment(db_t *db, const char *id,
+                           String_View *values, size_t count)
+{
     if (count < pay_fields.count) return false;
     // fields: applied_minor, payment_status, transaction_ref (required),
     //         payment_method_dict_id, raw_payload, order_id (optional).
@@ -83,35 +85,15 @@ long long applied = 0;
         base_khr = (applied * fx_x100 + 5000) / 10000;
     }
 
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO payments "
-                         "(order_id, shift_id, received_by_staff_id, "
-                          "payment_method_dict_id, payment_type, "
-                          "currency_code, fx_rate_x100, tendered_minor, "
-                          "change_minor, change_currency, applied_minor, "
-                          "base_amount_khr, payment_status, transaction_ref, "
-                          "raw_payload) "
-                         "VALUES (?, ?, ?, ?, 'PAYMENT', ?, ?, ?, 0, ?, ?, "
-                                 "?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO payments "
-                         "(order_id, shift_id, received_by_staff_id, "
-                          "payment_method_dict_id, payment_type, "
-                          "currency_code, fx_rate_x100, tendered_minor, "
-                          "change_minor, change_currency, applied_minor, "
-                          "base_amount_khr, payment_status, transaction_ref, "
-                          "raw_payload) "
-                         "VALUES (?, ?, ?, ?, 'PAYMENT', ?, ?, ?, 0, ?, ?, "
-                                 "?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO payments "
-                         "(order_id, shift_id, received_by_staff_id, "
-                          "payment_method_dict_id, payment_type, "
-                          "currency_code, fx_rate_x100, tendered_minor, "
-                          "change_minor, change_currency, applied_minor, "
-                          "base_amount_khr, payment_status, transaction_ref, "
-                          "raw_payload) "
-                         "VALUES ($1, $2, $3, $4, 'PAYMENT', $5, $6, $7, 0, "
-                                 "$8, $9, $10, $11, $12, $13);",
-    };
+    static const char q[] =
+        "INSERT INTO payments "
+        "(id, order_id, shift_id, received_by_staff_id, "
+        "payment_method_dict_id, payment_type, "
+        "currency_code, fx_rate_x100, tendered_minor, "
+        "change_minor, change_currency, applied_minor, "
+        "base_amount_khr, payment_status, transaction_ref, "
+        "raw_payload) "
+        "VALUES (?, ?, ?, ?, ?, 'PAYMENT', ?, ?, ?, 0, ?, ?, ?, ?, ?, ?);";
     sql_val shift_bind = SQL_NIL();
     if (shift_id[0] != '\0') {
         shift_bind = SQL_SV(sv_from_cstr(shift_id));
@@ -120,7 +102,8 @@ long long applied = 0;
     if (values[1].count != 0) {
         status = values[1];
     }
-    return sql_exec(db, q[db->lang],
+    return sql_exec(db, q,
+        SQL_SV(sv_from_cstr(id)),
         SQL_SV(order_id),
         shift_bind,
         SQL_SV(sv_from_cstr(staff_id)),
@@ -142,6 +125,35 @@ static bool update_payment(db_t *db, String_View *values, size_t count,
                            String_View id)
 {
     if (count < pay_fields.count) return false;
+    // trg_payments_immutable_amount (Phase 5 -> C): applied_minor is money
+    // history - changing it would silently rewrite what the drawer took.
+    // order_id/payment_type/currency_code are not form columns and never
+    // reach this UPDATE. Post a REFUND payment instead.
+    if (values[0].count != 0) {
+        long long want = atoll(temp_sprintf("%.*s", (int) values[0].count,
+                                            values[0].data));
+        static const char *const rd[SQL_LANG_COUNT] = {
+            [SQL_SQLITE]   = "SELECT applied_minor FROM payments WHERE id = ?;",
+            [SQL_MYSQL]    = "SELECT applied_minor FROM payments WHERE id = ?;",
+            [SQL_POSTGRES] = "SELECT applied_minor FROM payments WHERE id = $1;",
+        };
+        sql_stmt rst = {0};
+        bool got = false;
+        long long have = 0;
+        if (sql_prepare_bind(db, rd[db->lang], &rst, SQL_SV(id))) {
+            if (sql_step(&rst) == SQL_ROW) {
+                have = sql_column_int64(&rst, 0);
+                got = true;
+            }
+            sql_finalize(&rst);
+        }
+        if (got && want != have) {
+            nob_log(NOB_ERROR,
+                    "payments: applied_minor is immutable (%lld -> %lld); "
+                    "post a REFUND payment instead", have, want);
+            return false;
+        }
+    }
     static const char *const q[SQL_LANG_COUNT] = {
         [SQL_SQLITE]   = "UPDATE payments SET "
                          "payment_method_dict_id = COALESCE(NULLIF(?, ''), "
@@ -198,8 +210,8 @@ static bool update_payment(db_t *db, String_View *values, size_t count,
 }
 
 // Financial history: payments carry no deleted_at (Phase 1) - deleting a
-// payment would silently erase money. 0010 additionally freezes posted
-// amounts behind trg_payments_immutable_amount.
+// payment would silently erase money. update_payment() freezes the applied
+// amount (the old trg_payments_immutable_amount, now enforced in C).
 
 SERVE_CREATE(pos_payments, payment, pay_fields)
 SERVE_UPDATE(pos_payments, payment, pay_fields)

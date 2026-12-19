@@ -178,20 +178,261 @@ static const char *sqlite_drv_errmsg(db_t *db) {
     return db->err[0] ? db->err : "sqlite: no connection";
 }
 
+static bool sqlite_drv_set_fk_checks(db_t *db, bool enabled) {
+    if (!db || !db->conn) return false;
+    const char *q = enabled ? "PRAGMA foreign_keys=ON;"
+                            : "PRAGMA foreign_keys=OFF;";
+    if (sqlite3_exec((sqlite3 *) db->conn, q, NULL, NULL, NULL) != SQLITE_OK) {
+        snprintf(db->err, sizeof(db->err), "%s",
+                 sqlite3_errmsg((sqlite3 *) db->conn));
+        return false;
+    }
+    return true;
+}
+
+static bool sqlite_drv_has_open_stmts(db_t *db) {
+    if (!db || !db->conn) return false;
+    return sqlite3_next_stmt((sqlite3 *) db->conn, NULL) != NULL;
+}
+
+static bool sqlite_str_ieq(const char *a, const char *b) {
+    size_t n = strlen(a);
+    return n == strlen(b) && sqlite3_strnicmp(a, b, (int) n) == 0;
+}
+
+static void sqlite_sb_append_quoted_ident(String_Builder *sb, const char *s) {
+    sb_append_cstr(sb, "\"");
+    for (; *s; ++s) {
+        if (*s == '"') sb_append_cstr(sb, "\"\"");
+        else sb_append_buf(sb, s, 1);
+    }
+    sb_append_cstr(sb, "\"");
+}
+
+#define MAX_TABLE_COLS 64
+typedef struct {
+    char name[128];
+} Col_Name;
+
+typedef struct {
+    Col_Name items[MAX_TABLE_COLS];
+    size_t count;
+} Column_List;
+
+static bool sqlite_get_table_columns(sqlite3     *db,
+                                     const char  *schema,
+                                     const char  *table,
+                                     Column_List *out)
+{
+    bool result = true;
+    sqlite3_stmt *stmt = NULL;
+    String_Builder sql = {0};
+
+    out->count = 0;
+    sb_append_cstr(&sql, "PRAGMA ");
+    sb_append_cstr(&sql, schema);
+    sb_append_cstr(&sql, ".table_info(");
+    sqlite_sb_append_quoted_ident(&sql, table);
+    sb_append_cstr(&sql, ");");
+    sb_append_null(&sql);
+
+    if (sqlite3_prepare_v2(db, sql.items, -1, &stmt, NULL) != SQLITE_OK) {
+        nob_log(NOB_ERROR, "sqlite_restore: %s", sqlite3_errmsg(db));
+        return_defer(false);
+    }
+
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        const char *name = (const char *) sqlite3_column_text(stmt, 1);
+        if (out->count >= MAX_TABLE_COLS) {
+            fprintf(stderr, "ERROR: table `%s` has more than %d columns, "
+                    "cannot restore it automatically\n", table, MAX_TABLE_COLS);
+            return_defer(false);
+        }
+        snprintf(out->items[out->count].name, sizeof(out->items[0].name),
+                 "%s", name ? name : "");
+        out->count += 1;
+    }
+
+defer:
+    if (stmt) sqlite3_finalize(stmt);
+    sb_free(sql);
+    return result;
+}
+
+static bool sqlite_restore_from_backup(sqlite3 *db, const char *bak_path) {
+    bool result = true;
+    bool attached = false;
+    sqlite3_stmt *tables_stmt = NULL;
+    String_Builder sql = {0};
+    char tables[64][128] = {0};
+    size_t tables_count = 0;
+
+    sb_append_cstr(&sql, "ATTACH DATABASE '");
+    for (const char *p = bak_path; *p; ++p) {
+        if (*p == '\'') sb_append_cstr(&sql, "''");
+        else sb_append_buf(&sql, p, 1);
+    }
+    sb_append_cstr(&sql, "' AS bak");
+    sb_append_null(&sql);
+
+    if (sqlite3_exec(db, sql.items, NULL, NULL, NULL) != SQLITE_OK) {
+        nob_log(NOB_ERROR, "sqlite_restore: %s", sqlite3_errmsg(db));
+        return_defer(false);
+    }
+    attached = true;
+
+    if (sqlite3_exec(db, "PRAGMA foreign_keys=OFF;", NULL, NULL, NULL) != SQLITE_OK) {
+        nob_log(NOB_ERROR, "sqlite_restore: %s", sqlite3_errmsg(db));
+        return_defer(false);
+    }
+
+    if (sqlite3_exec(db, "BEGIN;", NULL, NULL, NULL) != SQLITE_OK) {
+        nob_log(NOB_ERROR, "sqlite_restore: %s", sqlite3_errmsg(db));
+        return_defer(false);
+    }
+
+    if (sqlite3_prepare_v2(db,
+            "SELECT name FROM bak.sqlite_master WHERE type='table' "
+            "AND name NOT LIKE 'sqlite_%' AND name <> 'Migrations' ORDER BY name;",
+            -1, &tables_stmt, NULL) != SQLITE_OK) {
+        nob_log(NOB_ERROR, "sqlite_restore: %s", sqlite3_errmsg(db));
+        return_defer(false);
+    }
+
+    int step = SQLITE_ROW;
+    while ((step = sqlite3_step(tables_stmt)) == SQLITE_ROW) {
+        const char *name = (const char *) sqlite3_column_text(tables_stmt, 0);
+        if (tables_count >= ARRAY_LEN(tables)) {
+            fprintf(stderr, "ERROR: backup contains more than %zu tables, "
+                    "cannot restore it automatically\n", ARRAY_LEN(tables));
+            return_defer(false);
+        }
+        snprintf(tables[tables_count], sizeof(tables[0]),
+                 "%s", name ? name : "");
+        tables_count += 1;
+    }
+    if (step != SQLITE_DONE) {
+        nob_log(NOB_ERROR, "sqlite_restore: %s", sqlite3_errmsg(db));
+        return_defer(false);
+    }
+    sqlite3_finalize(tables_stmt);
+    tables_stmt = NULL;
+
+    for (size_t i = 0; i < tables_count; ++i) {
+        const char *old_name = tables[i];
+        Column_List old_cols = {0};
+        Column_List new_cols = {0};
+
+        if (!sqlite_get_table_columns(db, "bak", old_name, &old_cols)) return_defer(false);
+        if (!sqlite_get_table_columns(db, "main", old_name, &new_cols)) return_defer(false);
+
+        if (new_cols.count == 0) {
+            printf("INFO: backup table `%s` has no counterpart in the new "
+                   "schema, skipped\n", old_name);
+            continue;
+        }
+
+        String_Builder cols = {0};
+        String_Builder sel = {0};
+        size_t shared = 0;
+        for (size_t j = 0; j < new_cols.count; ++j) {
+            const char *col = new_cols.items[j].name;
+            bool exists = false;
+            for (size_t k = 0; k < old_cols.count; ++k) {
+                if (sqlite_str_ieq(col, old_cols.items[k].name)) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) continue;
+            if (shared > 0) {
+                sb_append_cstr(&cols, ", ");
+                sb_append_cstr(&sel, ", ");
+            }
+            sqlite_sb_append_quoted_ident(&cols, col);
+            sqlite_sb_append_quoted_ident(&sel, col);
+            shared += 1;
+        }
+
+        if (shared == 0) {
+            printf("INFO: backup table `%s` shares no columns with the new "
+                   "schema, skipped\n", old_name);
+            sb_free(cols);
+            sb_free(sel);
+            continue;
+        }
+
+        sql.count = 0;
+        sb_append_cstr(&sql, "INSERT INTO ");
+        sqlite_sb_append_quoted_ident(&sql, old_name);
+        sb_append_cstr(&sql, " (");
+        sb_append_buf(&sql, cols.items, cols.count);
+        sb_append_cstr(&sql, ") SELECT ");
+        sb_append_buf(&sql, sel.items, sel.count);
+        sb_append_cstr(&sql, " FROM bak.");
+        sqlite_sb_append_quoted_ident(&sql, old_name);
+        sb_append_cstr(&sql, ";");
+        sb_append_null(&sql);
+        sb_free(cols);
+        sb_free(sel);
+
+        if (sqlite3_exec(db, sql.items, NULL, NULL, NULL) != SQLITE_OK) {
+            fprintf(stderr, "ERROR: restoring table `%s` failed: %s\n",
+                    old_name, sqlite3_errmsg(db));
+            return_defer(false);
+        }
+        printf("INFO: restored %d row(s) into `%s`\n", sqlite3_changes(db), old_name);
+    }
+
+    if (sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL) != SQLITE_OK) {
+        nob_log(NOB_ERROR, "sqlite_restore: %s", sqlite3_errmsg(db));
+        return_defer(false);
+    }
+
+defer:
+    if (tables_stmt) sqlite3_finalize(tables_stmt);
+    if (!result) sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+    if (attached) sqlite3_exec(db, "DETACH DATABASE bak;", NULL, NULL, NULL);
+    sqlite3_exec(db, "PRAGMA foreign_keys=ON;", NULL, NULL, NULL);
+    sb_free(sql);
+    return result;
+}
+
+static bool sqlite_drv_restore_backup(db_t *db, const char *bak_path) {
+    if (!db || !db->conn || !bak_path) return false;
+    return sqlite_restore_from_backup((sqlite3 *) db->conn, bak_path);
+}
 const Sql_Driver drv_sqlite = {
-    .open         = sqlite_drv_open,
-    .close        = sqlite_drv_close,
-    .prepare      = sqlite_drv_prepare,
-    .step         = sqlite_drv_step,
-    .finalize     = sqlite_drv_finalize,
-    .column_text  = sqlite_drv_column_text,
-    .column_int64 = sqlite_drv_column_int64,
-    .column_count = sqlite_drv_column_count,
-    .column_name  = sqlite_drv_column_name,
-    .bind         = sqlite_drv_bind,
-    .exec_script  = sqlite_drv_exec_script,
-    .txn_begin    = sqlite_drv_txn_begin,
-    .txn_commit   = sqlite_drv_txn_commit,
-    .txn_rollback = sqlite_drv_txn_rollback,
-    .errmsg       = sqlite_drv_errmsg,
+    .meta = {
+        .name           = "sqlite", 
+        .dsn_prefix     = "sqlite:",
+        .is_sql         = true,
+        .ph_prefix      = "?",
+        .cast_text_type = "TEXT",
+        .now_utc        = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+        .now_plus_7d    = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+7 days')",
+        .int_div        = "/",
+        .is_null_eq     = "IS",
+        .insert_ignore  = "INSERT OR IGNORE",
+        .on_conflict_ignore = "", 
+        .legacy_lang    = SQL_SQLITE,
+    },
+    .open           = sqlite_drv_open,
+    .close          = sqlite_drv_close,
+    .prepare        = sqlite_drv_prepare,
+    .step           = sqlite_drv_step,
+    .finalize       = sqlite_drv_finalize,
+    .column_text    = sqlite_drv_column_text,
+    .column_int64   = sqlite_drv_column_int64,
+    .column_count   = sqlite_drv_column_count,
+    .column_name    = sqlite_drv_column_name,
+    .bind           = sqlite_drv_bind,
+    .exec_script    = sqlite_drv_exec_script,
+    .txn_begin      = sqlite_drv_txn_begin,
+    .txn_commit     = sqlite_drv_txn_commit,
+    .txn_rollback   = sqlite_drv_txn_rollback,
+    .errmsg         = sqlite_drv_errmsg,
+    .set_fk_checks  = sqlite_drv_set_fk_checks,
+    .has_open_stmts = sqlite_drv_has_open_stmts,
+    .restore_backup = sqlite_drv_restore_backup,
 };

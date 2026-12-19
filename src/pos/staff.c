@@ -48,23 +48,16 @@ MD_Columns md_staff_columns = MD_COLS_INIT(
 // DB mutations only -- list loading lives in the master_child engine.
 // Column order: (user_id, org_unit_id, staff_code, staff_type_dict_id,
 // hire_date, salary).
-static bool create_staff_member(db_t *db, String_View *values, size_t count) {
+static bool create_staff_member(db_t *db, const char *id,
+                                String_View *values, size_t count)
+{
     if (count < stf_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO staff "
-                         "(user_id, org_unit_id, staff_code, "
-                          "staff_type_dict_id, hire_date, salary) "
-                         "VALUES (?, ?, ?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO staff "
-                         "(user_id, org_unit_id, staff_code, "
-                          "staff_type_dict_id, hire_date, salary) "
-                         "VALUES (?, ?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO staff "
-                         "(user_id, org_unit_id, staff_code, "
-                          "staff_type_dict_id, hire_date, salary) "
-                         "VALUES ($1, $2, $3, $4, $5, $6);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO staff "
+        "(id, user_id, org_unit_id, staff_code, "
+        "staff_type_dict_id, hire_date, salary) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&stf_fields.items[1], values[1]),
         sql_field_val(&stf_fields.items[2], values[2]),
         sql_field_val(&stf_fields.items[0], values[0]),

@@ -151,9 +151,63 @@ static inline sql_val sql_field_val(const Sql_Field *f, String_View sv) {
 typedef struct db_t     db_t;
 typedef struct sql_stmt sql_stmt;
 
+typedef enum {
+    SQL_LIMIT_OFFSET = 0, // LIMIT <limit> OFFSET <offset>
+    SQL_OFFSET_FETCH,     // OFFSET <offset> ROWS FETCH NEXT <limit> ROWS ONLY
+} Sql_Limit_Style;
+
+typedef struct {
+    const char      *name;           // "sqlite", "mysql", "postgres", "oracle", "mssql", "mongodb"
+    const char      *dsn_prefix;     // "sqlite:", "mysql:", "postgres:", "oracle:", "mssql:", "mongodb:"
+    bool             is_sql;         // true = SQL backend, false = NoSQL/custom backend
+    bool             is_file_db;     // true = DSN is a local file path (sqlite)
+    Sql_Limit_Style  limit_style;    // pagination clause style
+    const char      *ph_prefix;      // "?" / "$" / ":" / "@p"
+    const char      *cast_text_type; // CAST(x AS <type>): "CHAR" (mysql), "TEXT" (default)
+    const char      *now_utc;            // @NOW_UTC
+    const char      *now_plus_7d;        // @NOW_PLUS_7D
+    const char      *int_div;            // @DIV
+    const char      *is_null_eq;         // @IS_NULL_EQ
+    const char      *insert_ignore;      // @INSERT_IGNORE
+    const char      *on_conflict_ignore; // @ON_CONFLICT_IGNORE
+    sql_lang_t       legacy_lang;    // SQL_SQLITE/MYSQL/POSTGRES for legacy q[] tables
+} Sql_Dialect_Meta;
+
+typedef struct {
+    const char *col;
+    sql_val     val;
+} Db_KV;
+
+typedef struct {
+    const char *op;  // "=", "!=", "LIKE", ">", "<", ">=", "<=", "IS_NULL", "NOT_NULL"
+    const char *col;
+    sql_val     val;
+} Db_Filter;
+
+typedef struct {
+    const char      *table;
+    const Db_Filter *filters;
+    size_t           filter_count;
+    const char      *order_by;
+    bool             order_desc;
+    size_t           limit;
+    size_t           offset;
+} Db_Find_Opt;
+
+typedef struct {
+    char **values;
+    size_t count;
+} Db_Row_Vals;
+
+typedef struct {
+    Db_Row_Vals *items;
+    size_t       count;
+    size_t       capacity;
+} Db_Rows;
 // Driver vtable: one instance per dialect, chosen at db_open() time. Every
 // function behaves the same across dialects or the driver reports failure.
 typedef struct {
+    Sql_Dialect_Meta meta;
     bool        (*open)(db_t *db, const char *dsn);
     void        (*close)(db_t *db);
     bool        (*prepare)(db_t *db, const char *query, sql_stmt *out);
@@ -174,7 +228,48 @@ typedef struct {
     bool        (*txn_commit)(db_t *db);
     bool        (*txn_rollback)(db_t *db);
     const char *(*errmsg)(db_t *db);
+
+    // Optional connection/pool lifecycle hooks
+    bool        (*set_fk_checks)(db_t *db, bool enabled);
+    bool        (*has_open_stmts)(db_t *db);
+    bool        (*restore_backup)(db_t *db, const char *bak_path);
+
+    // Optional DDL / migration hooks (NULL = built-in SQL migration engine)
+    bool        (*expand_token)(const char *token, const char *arg, String_Builder *out);
+    bool        (*apply_migration)(db_t *db, const char *name, const char *data, size_t len);
+    bool        (*migrations_inspect)(db_t *db, bool *has_table, bool *has_query,
+                                      bool *has_name, bool *has_sha256);
+    bool        (*migrations_record)(db_t *db, const char *name, const char *sha256,
+                                     const char *applied_at);
+    bool        (*migrations_lookup)(db_t *db, const char *name,
+                                     char *sha_out, size_t sha_sz, bool *found);
+ 
+    // Optional structured CRUD hooks (NULL = default built-in SQL path)
+    bool        (*crud_insert)(db_t *db, const char *table, const Db_KV *fields, size_t count);
+    bool        (*crud_update)(db_t *db, const char *table, const char *id_col, String_View id,
+                               const Db_KV *fields, size_t count);
+    bool        (*crud_delete)(db_t *db, const char *table, const char *id_col, String_View id);
+    bool        (*crud_count)(db_t *db, const Db_Find_Opt *spec, size_t *out);
+    bool        (*crud_find)(db_t *db, const Db_Find_Opt *spec,
+                             const char *const *select_cols, size_t select_count,
+                             Db_Rows *out);
 } Sql_Driver;
+
+bool              sql_register_driver(const Sql_Driver *drv);
+const Sql_Driver *sql_driver_by_name(const char *name);
+const Sql_Driver *sql_driver_for_dsn(const char *spec, const char **out_dsn);
+db_t             *db_open_driver(const Sql_Driver *drv, const char *dsn);
+char             *sql_rewrite_query(const Sql_Driver *drv, const char *query);
+
+bool db_crud_insert(db_t *db, const char *table, const Db_KV *fields, size_t count);
+bool db_crud_update(db_t *db, const char *table, const char *id_col, String_View id,
+                    const Db_KV *fields, size_t count);
+bool db_crud_delete(db_t *db, const char *table, const char *id_col, String_View id);
+bool db_crud_count(db_t *db, const Db_Find_Opt *spec, size_t *out);
+bool db_crud_find(db_t *db, const Db_Find_Opt *spec,
+                  const char *const *select_cols, size_t select_count,
+                  Db_Rows *out);
+void db_rows_free(Db_Rows *rows);
 
 struct db_t {
     sql_lang_t        lang;
@@ -231,11 +326,15 @@ static inline bool sql_prepare(db_t *db, const char *query, sql_stmt *out) {
     out->db = db;
     out->stmt = NULL;
     out->next_bind = 0;
-    if (!db->drv->prepare(db, query, out)) {
-        nob_log(NOB_ERROR, "sql_prepare: %s: %s", query, db_errmsg(db));
-        return false;
+    char *rewritten = sql_rewrite_query(db->drv, query);
+    const char *q = rewritten;
+    if (!q) q = query;
+    bool ok = db->drv->prepare(db, q, out);
+    if (!ok) {
+        nob_log(NOB_ERROR, "sql_prepare: %s: %s", q, db_errmsg(db));
     }
-    return true;
+    free(rewritten);
+    return ok;
 }
 
 bool sql_exec_v(db_t *db, const char *query, const sql_val *args, size_t nargs);

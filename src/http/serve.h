@@ -52,6 +52,10 @@ void serve_error(Serve_Context *sc, int status_code);
 // test server can flip it per process.
 bool webc_dev_mode(void);
 void serve_resource(Serve_Context *sc, const char *resource_path, const char *content_type);
+bool bundle_find_data(const char *file_path, const unsigned char **data, size_t *size);
+size_t bundle_migration_count(void);
+bool   bundle_migration_at(size_t index, const char **path,
+                           const unsigned char **data, size_t *size);
 void serve_ok(Serve_Context *sc);
 void sb_append_html_escaped(String_Builder *sb, const char *s);
 // Length-bounded variant for views into a larger buffer (a reject-report

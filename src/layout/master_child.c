@@ -16,6 +16,288 @@
 // of any concrete page (see people.c for the /people composition).
 // =========================================================================
 
+// Query-param prefix for a child window (page/per_page): derived from the
+// child's URL so renaming a table (notes -> notes_demo) never breaks the
+// links already in templates, tests and bookmarks.
+const char *md_child_page_prefix(const MD_ChildTab *ct) {
+    if (ct->page_name && ct->page_name[0]) return ct->page_name;
+    return ct->table;
+}
+
+// ---- Phase 5: soft-delete / restore cascades ----------------------------
+// C replacements for the old trg_soft_del_* / trg_restore_* trigger bodies.
+// One entry per parent table, keyed by the audit table name the
+// SERVE_SOFT_DELETE macro passes; every kid lists its FK column. Recursive
+// parents (org_units, categories) walk the subtree in C so all dialects get
+// the chain SQLite used to produce from triggers. Unknown tables no-op.
+
+typedef struct {
+    const char *table;   // child table to stamp/unstamp
+    const char *fk;      // child FK column pointing at the parent row
+} MD_CascadeKid;
+
+typedef struct {
+    const char *table;      // parent table (audit table name)
+    const char *pk;         // parent primary key column
+    const char *self_link;  // non-NULL: tree column -> subtree walk
+    MD_CascadeKid kids[4];
+    size_t kid_count;
+} MD_Cascade;
+
+static const MD_Cascade md_cascades[] = {
+    { "org_units", "id", "parent_id", {
+        { "org_units", "id" },          { "users", "org_unit_id" },
+        { "staff", "org_unit_id" },     { "inventory_stocks", "org_unit_id" },
+    }, 4 },
+    { "users", "id", NULL, {
+        { "user_roles", "user_id" },    { "system_alerts", "user_id" },
+        { "customer_interactions", "user_id" },
+        { "product_reviews", "user_id" },
+    }, 4 },
+    { "products", "id", NULL, {
+        { "product_variants", "product_id" },
+        { "inventory_stocks", "product_id" },
+        { "product_images", "product_id" },
+        { "product_reviews", "product_id" },
+    }, 4 },
+    { "categories", "id", "parent_id", {
+        { "categories", "id" },         { "products", "category_id" },
+    }, 2 },
+    { "languages", "id", NULL, {
+        { "translations", "language_id" },
+    }, 1 },
+    { "customers", "id", NULL, {
+        { "users", "customer_id" },     { "customer_interactions", "customer_id" },
+    }, 2 },
+    { "roles", "id", NULL, {
+        { "role_permissions", "role_id" }, { "user_roles", "role_id" },
+    }, 2 },
+};
+
+static const MD_Cascade *md_cascade_find(const char *table) {
+    if (!table) return NULL;
+    for (size_t i = 0; i < sizeof md_cascades / sizeof md_cascades[0]; ++i) {
+        if (strcmp(md_cascades[i].table, table) == 0) return &md_cascades[i];
+    }
+    return NULL;
+}
+
+// Row ids one cascade covers: the row itself, or (tree parents) its whole
+// subtree. Returns a malloc'd array of temp-strdup'd strings; free the
+// array only.
+static bool md_cascade_subtree(db_t *db, const MD_Cascade *e, const char *root,
+                               char ***out_ids, size_t *out_count) {
+    *out_ids = NULL;
+    *out_count = 0;
+    if (!e->self_link) {
+        char **ids = malloc(sizeof *ids);
+        if (!ids) return false;
+        ids[0] = temp_strdup(root);
+        *out_ids = ids;
+        *out_count = 1;
+        return true;
+    }
+    // Load the tree once (org units / categories are small) and walk it in
+    // memory: portable, no dialect-specific recursive UPDATE.
+    size_t cap = 0, n = 0;
+    char **all = NULL, **link = NULL;
+    char q[256];
+    snprintf(q, sizeof q, "SELECT %s, COALESCE(%s, '') FROM %s;",
+             e->pk, e->self_link, e->table);
+    sql_stmt st = {0};
+    bool ok = sql_prepare(db, q, &st);
+    while (ok && sql_step(&st) == SQL_ROW) {
+        const char *id = sql_col_text(&st, 0);
+        const char *lk = sql_col_text(&st, 1);
+        if (!id) continue;
+        if (n == cap) {
+            size_t ncap = cap ? cap * 2 : 16;
+            char **na = realloc(all, ncap * sizeof *na);
+            char **nl = realloc(link, ncap * sizeof *nl);
+            if (!na || !nl) { all = na; link = nl; ok = false; break; }
+            all = na; link = nl; cap = ncap;
+        }
+        // sql_col_text points into the statement: copy before the next step.
+        all[n] = temp_strdup(id);
+        link[n] = temp_strdup(lk ? lk : "");
+        ++n;
+    }
+    sql_finalize(&st);
+    if (!ok) { free(all); free(link); return false; }
+
+    size_t scap = 8, sn = 0;
+    char **sub = malloc(scap * sizeof *sub);
+    if (!sub) { free(all); free(link); return false; }
+    sub[sn++] = temp_strdup(root);
+    for (size_t i = 0; i < sn; ++i) {
+        for (size_t j = 0; j < n; ++j) {
+            if (strcmp(link[j], sub[i]) != 0) continue;
+            bool seen = false;
+            for (size_t k = 0; k < sn; ++k) {
+                if (strcmp(sub[k], all[j]) == 0) { seen = true; break; }
+            }
+            if (seen) continue;   // cycle guard on parent_id
+            if (sn == scap) {
+                scap *= 2;
+                char **ns = realloc(sub, scap * sizeof *ns);
+                if (!ns) { free(all); free(link); free(sub); return false; }
+                sub = ns;
+            }
+            sub[sn++] = temp_strdup(all[j]);
+        }
+    }
+    free(all);
+    free(link);
+    *out_ids = sub;
+    *out_count = sn;
+    return true;
+}
+
+// Stamp (or unstamp) every kid row of one parent row, then recurse into
+// kid tables that are parents themselves - the chain the SQLite triggers
+// produced by firing on their own writes. `stamp` is the parent's
+// deleted_at: soft reads it after soft_delete_*, restore before
+// restore_* (the triggers copied NEW.deleted_at / matched OLD.deleted_at).
+static bool md_cascade_row(db_t *db, const MD_Cascade *e, const char *row_id,
+                           const char *stamp, bool restore, int depth) {
+    if (depth > 8) return true;   // parent_id cycle guard
+    char **sub = NULL;
+    size_t nsub = 0;
+    if (!md_cascade_subtree(db, e, row_id, &sub, &nsub)) return false;
+    bool ok = true;
+    for (size_t si = 0; si < nsub && ok; ++si) {
+        const char *sid = sub[si];
+        for (size_t k = 0; k < e->kid_count && ok; ++k) {
+            const char *kt = e->kids[k].table;
+            const char *fk = e->kids[k].fk;
+            bool self_kid = strcmp(kt, e->table) == 0;
+            char q[320];
+            // Collect first on restore: deleted_at = stamp is what marks
+            // the rows the original delete stamped (an individually
+            // trashed kid keeps its own, different stamp). On soft delete
+            // the rows are not stamped yet, so collect after the UPDATE.
+            char **hits = NULL;
+            size_t nhits = 0, hcap = 0;
+            if (restore) {
+                snprintf(q, sizeof q,
+                         "SELECT id FROM %s WHERE %s = ? AND deleted_at = ?;",
+                         kt, fk);
+                sql_stmt st = {0};
+                if (sql_prepare(db, q, &st)
+                    && sql_bind(&st, 1, SQL_SV(sv_from_cstr(sid)))
+                    && sql_bind(&st, 2, SQL_SV(sv_from_cstr(stamp)))) {
+                    while (sql_step(&st) == SQL_ROW) {
+                        const char *rid = sql_col_text(&st, 0);
+                        if (!rid) continue;
+                        if (nhits == hcap) {
+                            size_t ncap = hcap ? hcap * 2 : 8;
+                            char **nh = realloc(hits, ncap * sizeof *nh);
+                            if (!nh) { ok = false; break; }
+                            hits = nh; hcap = ncap;
+                        }
+                        hits[nhits++] = temp_strdup(rid);
+                    }
+                } else {
+                    ok = false;
+                }
+                sql_finalize(&st);
+                if (!ok) { free(hits); break; }
+                snprintf(q, sizeof q,
+                         "UPDATE %s SET deleted_at = NULL "
+                         "WHERE %s = ? AND deleted_at = ?;",
+                         kt, fk);
+                ok = sql_prepare(db, q, &st)
+                  && sql_bind(&st, 1, SQL_SV(sv_from_cstr(sid)))
+                  && sql_bind(&st, 2, SQL_SV(sv_from_cstr(stamp)))
+                  && sql_final_step(&st);
+                sql_finalize(&st);
+            } else {
+                snprintf(q, sizeof q,
+                         "UPDATE %s SET deleted_at = ? "
+                         "WHERE %s = ? AND deleted_at IS NULL;",
+                         kt, fk);
+                sql_stmt st = {0};
+                ok = sql_prepare(db, q, &st)
+                  && sql_bind(&st, 1, SQL_SV(sv_from_cstr(stamp)))
+                  && sql_bind(&st, 2, SQL_SV(sv_from_cstr(sid)))
+                  && sql_final_step(&st);
+                sql_finalize(&st);
+                if (!ok) break;
+                snprintf(q, sizeof q,
+                         "SELECT id FROM %s WHERE %s = ? AND deleted_at = ?;",
+                         kt, fk);
+                if (sql_prepare(db, q, &st)
+                    && sql_bind(&st, 1, SQL_SV(sv_from_cstr(sid)))
+                    && sql_bind(&st, 2, SQL_SV(sv_from_cstr(stamp)))) {
+                    while (sql_step(&st) == SQL_ROW) {
+                        const char *rid = sql_col_text(&st, 0);
+                        if (!rid) continue;
+                        if (nhits == hcap) {
+                            size_t ncap = hcap ? hcap * 2 : 8;
+                            char **nh = realloc(hits, ncap * sizeof *nh);
+                            if (!nh) { ok = false; break; }
+                            hits = nh; hcap = ncap;
+                        }
+                        hits[nhits++] = temp_strdup(rid);
+                    }
+                } else {
+                    ok = false;
+                }
+                sql_finalize(&st);
+                if (!ok) { free(hits); break; }
+            }
+            // The subtree walk already covered a self-kid's descendants.
+            const MD_Cascade *ke = self_kid ? NULL : md_cascade_find(kt);
+            if (ok && ke) {
+                for (size_t h = 0; h < nhits && ok; ++h) {
+                    ok = md_cascade_row(db, ke, hits[h], stamp, restore,
+                                        depth + 1);
+                }
+            }
+            free(hits);
+        }
+    }
+    free(sub);
+    return ok;
+}
+
+// Shared entry: read the parent's stamp (still set in both directions at
+// call time), then run the registry for that table.
+static bool md_cascade_run(db_t *db, const char *table, String_View id,
+                           bool restore) {
+    const MD_Cascade *e = md_cascade_find(table);
+    if (!e) return true;   // tables outside the registry never cascaded
+    const char *row_id = temp_sprintf("%.*s", (int) id.count, id.data);
+    char stamp[64] = {0};
+    char q[256];
+    snprintf(q, sizeof q, "SELECT deleted_at FROM %s WHERE %s = ?;",
+             e->table, e->pk);
+    sql_stmt st = {0};
+    Sql_Step rc = SQL_DONE;
+    if (sql_prepare(db, q, &st)
+        && sql_bind(&st, 1, SQL_SV(sv_from_cstr(row_id)))) {
+        rc = sql_step(&st);
+    } else {
+        rc = SQL_ERROR;
+    }
+    if (rc == SQL_ROW) {
+        const char *s = sql_col_text(&st, 0);
+        if (s) snprintf(stamp, sizeof stamp, "%s", s);
+    }
+    sql_finalize(&st);
+    if (rc == SQL_ERROR) return false;
+    if (rc != SQL_ROW || !stamp[0]) return true;   // nothing to propagate
+    return md_cascade_row(db, e, row_id, stamp, restore, 0);
+}
+
+bool md_soft_delete_cascade(db_t *db, const char *table, String_View id) {
+    return md_cascade_run(db, table, id, false);
+}
+
+bool md_restore_cascade(db_t *db, const char *table, String_View id) {
+    return md_cascade_run(db, table, id, true);
+}
+
 // ---- data loading -------------------------------------------------------
 
 static MD_MasterRows *md_master_rows_new(void) {
@@ -54,25 +336,6 @@ static char *col_to_str(sql_stmt *stmt, int col) {
     return val ? temp_strdup(val) : temp_strdup("");
 }
 
-// Quote a TEXT id for literal use in generated SQL (' -> '' everywhere;
-// backslash doubled ONLY on MySQL, where it is a string escape by default
-// - without this, an id of \' would survive quote-doubling and terminate
-// the literal (URL-path ids reach here, so that is a real injection on
-// the mysql dialect). sqlite/pg read backslash as a plain character;
-// escaping it there would corrupt the value.
-static const char *md_sql_quote(const char *s, sql_lang_t lang) {
-    String_Builder sb = {0};
-    for (const char *p = s; *p; ++p) {
-        if (*p == '\'') sb_append_cstr(&sb, "''");
-        else if (*p == '\\' && lang == SQL_MYSQL) sb_append_cstr(&sb, "\\\\");
-        else sb_append_buf(&sb, p, 1);
-    }
-    sb_append_null(&sb);
-    char *copy = temp_strdup(sb.items);
-    sb_free(sb);
-    return copy;
-}
-
 static const char *md_col_sql(const MD_Column *col) {
     if (col->read_sql != NULL && col->read_sql[0] != '\0') {
         return col->read_sql;
@@ -99,24 +362,15 @@ static char *build_column_list(const MD_ChildTab *child) {
     return sb.items;
 }
 
-static const char *md_child_where(db_t              *db,
-                                  const MD_ChildTab *child,
-                                  const char        *master_id,
-                                  bool               show_deleted)
-{
+static const char *md_child_where(const MD_ChildTab *child, bool show_deleted) {
     const char *trash = "";
     if (show_deleted) trash = " AND deleted_at IS NOT NULL";
     else trash = " AND deleted_at IS NULL";
     if (!child->soft_delete) trash = "";
 
     char *where_fk = NULL;
-    if (child->fk_subquery != NULL) {
-        where_fk = temp_sprintf(child->fk_subquery,
-                                md_sql_quote(master_id, db->lang));
-    } else {
-        where_fk = temp_sprintf("%s = '%s'", child->fk_column,
-                                md_sql_quote(master_id, db->lang));
-    }
+    if (child->fk_subquery != NULL) { where_fk = child->fk_subquery; }
+    else { where_fk = temp_sprintf("%s = ?", child->fk_column); }
     return temp_sprintf("%s%s", where_fk, trash);
 }
 
@@ -126,11 +380,13 @@ static bool count_child_rows(db_t              *db,
                              bool               show_deleted,
                              size_t            *out)
 {
-    const char *where = md_child_where(db, child, master_id, show_deleted);
+    const char *where = md_child_where(child, show_deleted);
     char *sql = temp_sprintf("SELECT count(*) FROM %s WHERE %s;",
                              child->table, where);
     sql_stmt stmt = {0};
-    if (!sql_prepare(db, sql, &stmt)) return false; 
+    if (!sql_prepare_bind(db, sql, &stmt, SQL_SV(sv_from_cstr(master_id)))) {
+        return false;
+    }
 
     bool ok = false;
     if (sql_step(&stmt) == SQL_ROW) {
@@ -153,7 +409,7 @@ static bool load_child_rows(db_t              *db,
                             MD_ChildRows      *out_rows)
 {
     char *cols = build_column_list(child);
-    const char *where = md_child_where(db, child, master_id, show_deleted);
+    const char *where = md_child_where(child, show_deleted);
     const char *limit_offset = "";
     if (slice != NULL) {
         limit_offset = temp_sprintf(" LIMIT %zu OFFSET %zu",
@@ -165,7 +421,9 @@ static bool load_child_rows(db_t              *db,
                              child->id_column, limit_offset);
     free(cols);
     sql_stmt stmt = {0};
-    if (!sql_prepare(db, sql, &stmt)) { return false; }
+    if (!sql_prepare_bind(db, sql, &stmt, SQL_SV(sv_from_cstr(master_id)))) {
+        return false;
+    }
     Sql_Step ret;
     for (ret = sql_step(&stmt); ret == SQL_ROW; ret = sql_step(&stmt)) {
         int col_count = sql_column_count(&stmt);
@@ -323,11 +581,12 @@ static const char *md_fk_display(db_t *db, const MD_Column *col, const char *id)
         if (strcmp(id, col->opt[i].id) == 0) return col->opt[i].label;
     }
     if (!db || !col->fk_label) return id;
-    char *sql = temp_sprintf("SELECT %s FROM %s WHERE id = '%s';",
-                             col->fk_label, col->fk_table,
-                             md_sql_quote(id, db->lang));
+    char *sql = temp_sprintf("SELECT %s FROM %s WHERE id = ?;",
+                             col->fk_label, col->fk_table);
     sql_stmt stmt = {0};
-    if (!sql_prepare(db, sql, &stmt)) return id;
+    if (!sql_prepare_bind(db, sql, &stmt, SQL_SV(sv_from_cstr(id)))) {
+        return id;
+    }
     const char *result = id;
     if (sql_step(&stmt) == SQL_ROW) {
         const char *l = sql_column_text(&stmt, 0);
@@ -428,11 +687,11 @@ static void md_implode_chain(db_t *db, MD_MasterRow *row,
                    col->chain[i].table, i + 1, i + 1, i,
                    col->chain[i].fk_column);
     }
-    sb_appendf(&sql, " WHERE t0.id = '%s';", md_sql_quote(id, db->lang));
+    sb_append_cstr(&sql, " WHERE t0.id = ?;");
     sb_append_null(&sql);
 
     sql_stmt stmt = {0};
-    if (sql_prepare(db, sql.items, &stmt)) {
+    if (sql_prepare_bind(db, sql.items, &stmt, SQL_SV(sv_from_cstr(id)))) {
         if (sql_step(&stmt) == SQL_ROW) {
             md_implode_add(row, col->label, sql_column_text(&stmt, 0),
                            col->name);
@@ -565,7 +824,13 @@ static void md_search_add(MD_Search *search, const MD_Column *col,
         if (tok.count == 0) continue;
         String_Builder pat = {0};
         sb_append_cstr(&pat, "%");
-        sb_append_buf(&pat, tok.data, tok.count);
+        for (size_t i = 0; i < tok.count; ++i) {
+            char ch = tok.data[i];
+            if (ch == '!' || ch == '%' || ch == '_') {
+                sb_append_buf(&pat, "!", 1);
+            }
+            sb_append_buf(&pat, &ch, 1);
+        }
         sb_append_cstr(&pat, "%");
         sb_append_null(&pat);
         t.tokens[t.ntokens++] = sv_from_cstr(temp_strdup(pat.items));
@@ -587,21 +852,15 @@ static void md_search_add_raw(MD_Search *search, const char *frag) {
     search->raw[search->raw_count++] = frag;
 }
 
-// Positional placeholders: $1..$N on postgres, ? elsewhere (bind indexes
-// stay 1-based in every driver).
-static const char *md_ph(db_t *db, int *n) {
-    ++*n;
-    return db->lang == SQL_POSTGRES ? temp_sprintf("$%d", *n) : "?";
-}
-
-// CAST keeps LIKE type-safe on numeric (and any) columns; mysql spells it
-// AS CHAR, sqlite/postgres AS TEXT.
+// CAST keeps LIKE type-safe on numeric (and any) columns;
 static void md_append_like_cast(String_Builder *sb, db_t *db, const char *expr) {
+    const char *t = "TEXT"; 
+    if (db && db->drv && db->drv->meta.cast_text_type) {
+        t = db->drv->meta.cast_text_type;
+    }
     sb_append_cstr(sb, "CAST(");
     sb_append_cstr(sb, expr);
-    sb_append_cstr(sb, db->lang == SQL_MYSQL
-                          ? " AS CHAR) LIKE "
-                          : " AS TEXT) LIKE ");
+    sb_appendf(sb, " AS %s) LIKE ", t);
 }
 
 static void md_append_col_search(String_Builder *cond, db_t *db,
@@ -611,7 +870,8 @@ static void md_append_col_search(String_Builder *cond, db_t *db,
     if (md_id_backed(col) && col->fk_label != NULL) {
         sb_append_cstr(cond, "(");
         md_append_like_cast(cond, db, col->name);
-        sb_append_cstr(cond, md_ph(db, n));
+        sb_append_cstr(cond, "? ESCAPEk '!'");
+        ++*n;
         sb_append_cstr(cond, " OR EXISTS (SELECT 1 FROM ");
         sb_append_cstr(cond, col->fk_table);
         sb_append_cstr(cond, " mdq WHERE mdq.deleted_at IS NULL AND mdq.id = ");
@@ -620,11 +880,13 @@ static void md_append_col_search(String_Builder *cond, db_t *db,
         sb_append_cstr(cond, col->name);
         sb_append_cstr(cond, " AND ");
         md_append_like_cast(cond, db, temp_sprintf("mdq.%s", col->fk_label));
-        sb_append_cstr(cond, md_ph(db, n));
+        sb_append_cstr(cond, "? ESCAPEk '!'");
+        ++*n;
         sb_append_cstr(cond, "))");
     } else {
         md_append_like_cast(cond, db, md_col_sql(col));
-        sb_append_cstr(cond, md_ph(db, n));
+        sb_append_cstr(cond, "? ESCAPEk '!'");
+        ++*n;
     }
 }
 
@@ -1009,8 +1271,9 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
     }
     Page_Info child_pages[child_slot_count];
     for (size_t ti = 0; ti < config->children_count; ++ti) {
-        const char *c_page_key = temp_sprintf("%s_page", config->children[ti].table);
-        const char *c_per_key  = temp_sprintf("%s_per_page", config->children[ti].table);
+        const char *c_prefix  = md_child_page_prefix(&config->children[ti]);
+        const char *c_page_key = temp_sprintf("%s_page", c_prefix);
+        const char *c_per_key  = temp_sprintf("%s_per_page", c_prefix);
         page_info_parse(&child_pages[ti], sc->query_string, c_page_key, c_per_key);
     }
 

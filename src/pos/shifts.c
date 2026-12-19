@@ -33,25 +33,18 @@ static const Sql_Fields shf_fields = SQL_FIELDS_INIT(
 // =========================================================================
 
 // DB mutations only -- list loading lives in the master_child engine.
-static bool create_cash_shift(db_t *db, String_View *values, size_t count) {
+static bool create_cash_shift(db_t *db, const char *id,
+                              String_View *values, size_t count)
+{
     if (count < shf_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO pos_shifts "
-                         "(org_unit_id, staff_id, status, closed_at, "
-                          "opening_khr, opening_usd_cents, notes) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO pos_shifts "
-                         "(org_unit_id, staff_id, status, closed_at, "
-                          "opening_khr, opening_usd_cents, notes) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO pos_shifts "
-                         "(org_unit_id, staff_id, status, closed_at, "
-                          "opening_khr, opening_usd_cents, notes) "
-                         "VALUES ($1, $2, $3, $4, $5, $6, $7);",
-    };
+    static const char q[] =
+        "INSERT INTO pos_shifts "
+        "(id, org_unit_id, staff_id, status, closed_at, "
+        "opening_khr, opening_usd_cents, notes) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?);";
     String_View status = sv_from_cstr("OPEN");
     if (values[1].count != 0) status = values[1];
-    return sql_exec(db, q[db->lang],
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&shf_fields.items[0], values[0]),
         sql_field_val(&shf_fields.items[2], values[2]),
         SQL_SV(status),

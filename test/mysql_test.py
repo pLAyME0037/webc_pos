@@ -139,10 +139,11 @@ def run_checks(t, c, env):
     t.chk("users page", c.get("/users")[0], 200)
     t.chk("notes page", c.get("/notes")[0], 200)
     t.chk("fresh install: history rows",
-          env.q("SELECT COUNT(*) FROM Migrations"), "19")
+          env.q("SELECT COUNT(*) FROM Migrations"), "2")
     t.chk("geo tables exist (0009 DDL)",
           env.q("SHOW TABLES LIKE 'provinces'"), "provinces")
-    t.chk("notes table exists", env.q("SHOW TABLES LIKE 'notes'"), "notes")
+    t.chk("notes_demo table exists",
+          env.q("SHOW TABLES LIKE 'notes_demo'"), "notes_demo")
     t.chk("users table exists", env.q("SHOW TABLES LIKE 'users'"), "users")
 
     # ---- users: create (multipart, no file -> '') -----------------------
@@ -202,7 +203,7 @@ def run_checks(t, c, env):
     # ---- notes: urlencoded form CRUD ------------------------------------
     st, _, _ = c.post_urlencoded("/notes/create", {"title": "nt", "body": "nb"})
     t.chk("notes create", st, 302)
-    nid = env.q("SELECT id FROM notes WHERE title='nt'")
+    nid = env.q("SELECT id FROM notes_demo WHERE title='nt'")
     t.chk("note uuid length", len(nid), 36)
 
     st, body, _ = c.get(f"/notes/{nid}/edit")
@@ -212,7 +213,7 @@ def run_checks(t, c, env):
                                  {"title": "nt2", "body": "nb2"})
     t.chk("note update", st, 302)
     t.chk("note updated",
-          env.q("SELECT title FROM notes WHERE id='%s'" % nid), "nt2")
+          env.q("SELECT title FROM notes_demo WHERE id='%s'" % nid), "nt2")
 
     # ---- JSON API -------------------------------------------------------
     st, data, _ = c.get("/api/notes")
@@ -223,7 +224,7 @@ def run_checks(t, c, env):
 
     st, _, _ = c.post_json("/api/notes", {"title": "api_t", "body": "api_b"})
     t.chk("api POST", st, 200)
-    api_id = env.q("SELECT id FROM notes WHERE title='api_t'")
+    api_id = env.q("SELECT id FROM notes_demo WHERE title='api_t'")
     t.chk("api POST row", len(api_id), 36)
 
     st, _, _ = c.req(
@@ -233,7 +234,7 @@ def run_checks(t, c, env):
     )
     t.chk("api PUT", st, 200)
     t.chk("api PUT updated",
-          env.q("SELECT title FROM notes WHERE id='%s'" % api_id), "api_t3")
+          env.q("SELECT title FROM notes_demo WHERE id='%s'" % api_id), "api_t3")
 
     st, _, _ = c.req(
         "DELETE", "/api/notes",
@@ -242,7 +243,7 @@ def run_checks(t, c, env):
     )
     t.chk("api DELETE", st, 200)
     t.chk("api DELETE gone",
-          env.q("SELECT COUNT(*) FROM notes WHERE id='%s'" % api_id), "0")
+          env.q("SELECT COUNT(*) FROM notes_demo WHERE id='%s'" % api_id), "0")
 
     st, _, _ = c.req(
         "PATCH", "/api/notes",
@@ -255,7 +256,7 @@ def run_checks(t, c, env):
     st, _, _ = c.req("POST", f"/notes/{nid}/delete")
     t.chk("note delete route", st, 302)
     t.chk("note row gone",
-          env.q("SELECT COUNT(*) FROM notes WHERE id='%s'" % nid), "0")
+          env.q("SELECT COUNT(*) FROM notes_demo WHERE id='%s'" % nid), "0")
 
     # ---- /people master-detail on mysql -------------------------------
     st, body, _ = c.get("/people")
@@ -270,7 +271,7 @@ def run_checks(t, c, env):
     )
     t.chk("md note create", f"{st} {hdr.get('Location')}", "302 /people")
     t.chk("md note linked to user",
-          env.q("SELECT user_id FROM notes WHERE title='mysql_md_note'"),
+          env.q("SELECT user_id FROM notes_demo WHERE title='mysql_md_note'"),
           uid2)
     st, body, _ = c.get("/people")
     t.chk("md child row shown", "mysql_md_note" in body.decode(), "True")

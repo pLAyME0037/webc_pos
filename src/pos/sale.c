@@ -4,8 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "src/platform/platform.h"
 
+#include "src/platform/platform.h"
 #include "third_party/nob/nob.h"
 #include "src/auth/auth.h"
 #include "src/db/db.h"
@@ -46,10 +46,13 @@
 // Convert a minor-unit amount of `usd` currency into base KHR (riels):
 // USD cents x fx/10000 (plan formula), KHR riels are already base.
 static long long minor_to_khr(long long minor, bool usd) {
-    return usd ? (minor * SALE_FX_USD_X100 + 5000) / 10000 : minor;
+    return usd ? (minor*SALE_FX_USD_X100 + 5000)/10000 : minor;
 }
 
-typedef struct { char id[40]; long long milli; } Stock_Row;
+typedef struct {
+    char id[40];
+    long long milli;
+} Stock_Row;
 
 static void sv_copy(char *dst, size_t sz, String_View sv) {
     size_t n = sv.count < sz - 1 ? sv.count : sz - 1;
@@ -166,8 +169,10 @@ static void sale_load_units(String_Builder *json) {
 
 // The page UI is display/pos/sale.h.tt (design rule: state-driven HTML
 // lives in a .tt template). This host feeds it three islands: the error
-// banner text, the staff gate and the sellable-unit JSON payload.
-static void render_sale(Serve_Context *sc, bool can_sell, const char *err) {
+// banner text, the staff gate and the sellable-unit JSON payload - the
+// units builder is built here so every path (GET, and the POST refusals
+// that re-render with an error) shows the same finder list.
+static void render_sale(Serve_Context *sc, bool can_sale, const char *err) {
     String_Builder units = {0};
     sale_load_units(&units);
     sb_append_null(&units);
@@ -175,7 +180,7 @@ static void render_sale(Serve_Context *sc, bool can_sell, const char *err) {
     String_Builder *sb = &sc->body;
     sb->count = 0;
     render_page_header(sb, "New sale", "/pos/sale");
-#include "build/h_to_html/pos/sale.h"
+#   include "build/h_to_html/pos/sale.h"
     render_page_footer(sb);
     http_render_response(sc, 200, "text/html", sb_to_sv(*sb));
     sb_free(units);
@@ -183,16 +188,19 @@ static void render_sale(Serve_Context *sc, bool can_sell, const char *err) {
 
 void serve_pos_sale(Serve_Context *sc) {
     const Auth_User *au = auth_current_user();
-    bool can = au && au->staff_id && au->staff_id[0]
-               && au->org_unit_id && au->org_unit_id[0];
+    bool can = au && au->staff_id
+               && au->staff_id[0]
+               && au->org_unit_id
+               && au->org_unit_id[0];
+
     render_sale(sc, can, NULL);
 }
 
 void serve_pos_sale_post(Serve_Context *sc) {
     const Auth_User *au = auth_current_user();
-    bool can = au && au->staff_id && au->staff_id[0]
-               && au->org_unit_id && au->org_unit_id[0];
-    if (!can) {
+    bool can_sale = au && au->staff_id && au->staff_id[0]
+                    && au->org_unit_id && au->org_unit_id[0];
+    if (!can_sale) {
         render_sale(sc, false, "This account can't record a sale.");
         return;
     }
@@ -258,11 +266,12 @@ void serve_pos_sale_post(Serve_Context *sc) {
         char pid[40], vid[40], cur[8];
         long long qty_milli, unit_price_minor, unit_cost_minor, line_minor;
     } Res;
+
     Res res[SALE_MAX_LINES];
-    long long subtotal = 0;
+    long long subtotal   = 0;
     long long cogs_total = 0; // KHR, summed over the posted lines
-    bool usd = false;
-    bool cur_set = false;
+    bool usd             = false;
+    bool cur_set         = false;
     static const char price_sql[] =
         "SELECT p.base_price_minor, p.cost_price_minor, p.base_currency, "
                "COALESCE(v.price_delta_minor, 0) "
@@ -281,19 +290,19 @@ void serve_pos_sale_post(Serve_Context *sc) {
         [SQL_POSTGRES] = price_pg,
     };
     for (size_t i = 0; i < n && !fail; ++i) {
-        sql_stmt st = {0};
-        long long base = 0, cost = 0, delta = 0;
+        sql_stmt st     = {0};
+        long long base  = 0, cost = 0, delta = 0;
         const char *cur = NULL;
-        bool got = false;
-        char curbuf[8] = {0};
+        bool got        = false;
+        char curbuf[8]  = {0};
         if (sql_prepare(db, price_q[db->lang], &st)
             && sql_bind(&st, 1, sql_null_if_empty(sv_from_cstr(posted[i].vid)))
             && sql_bind(&st, 2, SQL_SV(sv_from_cstr(posted[i].pid)))
             && sql_step(&st) == SQL_ROW) {
-            const char *b = sql_col_text(&st, 0);
-            const char *c = sql_col_text(&st, 1);
+            const char *b  = sql_col_text(&st, 0);
+            const char *c  = sql_col_text(&st, 1);
             const char *cu = sql_col_text(&st, 2);
-            const char *d = sql_col_text(&st, 3);
+            const char *d  = sql_col_text(&st, 3);
             base  = b ? atoll(b) : 0;
             cost  = c ? atoll(c) : 0;
             delta = d ? atoll(d) : 0;
@@ -328,7 +337,9 @@ void serve_pos_sale_post(Serve_Context *sc) {
 
     // Order row: session staff + org, customer NULL, PAID, delivery 0.
     char order_id[40] = {0}, order_number[40] = {0};
-    if (!fail && !webc_uuid(order_id)) fail = "Could not allocate an order id.";
+    if (!fail && !webc_uuid(order_id)) {
+        fail = "Could not allocate an order id.";
+    }
     if (!fail) {
         char tail[40];
         webc_uuid(tail);
@@ -394,7 +405,8 @@ void serve_pos_sale_post(Serve_Context *sc) {
             "total_line_minor, cogs_khr) "
             "VALUES ($1, $2, $3, $4, $5, 0, 0, $6, $7);";
         static const char *const iq[SQL_LANG_COUNT] = {
-            [SQL_SQLITE] = item_sql, [SQL_MYSQL] = item_sql,
+            [SQL_SQLITE]   = item_sql,
+            [SQL_MYSQL]    = item_sql,
             [SQL_POSTGRES] = item_pg,
         };
         // Stock is pooled per product (variant rows included), preferring
@@ -409,7 +421,8 @@ void serve_pos_sale_post(Serve_Context *sc) {
             "WHERE product_id = $1 AND deleted_at IS NULL "
             "ORDER BY CASE WHEN org_unit_id = $2 THEN 0 ELSE 1 END, id;";
         static const char *const stock_q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE] = stock_sql, [SQL_MYSQL] = stock_sql,
+            [SQL_SQLITE]   = stock_sql,
+            [SQL_MYSQL]    = stock_sql,
             [SQL_POSTGRES] = stock_pg,
         };
         static const char dec_sql[] =
@@ -419,21 +432,23 @@ void serve_pos_sale_post(Serve_Context *sc) {
             "UPDATE inventory_stocks SET quantity_milli = quantity_milli - $1 "
             "WHERE id = $2;";
         static const char *const dec_q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE] = dec_sql, [SQL_MYSQL] = dec_sql,
+            [SQL_SQLITE]   = dec_sql,
+            [SQL_MYSQL]    = dec_sql,
             [SQL_POSTGRES] = dec_pg,
         };
         static const char led_sql[] =
-            "INSERT INTO stock_ledger (stock_id, reference_type, "
+            "INSERT INTO stock_ledger (id, stock_id, reference_type, "
             "reference_id, qty_change_milli, balance_after_milli, "
             "unit_cost_khr, total_cost_khr, created_by, note) "
-            "VALUES (?, 'ORDER', ?, ?, ?, ?, ?, ?, ?);";
+            "VALUES (?, ?, 'ORDER', ?, ?, ?, ?, ?, ?, ?);";
         static const char led_pg[] =
-            "INSERT INTO stock_ledger (stock_id, reference_type, "
+            "INSERT INTO stock_ledger (id, stock_id, reference_type, "
             "reference_id, qty_change_milli, balance_after_milli, "
             "unit_cost_khr, total_cost_khr, created_by, note) "
-            "VALUES ($1, 'ORDER', $2, $3, $4, $5, $6, $7, $8);";
+            "VALUES ($1, $2, 'ORDER', $3, $4, $5, $6, $7, $8, $9);";
         static const char *const led_q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE] = led_sql, [SQL_MYSQL] = led_sql,
+            [SQL_SQLITE]   = led_sql,
+            [SQL_MYSQL]    = led_sql,
             [SQL_POSTGRES] = led_pg,
         };
         static const char alloc_sql[] =
@@ -445,22 +460,23 @@ void serve_pos_sale_post(Serve_Context *sc) {
             "(id, stock_ledger_id, lot_id, qty_milli, unit_cost_khr, "
              "total_cost_khr) VALUES ($1, $2, $3, $4, $5, $6);";
         static const char *const alloc_q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE] = alloc_sql, [SQL_MYSQL] = alloc_sql,
+            [SQL_SQLITE]   = alloc_sql,
+            [SQL_MYSQL]    = alloc_sql,
             [SQL_POSTGRES] = alloc_pg,
         };
         for (size_t i = 0; i < n && !fail; ++i) {
             // Legacy COGS from products.cost_price_minor: the figure used
             // when the org's cost lots do not fully cover the line.
             long long legacy_cogs_khr = minor_to_khr(
-                (res[i].unit_cost_minor * res[i].qty_milli + 500) / 1000, usd);
+                (res[i].unit_cost_minor*res[i].qty_milli + 500)/1000, usd);
 
             // Stock movement (skip products with no tracked stock rows).
             // It runs before the order_items insert because the FIFO walk
             // decides this line's real COGS (0016_finance_core).
             Stock_Row rows[SALE_MAX_STOCK_ROWS];
-            size_t nr = 0;
+            size_t nr       = 0;
             long long avail = 0;
-            sql_stmt st = {0};
+            sql_stmt st     = {0};
             if (sql_prepare(db, stock_q[db->lang], &st)
                 && sql_bind(&st, 1, SQL_SV(sv_from_cstr(res[i].pid)))
                 && sql_bind(&st, 2, SQL_SV(sv_from_cstr(au->org_unit_id)))) {
@@ -486,9 +502,8 @@ void serve_pos_sale_post(Serve_Context *sc) {
                 && fifo_available_milli(db, au->org_unit_id, res[i].pid)
                    >= res[i].qty_milli;
             long long line_cogs_khr = fifo_mode ? 0 : legacy_cogs_khr;
-            long long need = res[i].qty_milli;
-            long long unit_cost_khr =
-                minor_to_khr(res[i].unit_cost_minor, usd);
+            long long need          = res[i].qty_milli;
+            long long unit_cost_khr = minor_to_khr(res[i].unit_cost_minor, usd);
             for (size_t r = 0; r < nr && need > 0; ++r) {
                 long long take = rows[r].milli < need ? rows[r].milli : need;
                 if (take <= 0) continue;
@@ -516,6 +531,11 @@ void serve_pos_sale_post(Serve_Context *sc) {
                     tco_val = -((unit_cost_khr * take + 500) / 1000);
                 }
                 const char *note   = temp_sprintf("POS %s", order_number);
+                char ledger_id[37] = {0};
+                if (!webc_uuid(ledger_id)) {
+                    fail = "Could not record the stock ledger.";
+                    break;
+                } 
                 st = (sql_stmt) {0};
                 if (sql_prepare(db, dec_q[db->lang], &st)
                     && sql_bind(&st, 1, SQL_I(take))
@@ -529,14 +549,15 @@ void serve_pos_sale_post(Serve_Context *sc) {
                 if (fail) break;
                 st = (sql_stmt) {0};
                 if (sql_prepare(db, led_q[db->lang], &st)
-                    && sql_bind(&st, 1, SQL_SV(sv_from_cstr(rows[r].id)))
-                    && sql_bind(&st, 2, SQL_SV(sv_from_cstr(order_id)))
-                    && sql_bind(&st, 3, SQL_I(-take))
-                    && sql_bind(&st, 4, SQL_I(bal))
-                    && sql_bind(&st, 5, SQL_I(uc_val))
-                    && sql_bind(&st, 6, SQL_I(tco_val))
-                    && sql_bind(&st, 7, SQL_SV(sv_from_cstr(au->id)))
-                    && sql_bind(&st, 8, SQL_SV(sv_from_cstr(note)))
+                    && sql_bind(&st, 1, SQL_SV(sv_from_cstr(ledger_id)))
+                    && sql_bind(&st, 2, SQL_SV(sv_from_cstr(rows[r].id)))
+                    && sql_bind(&st, 3, SQL_SV(sv_from_cstr(order_id)))
+                    && sql_bind(&st, 4, SQL_I(-take))
+                    && sql_bind(&st, 5, SQL_I(bal))
+                    && sql_bind(&st, 6, SQL_I(uc_val))
+                    && sql_bind(&st, 7, SQL_I(tco_val))
+                    && sql_bind(&st, 8, SQL_SV(sv_from_cstr(au->id)))
+                    && sql_bind(&st, 9, SQL_SV(sv_from_cstr(note)))
                     && sql_final_step(&st)) {
                     // ledger row
                 } else {
@@ -548,11 +569,6 @@ void serve_pos_sale_post(Serve_Context *sc) {
                 // FIFO: link the consumed lots to this ledger row (the
                 // ledger is append-only, so the cost was taken before it).
                 if (fifo_mode && nseg > 0) {
-                    char *ledger_id = audit_last_insert_id(db, "stock_ledger");
-                    if (!ledger_id) {
-                        fail = "Could not record the stock ledger.";
-                        break;
-                    }
                     for (size_t s = 0; s < nseg; ++s) {
                         char alloc_id[37];
                         if (!webc_uuid(alloc_id)) {
@@ -563,8 +579,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
                         if (sql_prepare(db, alloc_q[db->lang], &st)
                             && sql_bind(&st, 1, SQL_SV(sv_from_cstr(alloc_id)))
                             && sql_bind(&st, 2, SQL_SV(sv_from_cstr(ledger_id)))
-                            && sql_bind(&st, 3, SQL_SV(sv_from_cstr(
-                                    segs[s].lot_id)))
+                            && sql_bind(&st, 3, SQL_SV(sv_from_cstr(segs[s].lot_id)))
                             && sql_bind(&st, 4, SQL_I(segs[s].qty_milli))
                             && sql_bind(&st, 5, SQL_I(segs[s].unit_cost_khr))
                             && sql_bind(&st, 6, SQL_I(segs[s].total_cost_khr))

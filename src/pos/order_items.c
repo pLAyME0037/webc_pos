@@ -24,26 +24,17 @@ static const Sql_Fields oi_fields = SQL_FIELDS_INIT(
 // Money is integer minor units; qty_milli = qty x 1000 (1000 = 1.000).
 // =========================================================================
 
-static bool create_order_item(db_t *db, String_View *values, size_t count) {
+static bool create_order_item(db_t *db, const char *id,
+                              String_View *values, size_t count)
+{
     if (count < oi_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO order_items "
-                         "(order_id, product_id, variant_id, "
-                          "unit_price_minor, qty_milli, discount_minor, "
-                          "tax_minor, total_line_minor, cogs_khr) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO order_items "
-                         "(order_id, product_id, variant_id, "
-                          "unit_price_minor, qty_milli, discount_minor, "
-                          "tax_minor, total_line_minor, cogs_khr) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO order_items "
-                         "(order_id, product_id, variant_id, "
-                          "unit_price_minor, qty_milli, discount_minor, "
-                          "tax_minor, total_line_minor, cogs_khr) "
-                         "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);",
-    };
-return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO order_items "
+        "(id, order_id, product_id, variant_id, "
+        "unit_price_minor, qty_milli, discount_minor, "
+        "tax_minor, total_line_minor, cogs_khr) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&oi_fields.items[8], values[8]),
         sql_field_val(&oi_fields.items[0], values[0]),
         sql_field_val(&oi_fields.items[1], values[1]),

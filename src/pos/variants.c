@@ -19,20 +19,15 @@ static const Sql_Fields var_fields = SQL_FIELDS_INIT(
 // POS entity.
 // =========================================================================
 
-static bool create_pos_variant(db_t *db, String_View *values, size_t count) {
+static bool create_pos_variant(db_t *db, const char *id,
+                               String_View *values, size_t count)
+{
     if (count < var_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO product_variants "
-                         "(variant_name, sku, price_delta_minor, attributes, "
-                          "product_id) VALUES (?, ?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO product_variants "
-                         "(variant_name, sku, price_delta_minor, attributes, "
-                          "product_id) VALUES (?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO product_variants "
-                         "(variant_name, sku, price_delta_minor, attributes, "
-                          "product_id) VALUES ($1, $2, $3, $4, $5);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO product_variants "
+        "(id, variant_name, sku, price_delta_minor, attributes, product_id) "
+        "VALUES (?, ?, ?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&var_fields.items[0], values[0]),
         sql_field_val(&var_fields.items[1], values[1]),
         sql_field_val(&var_fields.items[2], values[2]),

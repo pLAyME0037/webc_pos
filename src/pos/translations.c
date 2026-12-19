@@ -26,20 +26,14 @@ static const Sql_Fields trn_fields = SQL_FIELDS_INIT(
 // moves (child fk, query echo on update).
 // =========================================================================
 
-static bool create_translation(db_t *db, String_View *values, size_t count) {
+static bool create_translation(db_t *db, const char *id,
+                               String_View *values, size_t count)
+{
     if (count < trn_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO translations "
-                         "(language_id, trans_key, trans_value) "
-                         "VALUES (?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO translations "
-                         "(language_id, trans_key, trans_value) "
-                         "VALUES (?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO translations "
-                         "(language_id, trans_key, trans_value) "
-                         "VALUES ($1, $2, $3);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO translations (id, language_id, trans_key, trans_value) "
+        "VALUES (?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&trn_fields.items[TRN_LANGUAGE_ID], values[2]),
         sql_field_val(&trn_fields.items[TRN_TRANS_KEY], values[0]),
         sql_field_val(&trn_fields.items[TRN_TRANS_VALUE], values[1]));

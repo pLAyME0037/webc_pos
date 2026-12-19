@@ -138,18 +138,19 @@ static void export_log_insert(db_t *db, const char *kind,
     };
     sql_stmt st = {0};
     bool ok = sql_prepare(db, q[db->lang], &st)
-        && sql_bind(&st, 1, SQL_SV(sv_from_cstr(id)))
-        && sql_bind(&st, 2, SQL_SV(sv_from_cstr(kind)))
-        && sql_bind(&st, 3, SQL_SV(sv_from_cstr(file_name)))
-        && sql_bind(&st, 4, SQL_SV(sv_from_cstr(sha)))
-        && sql_bind(&st, 5, SQL_I((long long) body.count))
-        && sql_bind(&st, 6, SQL_I((long long) rows))
-        && sql_bind(&st, 7, SQL_SV(sv_from_cstr(au->id)));
+              && sql_bind(&st, 1, SQL_SV(sv_from_cstr(id)))
+              && sql_bind(&st, 2, SQL_SV(sv_from_cstr(kind)))
+              && sql_bind(&st, 3, SQL_SV(sv_from_cstr(file_name)))
+              && sql_bind(&st, 4, SQL_SV(sv_from_cstr(sha)))
+              && sql_bind(&st, 5, SQL_I((long long) body.count))
+              && sql_bind(&st, 6, SQL_I((long long) rows))
+              && sql_bind(&st, 7, SQL_SV(sv_from_cstr(au->id)));
     if (ok) ok = sql_final_step(&st);
     sql_finalize(&st);
-    if (!ok)
+    if (!ok) {
         nob_log(NOB_ERROR, "export_logs insert failed (%s) - download "
                 "still served", kind);
+    }
 }
 
 void serve_pos_stocks_export_csv(Serve_Context *sc) {
@@ -281,6 +282,11 @@ void serve_pos_stocks_movements_csv(Serve_Context *sc) {
     db_t *db = open_webc_db();
     if (!db) { serve_error(sc, 500); return; }
 
+    const char *cast_t = "TEXT";
+    if (db->drv && db->drv->meta.cast_text_type) {
+        cast_t = db->drv->meta.cast_text_type;
+    }
+
     String_Builder sql = {0};
     sb_append_cstr(&sql,
         "SELECT l.created_at, l.stock_id, p.sku, l.reference_type, "
@@ -291,10 +297,12 @@ void serve_pos_stocks_movements_csv(Serve_Context *sc) {
         "JOIN inventory_stocks s ON s.id = l.stock_id "
         "JOIN products p ON p.id = s.product_id "
         "WHERE 1 = 1");
-    if (from.count) sb_append_cstr(&sql,
-        " AND substr(l.created_at, 1, 10) >= ?");
-    if (to.count)   sb_append_cstr(&sql,
-        " AND substr(l.created_at, 1, 10) <= ?");
+    if (from.count) {
+        sb_appendf(&sql, " AND substr(CAST(l.created_at AS %s), 1, 10) >= ?", cast_t);
+    }
+    if (to.count)   {
+        sb_appendf(&sql, " AND substr(CAST(l.created_at AS %s), 1, 10) <= ?", cast_t);
+    }
     sb_append_cstr(&sql, " ORDER BY l.created_at, l.id;");
 
     String_Builder sb = {0};
@@ -393,16 +401,22 @@ static size_t csv_split_line(String_View line,
                              char out[][CSV_MAX_FIELD], size_t max,
                              bool *overflow)
 {
-    size_t n = 0, i = 0;
+    size_t n      = 0;
+    size_t i      = 0;
+    size_t flen   = 0;
     bool in_quote = false;
-    *overflow = false;
+    *overflow     = false;
     while (i < line.count) {
         char c = line.data[i];
         if (in_quote) {
             if (c == '"') {
                 if (i + 1 < line.count && line.data[i + 1] == '"') {
-                    if (n < max && strlen(out[n]) + 1 < CSV_MAX_FIELD)
-                        strcat(out[n], "\"");
+                    if (n < max && flen + 1 < CSV_MAX_FIELD) {
+                        out[n][flen++] = '"';
+                        out[n][flen] = '\0';
+                    } else if (n < max) {
+                        *overflow = true;
+                    }
                     i += 2;
                     continue;
                 }
@@ -410,26 +424,36 @@ static size_t csv_split_line(String_View line,
                 ++i;
                 continue;
             }
-            if (n < max && strlen(out[n]) + 1 < CSV_MAX_FIELD)
-                strncat(out[n], &c, 1);
-            else if (n < max) *overflow = true;
+            if (n < max && flen + 1 < CSV_MAX_FIELD) {
+                out[n][flen++] = c;
+                out[n][flen] = '\0';
+            } else if (n < max) {
+                *overflow = true;
+            }
             ++i;
             continue;
         }
-        if (c == '"' && strlen(out[n]) == 0) { // quote opens only a fresh field
+        if (c == '"' && flen == 0) { // quote opens only a fresh field
             in_quote = true;
             ++i;
             continue;
         }
         if (c == ',') {
-            if (n + 1 >= max) { *overflow = true; return n + 1; }
+            if (n + 1 >= max) {
+                *overflow = true;
+                return n + 1;
+            }
             ++n;
+            flen = 0;
             ++i;
             continue;
         }
-        if (n < max && strlen(out[n]) + 1 < CSV_MAX_FIELD)
-            strncat(out[n], &c, 1);
-        else if (n < max) *overflow = true;
+        if (n < max && flen + 1 < CSV_MAX_FIELD) {
+            out[n][flen++] = c;
+            out[n][flen] = '\0';
+        } else if (n < max) {
+            *overflow = true;
+        }
         ++i;
     }
     return n + 1;

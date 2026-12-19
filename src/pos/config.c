@@ -46,20 +46,14 @@ MD_Columns md_configs_columns = MD_COLS_INIT(
 );
 
 // DB mutations only -- list loading lives in the master_child engine.
-static bool create_system_config(db_t *db, String_View *values, size_t count) {
+static bool create_system_config(db_t *db, const char *id,
+                                 String_View *values, size_t count)
+{
     if (count < CFG_COUNT) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO system_configs (config_key, "
+    static const char q[] = "INSERT INTO system_configs (id, config_key, "
                          "config_value, json_payload, is_encrypted) "
-                         "VALUES (?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO system_configs (config_key, "
-                         "config_value, json_payload, is_encrypted) "
-                         "VALUES (?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO system_configs (config_key, "
-                         "config_value, json_payload, is_encrypted) "
-                         "VALUES ($1, $2, $3, $4);",
-    };
-    return sql_exec(db, q[db->lang],
+                         "VALUES (?, ?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&cfg_fields.items[CFG_CONFIG_KEY],   values[0]),
         sql_field_val(&cfg_fields.items[CFG_CONFIG_VALUE], values[1]),
         sql_field_val(&cfg_fields.items[CFG_JSON_PAYLOAD], values[2]),
@@ -70,27 +64,13 @@ static bool update_system_config(db_t *db, String_View *values, size_t count,
                                  String_View id)
 {
     if (count < CFG_COUNT) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE system_configs SET "
+    static const char q[] = "UPDATE system_configs SET "
                          "config_key = COALESCE(NULLIF(?, ''), config_key), "
                          "config_value = COALESCE(NULLIF(?, ''), config_value), "
                          "json_payload = COALESCE(NULLIF(?, ''), json_payload), "
                          "is_encrypted = COALESCE(?, is_encrypted) "
-                         "WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE system_configs SET "
-                         "config_key = COALESCE(NULLIF(?, ''), config_key), "
-                         "config_value = COALESCE(NULLIF(?, ''), config_value), "
-                         "json_payload = COALESCE(NULLIF(?, ''), json_payload), "
-                         "is_encrypted = COALESCE(?, is_encrypted) "
-                         "WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE system_configs SET "
-                         "config_key = COALESCE(NULLIF($1, ''), config_key), "
-                         "config_value = COALESCE(NULLIF($2, ''), config_value), "
-                         "json_payload = COALESCE(NULLIF($3, ''), json_payload), "
-                         "is_encrypted = COALESCE($4, is_encrypted) "
-                         "WHERE id = $5;",
-    };
-    return sql_exec(db, q[db->lang],
+                         "WHERE id = ?;";
+    return sql_exec(db, q,
         SQL_SV(values[0]),
         SQL_SV(values[1]),
         SQL_SV(values[2]),

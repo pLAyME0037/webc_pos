@@ -6,10 +6,10 @@
 // keep working in either build.
 #include "build/webc_features.h"
 #if WEBC_HAVE_OPENSSL
-#include <openssl/evp.h>
+#   include <openssl/evp.h>
 #else
-#include <stdint.h>
-#include <stdio.h>
+#   include <stdint.h>
+#   include <stdio.h>
 #endif
 #include <string.h>
 
@@ -36,6 +36,7 @@
 #include "src/core/sha256.h"
 
 static bool hash_hex(const char *pw, const char *salt, char *out /* 65 */) {
+    static const char hex[] = "01234567890abcdef";
 #if WEBC_HAVE_OPENSSL
     unsigned char digest[EVP_MAX_MD_SIZE];
     unsigned int  dlen = 0;
@@ -47,7 +48,10 @@ static bool hash_hex(const char *pw, const char *salt, char *out /* 65 */) {
            && EVP_DigestFinal_ex(ctx, digest, &dlen) == 1;
     EVP_MD_CTX_free(ctx);
     if (!ok || dlen != 32) return false;
-    for (unsigned int i = 0; i < dlen; ++i) sprintf(out + 2 * i, "%02x", digest[i]);
+    for (unsigned int i = 0; i < dlen; ++i) {
+        out[2 * i]     = hex[(digest[i] >> 4) & 0x0F];
+        out[2 * i + 1] = hex[digest[i] & 0x0F];
+    }
     out[64] = '\0';
     return true;
 #else
@@ -57,7 +61,10 @@ static bool hash_hex(const char *pw, const char *salt, char *out /* 65 */) {
     sha256_update(&s, pw, strlen(pw));
     unsigned char digest[32];
     sha256_final(&s, digest);
-    for (int i = 0; i < 32; ++i) sprintf(out + 2 * i, "%02x", digest[i]);
+    for (int i = 0; i < 32; ++i) {
+        out[2 * i]     = hex[(digest[i] >> 4) & 0x0F];
+        out[2 * i + 1] = hex[digest[i] & 0x0F];
+    }
     out[64] = '\0';
     return true;
 #endif
@@ -90,18 +97,12 @@ static bool session_user_id(Serve_Context *sc, char *out, size_t outsz) {
     db_t *db = open_webc_db();
     if (!db) return false;
     bool got = false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "SELECT user_id FROM user_sessions "
-                         "WHERE id = ? "
-                         "AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
-                         "LIMIT 1;",
-        [SQL_MYSQL]    = "SELECT user_id FROM user_sessions "
-                         "WHERE id = ? AND expires_at > NOW() LIMIT 1;",
-        [SQL_POSTGRES] = "SELECT user_id FROM user_sessions "
-                         "WHERE id = $1 AND expires_at > now() LIMIT 1;",
-    };
+    static const char q[] = "SELECT user_id FROM user_sessions "
+                            "WHERE id = ? "
+                             "AND expires_at > @NOW_UTC "
+                            "LIMIT 1;";
     sql_stmt stmt = {0};
-    if (sql_prepare(db, q[db->lang], &stmt)
+    if (sql_prepare(db, q, &stmt)
         && sql_bind(&stmt, 1, SQL_SV(sid))
         && sql_step(&stmt) == SQL_ROW) {
         const char *v = sql_col_text(&stmt, 0);
@@ -128,21 +129,13 @@ static bool active_session(db_t *db, Serve_Context *sc,
         || sid.count > 64) {
         return false;
     }
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "SELECT id, COALESCE(switch_group, '') "
-                         "FROM user_sessions WHERE id = ? "
-                         "AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                         "LIMIT 1;",
-        [SQL_MYSQL]    = "SELECT id, COALESCE(switch_group, '') "
-                         "FROM user_sessions WHERE id = ? AND expires_at > NOW() "
-                         "LIMIT 1;",
-        [SQL_POSTGRES] = "SELECT id, COALESCE(switch_group, '') "
-                         "FROM user_sessions WHERE id = $1 AND expires_at > now() "
-                         "LIMIT 1;",
-    };
+    static const char q[] = "SELECT id, COALESCE(switch_group, '') "
+                            "FROM user_sessions WHERE id = ? "
+                            "AND expires_at > @NOW_UTC "
+                            "LIMIT 1;";
     bool got = false;
     sql_stmt stmt = {0};
-    if (sql_prepare(db, q[db->lang], &stmt)
+    if (sql_prepare(db, q, &stmt)
         && sql_bind(&stmt, 1, SQL_SV(sid))
         && sql_step(&stmt) == SQL_ROW) {
         const char *id  = sql_col_text(&stmt, 0);
@@ -177,55 +170,28 @@ static void auth_resolve(void) {
     // row the dashboards workspaces key off). LEFT JOIN keeps role-less
     // users visible; a soft-deleted account resolves to NULL (the sidebar
     // then shows the generic workspace identity).
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] =
-            "SELECT u.id, u.name, u.email, u.profile_pic, "
-                "u.user_type_dict_id, CASE u.status WHEN 1 THEN 'ACTIVE' WHEN 0 THEN 'INACTIVE' ELSE 'SUSPENDED' END, COALESCE(r.role_name, ''), "
-                "COALESCE(r.role_code, ''), COALESCE(ur.role_id, ''), "
-                "COALESCE(s.id, ''), "
-                "COALESCE(s.org_unit_id, u.org_unit_id, '') "
-            "FROM users u "
-            "LEFT JOIN user_roles ur ON ur.user_id = u.id "
-                "AND ur.deleted_at IS NULL "
-            "LEFT JOIN roles r ON r.id = ur.role_id "
-                "AND r.deleted_at IS NULL "
-            "LEFT JOIN staff s ON s.user_id = u.id "
-                "AND s.deleted_at IS NULL "
-            "WHERE u.id = ? AND u.deleted_at IS NULL LIMIT 1;",
-        [SQL_MYSQL] =
-            "SELECT u.id, u.name, u.email, u.profile_pic, "
-                "u.user_type_dict_id, CASE u.status WHEN 1 THEN 'ACTIVE' WHEN 0 THEN 'INACTIVE' ELSE 'SUSPENDED' END, COALESCE(r.role_name, ''), "
-                "COALESCE(r.role_code, ''), COALESCE(ur.role_id, ''), "
-                "COALESCE(s.id, ''), "
-                "COALESCE(s.org_unit_id, u.org_unit_id, '') "
-            "FROM users u "
-            "LEFT JOIN user_roles ur ON ur.user_id = u.id "
-                "AND ur.deleted_at IS NULL "
-            "LEFT JOIN roles r ON r.id = ur.role_id "
-                "AND r.deleted_at IS NULL "
-            "LEFT JOIN staff s ON s.user_id = u.id "
-                "AND s.deleted_at IS NULL "
-            "WHERE u.id = ? AND u.deleted_at IS NULL LIMIT 1;",
-        [SQL_POSTGRES] =
-            "SELECT u.id, u.name, u.email, u.profile_pic, "
-                "u.user_type_dict_id, CASE u.status WHEN 1 THEN 'ACTIVE' WHEN 0 THEN 'INACTIVE' ELSE 'SUSPENDED' END, COALESCE(r.role_name, ''), "
-                "COALESCE(r.role_code, ''), COALESCE(ur.role_id, ''), "
-                "COALESCE(s.id, ''), "
-                "COALESCE(s.org_unit_id, u.org_unit_id, '') "
-            "FROM users u "
-            "LEFT JOIN user_roles ur ON ur.user_id = u.id "
-                "AND ur.deleted_at IS NULL "
-            "LEFT JOIN roles r ON r.id = ur.role_id "
-                "AND r.deleted_at IS NULL "
-            "LEFT JOIN staff s ON s.user_id = u.id "
-                "AND s.deleted_at IS NULL "
-            "WHERE u.id = $1 AND u.deleted_at IS NULL LIMIT 1;",
-    };
+    static const char q[] = "SELECT u.id, u.name, u.email, u.profile_pic, u.user_type_dict_id, "
+                             "CASE u.status "
+                             "WHEN 1 THEN 'ACTIVE' "
+                             "WHEN 0 THEN 'INACTIVE' ELSE 'SUSPENDED' END, "
+                             "COALESCE(r.role_name, ''), "
+                             "COALESCE(r.role_code, ''), "
+                             "COALESCE(ur.role_id, ''), "
+                             "COALESCE(s.id, ''), "
+                             "COALESCE(s.org_unit_id, u.org_unit_id, '') "
+                            "FROM users u "
+                            "LEFT JOIN user_roles ur ON ur.user_id = u.id "
+                             "AND ur.deleted_at IS NULL "
+                            "LEFT JOIN roles r ON r.id = ur.role_id "
+                             "AND r.deleted_at IS NULL "
+                            "LEFT JOIN staff s ON s.user_id = u.id "
+                             "AND s.deleted_at IS NULL "
+                            "WHERE u.id = ? AND u.deleted_at IS NULL LIMIT 1;";
     db_t *db = open_webc_db();
     if (!db) return;
     char rid[64] = {0};
     sql_stmt stmt = {0};
-    if (sql_prepare(db, q[db->lang], &stmt)
+    if (sql_prepare(db, q, &stmt)
         && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(uid)))
         && sql_step(&stmt) == SQL_ROW) {
         const char *v;
@@ -242,8 +208,7 @@ static void auth_resolve(void) {
         if ((v = sql_col_text(&stmt, 5)) != NULL && v[0]) g_auth_user.status = temp_strdup(v);
         if ((v = sql_col_text(&stmt, 6)) != NULL)         g_auth_user.role = temp_strdup(v);
         if ((v = sql_col_text(&stmt, 7)) != NULL && v[0]) g_auth_user.role_code = temp_strdup(v);
-        if ((v = sql_col_text(&stmt, 8)) != NULL && v[0])
-            snprintf(rid, sizeof(rid), "%s", v);
+        if ((v = sql_col_text(&stmt, 8)) != NULL && v[0]) snprintf(rid, sizeof(rid), "%s", v);
         if ((v = sql_col_text(&stmt, 9)) != NULL && v[0]) g_auth_user.staff_id = temp_strdup(v);
         if ((v = sql_col_text(&stmt, 10)) != NULL && v[0]) g_auth_user.org_unit_id = temp_strdup(v);
     }
@@ -253,33 +218,25 @@ static void auth_resolve(void) {
     // auth_has_perm() can needle-match without splitting. Runs once per
     // request (auth_gate rebinds and the resolved flag re-arms it).
     if (rid[0]) {
-        static const char *const pq[SQL_LANG_COUNT] = {
-            [SQL_SQLITE] =
-                "SELECT p.perm_code FROM role_permissions rp "
-                "JOIN permissions p ON p.id = rp.permission_id "
-                "WHERE rp.role_id = ? AND rp.deleted_at IS NULL "
-                  "AND p.deleted_at IS NULL;",
-            [SQL_MYSQL] =
-                "SELECT p.perm_code FROM role_permissions rp "
-                "JOIN permissions p ON p.id = rp.permission_id "
-                "WHERE rp.role_id = ? AND rp.deleted_at IS NULL "
-                  "AND p.deleted_at IS NULL;",
-            [SQL_POSTGRES] =
-                "SELECT p.perm_code FROM role_permissions rp "
-                "JOIN permissions p ON p.id = rp.permission_id "
-                "WHERE rp.role_id = $1 AND rp.deleted_at IS NULL "
-                  "AND p.deleted_at IS NULL;",
-        };
+        static const char pq[] =
+            "SELECT p.perm_code FROM role_permissions rp "
+            "JOIN permissions p ON p.id = rp.permission_id "
+            "WHERE rp.role_id = ? AND rp.deleted_at IS NULL "
+              "AND p.deleted_at IS NULL;";
         sql_stmt p2 = {0};
-        if (sql_prepare(db, pq[db->lang], &p2)
+        if (sql_prepare(db, pq, &p2)
             && sql_bind(&p2, 1, SQL_SV(sv_from_cstr(rid)))) {
             char perms[640] = ",";
+            size_t plen = 1;
             while (sql_step(&p2) == SQL_ROW) {
                 const char *pc = sql_col_text(&p2, 0);
-                if (pc && pc[0]
-                    && strlen(perms) + strlen(pc) + 2 < sizeof(perms)) {
-                    strcat(perms, pc);
-                    strcat(perms, ",");
+                if (!pc || !pc[0]) continue;
+                size_t pclen = strlen(pc);
+                if (plen + pclen + 2 <= sizeof(perms)) {
+                    memcpy(perms + plen, pc, pclen);
+                    plen += pclen;
+                    perms[plen++] = ',';
+                    perms[plen] = '\0';
                 }
             }
             g_auth_user.perms = temp_strdup(perms);
@@ -520,28 +477,14 @@ void serve_auth_login(Serve_Context *sc) {
 static bool auth_mint_session(db_t *db, const char *user_id,
                               const char *group /* NULL = mint fresh */,
                               char *sid /* 40 */) {
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] = "DELETE FROM user_sessions "
-                       "WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now');",
-        [SQL_MYSQL]    = "DELETE FROM user_sessions WHERE expires_at <= NOW();",
-        [SQL_POSTGRES] = "DELETE FROM user_sessions WHERE expires_at <= now();",
-    };
-    static const char *const ins[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO user_sessions "
-                         "(id, user_id, switch_group, expires_at) "
-                         "VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now',"
-                         "'+7 days'));",
-        [SQL_MYSQL]    = "INSERT INTO user_sessions "
-                         "(id, user_id, switch_group, expires_at) "
-                         "VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 7 DAY));",
-        [SQL_POSTGRES] = "INSERT INTO user_sessions "
-                         "(id, user_id, switch_group, expires_at) "
-                         "VALUES ($1, $2, $3, now() + interval '7 days');",
-    };
+    static const char q[] = "DELETE FROM user_sessions WHERE expires_at <= @NOW_UTC;";
+    static const char ins[] = "INSERT INTO user_sessions "
+                              "(id, user_id, switch_group, expires_at) "
+                              "VALUES (?, ?, ?, @NOW_PLUS_7D);";
     // Housekeeping first (best effort): drop expired sessions.
     {
         sql_stmt hs = {0};
-        if (sql_prepare(db, q[db->lang], &hs)) sql_final_step(&hs);
+        if (sql_prepare(db, q, &hs)) sql_final_step(&hs);
         sql_finalize(&hs);
     }
     bool created = webc_uuid(sid);
@@ -554,7 +497,7 @@ static bool auth_mint_session(db_t *db, const char *user_id,
         created = false;
     }
     sql_stmt stmt = {0};
-    if (created && sql_prepare(db, ins[db->lang], &stmt)) {
+    if (created && sql_prepare(db, ins, &stmt)) {
         created = sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(sid)))
             && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(user_id)))
             && sql_bind(&stmt, 3, SQL_SV(sv_from_cstr(grp)))
@@ -586,14 +529,10 @@ static bool browser_group(db_t *db, Serve_Context *sc, char *grp /* 40 */) {
     // Active session predates the group column: stamp it now so this login
     // links to it instead of orphaning it.
     if (!webc_uuid(grp)) return false;
-    static const char *const u[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE user_sessions SET switch_group = ? WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE user_sessions SET switch_group = ? WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE user_sessions SET switch_group = $1 WHERE id = $2;",
-    };
+    static const char u[] = "UPDATE user_sessions SET switch_group = ? WHERE id = ?;";
     bool ok = false;
     sql_stmt st = {0};
-    if (sql_prepare(db, u[db->lang], &st)
+    if (sql_prepare(db, u, &st)
         && sql_bind(&st, 1, SQL_SV(sv_from_cstr(grp)))
         && sql_bind(&st, 2, SQL_SV(sv_from_cstr(sid)))
         && sql_final_step(&st)) {
@@ -628,25 +567,13 @@ void serve_auth_login_post(Serve_Context *sc) {
         // Phase 16 signup: any ACTIVE account with a password may sign in
         // (the old gate was ADMIN-only); the non-ADMIN landing target is
         // decided after the verify below.
-        static const char *const q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = "SELECT id, password_hash, user_type_dict_id "
-                             "FROM users "
-                             "WHERE (username = ? OR email = ?) "
-                             "AND status = 1 AND deleted_at IS NULL "
-                             "LIMIT 1;",
-            [SQL_MYSQL]    = "SELECT id, password_hash, user_type_dict_id "
-                             "FROM users "
-                             "WHERE (username = ? OR email = ?) "
-                             "AND status = 1 AND deleted_at IS NULL "
-                             "LIMIT 1;",
-            [SQL_POSTGRES] = "SELECT id, password_hash, user_type_dict_id "
-                             "FROM users "
-                             "WHERE (username = $1 OR email = $2) "
-                             "AND status = 1 AND deleted_at IS NULL "
-                             "LIMIT 1;",
-        };
+        static const char q[] = "SELECT id, password_hash, user_type_dict_id "
+                                "FROM users "
+                                "WHERE (username = ? OR email = ?) "
+                                 "AND status = 1 AND deleted_at IS NULL "
+                                "LIMIT 1;";
         sql_stmt stmt = {0};
-        if (sql_prepare(db, q[db->lang], &stmt)
+        if (sql_prepare(db, q, &stmt)
             && sql_bind(&stmt, 1, SQL_SV(username))
             && sql_bind(&stmt, 2, SQL_SV(username))
             && sql_step(&stmt) == SQL_ROW) {
@@ -746,22 +673,21 @@ void serve_auth_signup(Serve_Context *sc) {
 }
 
 void serve_auth_signup_post(Serve_Context *sc) {
-    String_View req  = sb_to_sv(sc->request);
-    String_View body = sb_to_sv(sc->body);
+    String_View req        = sb_to_sv(sc->request);
+    String_View body       = sb_to_sv(sc->body);
     String_View first_name = form_text(req, body, "first_name");
     String_View last_name  = form_text(req, body, "last_name");
-    String_View username = form_text(req, body, "username");
-    String_View phone    = form_text(req, body, "phone");
-    String_View email    = form_text(req, body, "email");
-    String_View password = form_text(req, body, "password");
+    String_View username   = form_text(req, body, "username");
+    String_View phone      = form_text(req, body, "phone");
+    String_View email      = form_text(req, body, "email");
+    String_View password   = form_text(req, body, "password");
 
     const char *err = NULL;
     if (first_name.count == 0 || last_name.count == 0 || username.count == 0
         || phone.count == 0 || email.count == 0 || password.count == 0) {
-        err = tr("auth.su_err_fill", "សូមបំពេញព័ត៌មានទាំងអស់");
+        err = tr("auth.su_err_fill", "missing: auth su_err_fill");
     } else if (password.count < 6) {
-        err = tr("auth.su_err_short",
-                 "ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច៦អក្ខរា");
+        err = tr("auth.su_err_short", "missing: auth.su_err_short");
     }
     if (err) { render_signup(sc, err); return; }
 
@@ -776,23 +702,16 @@ void serve_auth_signup_post(Serve_Context *sc) {
     // empty password_hash is the guest checkout account (0007) and gets
     // claimed; a hashed row means the phone is already registered.
     {
-        static const char *const q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = "SELECT id, COALESCE(password_hash, '') "
-                             "FROM users WHERE phone = ? LIMIT 1;",
-            [SQL_MYSQL]    = "SELECT id, COALESCE(password_hash, '') "
-                             "FROM users WHERE phone = ? LIMIT 1;",
-            [SQL_POSTGRES] = "SELECT id, COALESCE(password_hash, '') "
-                             "FROM users WHERE phone = $1 LIMIT 1;",
-        };
+        static const char q[] = "SELECT id, COALESCE(password_hash, '') "
+                                "FROM users WHERE phone = ? LIMIT 1;";
         sql_stmt stmt = {0};
-        if (sql_prepare(db, q[db->lang], &stmt)
+        if (sql_prepare(db, q, &stmt)
             && sql_bind(&stmt, 1, SQL_SV(phone))
             && sql_step(&stmt) == SQL_ROW) {
             const char *id  = sql_col_text(&stmt, 0);
             const char *hsh = sql_col_text(&stmt, 1);
             if (hsh && hsh[0]) {
-                err = tr("auth.su_err_phone",
-                         "លេខទូរស័ព្ទនេះបានចុះឈ្មោះរួមហើយ");
+                err = tr("auth.su_err_phone", "missing: auth.su_err_phone");
             } else if (id && id[0]) {
                 snprintf(uid, sizeof(uid), "%s", id);
                 claim = true;
@@ -803,27 +722,17 @@ void serve_auth_signup_post(Serve_Context *sc) {
 
     // Username and email must be free (the claimed row may keep its own).
     if (!err) {
-        static const char *const q_user[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = "SELECT id FROM users WHERE username = ? LIMIT 1;",
-            [SQL_MYSQL]    = "SELECT id FROM users WHERE username = ? LIMIT 1;",
-            [SQL_POSTGRES] = "SELECT id FROM users WHERE username = $1 LIMIT 1;",
-        };
-        static const char *const q_mail[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = "SELECT id FROM users WHERE email = ? LIMIT 1;",
-            [SQL_MYSQL]    = "SELECT id FROM users WHERE email = ? LIMIT 1;",
-            [SQL_POSTGRES] = "SELECT id FROM users WHERE email = $1 LIMIT 1;",
-        };
+        static const char q_user[] = "SELECT id FROM users WHERE username = ? LIMIT 1;";
+        static const char q_mail[] = "SELECT id FROM users WHERE email = ? LIMIT 1;";
         for (int which = 0; !err && which < 2; ++which) {
             String_View sv = which == 0 ? username : email;
             sql_stmt stmt = {0};
-            if (sql_prepare(db, which == 0 ? q_user[db->lang] : q_mail[db->lang],
-                            &stmt)
+            if (sql_prepare(db, which == 0 ? q_user : q_mail, &stmt)
                 && sql_bind(&stmt, 1, SQL_SV(sv))
                 && sql_step(&stmt) == SQL_ROW) {
                 const char *id = sql_col_text(&stmt, 0);
                 if (!claim || !id || strcmp(id, uid) != 0)
-                    err = tr("auth.su_err_taken",
-                             "ឈ្មោះ អ៊ីមែល ឬលេខទូរស័ព្ទនេះបានប្រើរួមហើយ");
+                    err = tr("auth.su_err_taken", "missing: auth.su_err_taken");
             }
             sql_finalize(&stmt);
         }
@@ -837,11 +746,11 @@ void serve_auth_signup_post(Serve_Context *sc) {
         char hex[65] = {0};
         const char *pw = temp_sprintf("%.*s", (int) password.count, password.data);
         if (!webc_uuid(salt)) {
-            err = tr("auth.su_err_sys", "មិនអាចបង្កើតគណនីបានទេ");
+            err = tr("auth.su_err_sys", "missing: auth.su_err_sys");
         } else {
             salt[16] = '\0';   // 16 uuid chars is plenty of salt
             if (!hash_hex(pw, salt, hex)) {
-                err = tr("auth.su_err_sys", "មិនអាចបង្កើតគណនីបានទេ");
+                err = tr("auth.su_err_sys", "missing: auth.su_err_sys");
             } else {
                 snprintf(stored, sizeof(stored), "%s$%s", salt, hex);
             }
@@ -853,19 +762,11 @@ void serve_auth_signup_post(Serve_Context *sc) {
     if (!err) {
         bool wrote = false;
         if (claim) {
-            static const char *const q[SQL_LANG_COUNT] = {
-                [SQL_SQLITE]   = "UPDATE users SET first_name = ?, "
-                                 "last_name = ?, username = ?, "
-                                 "email = ?, password_hash = ? WHERE id = ?;",
-                [SQL_MYSQL]    = "UPDATE users SET first_name = ?, "
-                                 "last_name = ?, username = ?, "
-                                 "email = ?, password_hash = ? WHERE id = ?;",
-                [SQL_POSTGRES] = "UPDATE users SET first_name = $1, "
-                                 "last_name = $2, username = $3, "
-                                 "email = $4, password_hash = $5 WHERE id = $6;",
-            };
+            static const char q[] = "UPDATE users SET first_name = ?, "
+                                    "last_name = ?, username = ?, "
+                                    "email = ?, password_hash = ? WHERE id = ?;";
             sql_stmt stmt = {0};
-            if (sql_prepare(db, q[db->lang], &stmt)
+            if (sql_prepare(db, q, &stmt)
                 && sql_bind(&stmt, 1, SQL_SV(first_name))
                 && sql_bind(&stmt, 2, SQL_SV(last_name))
                 && sql_bind(&stmt, 3, SQL_SV(username))
@@ -877,23 +778,13 @@ void serve_auth_signup_post(Serve_Context *sc) {
             }
             sql_finalize(&stmt);
         } else {
-            static const char *const q[SQL_LANG_COUNT] = {
-                [SQL_SQLITE]   = "INSERT INTO users "
-                                 "(id, first_name, last_name, username, "
-                                 "email, phone, password_hash) "
-                                 "VALUES (?, ?, ?, ?, ?, ?, ?);",
-                [SQL_MYSQL]    = "INSERT INTO users "
-                                 "(id, first_name, last_name, username, "
-                                 "email, phone, password_hash) "
-                                 "VALUES (?, ?, ?, ?, ?, ?, ?);",
-                [SQL_POSTGRES] = "INSERT INTO users "
-                                 "(id, first_name, last_name, username, "
-                                 "email, phone, password_hash) "
-                                 "VALUES ($1, $2, $3, $4, $5, $6, $7);",
-            };
+            static const char q[] = "INSERT INTO users "
+                                    "(id, first_name, last_name, username, "
+                                    "email, phone, password_hash) "
+                                    "VALUES (?, ?, ?, ?, ?, ?, ?);";
             if (webc_uuid(uid)) {
                 sql_stmt stmt = {0};
-                if (sql_prepare(db, q[db->lang], &stmt)
+                if (sql_prepare(db, q, &stmt)
                     && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(uid)))
                     && sql_bind(&stmt, 2, SQL_SV(first_name))
                     && sql_bind(&stmt, 3, SQL_SV(last_name))
@@ -909,8 +800,7 @@ void serve_auth_signup_post(Serve_Context *sc) {
         }
         // A race lost against the UNIQUE indexes reads as "already taken".
         if (!wrote)
-            err = tr("auth.su_err_taken",
-                     "ឈ្មោះ អ៊ីមែល ឬលេខទូរស័ព្ទនេះបានប្រើរួមហើយ");
+            err = tr("auth.su_err_taken", "missing: auth.su_err_taken");
     }
 
     bool minted = false;
@@ -956,16 +846,10 @@ void serve_auth_logout(Serve_Context *sc) {
                                 me && me->role ? me->role : "",
                                 "sessions", sid, "DELETE", NULL, NULL,
                                 "WARN");
-            static const char *const del[SQL_LANG_COUNT] = {
-                [SQL_SQLITE]   = "DELETE FROM user_sessions "
-                                 "WHERE id = ? OR switch_group = ?;",
-                [SQL_MYSQL]    = "DELETE FROM user_sessions "
-                                 "WHERE id = ? OR switch_group = ?;",
-                [SQL_POSTGRES] = "DELETE FROM user_sessions "
-                                 "WHERE id = $1 OR switch_group = $2;",
-            };
+            static const char del[] = "DELETE FROM user_sessions "
+                                      "WHERE id = ? OR switch_group = ?;";
             sql_stmt stmt = {0};
-            if (sql_prepare(db, del[db->lang], &stmt)) {
+            if (sql_prepare(db, del, &stmt)) {
                 sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(sid)));
                 sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(group)));
                 sql_final_step(&stmt);
@@ -1033,29 +917,15 @@ void serve_auth_accounts(Serve_Context *sc) {
         // Sibling sessions in this browser group, newest session first; the
         // loop keeps only the newest live session per user so a user who
         // signed in twice is listed once.
-        static const char *const q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = "SELECT s.id, u.id, u.name, COALESCE(u.email,''), "
-                             "u.user_type_dict_id, COALESCE(u.profile_pic,'') "
-                             "FROM user_sessions s JOIN users u ON u.id = s.user_id "
-                             "WHERE s.switch_group = ? "
-                             "AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                             "AND u.deleted_at IS NULL "
-                             "ORDER BY s.created_at DESC;",
-            [SQL_MYSQL]    = "SELECT s.id, u.id, u.name, COALESCE(u.email,''), "
-                             "u.user_type_dict_id, COALESCE(u.profile_pic,'') "
-                             "FROM user_sessions s JOIN users u ON u.id = s.user_id "
-                             "WHERE s.switch_group = ? AND s.expires_at > NOW() "
-                             "AND u.deleted_at IS NULL "
-                             "ORDER BY s.created_at DESC;",
-            [SQL_POSTGRES] = "SELECT s.id, u.id, u.name, COALESCE(u.email,''), "
-                             "u.user_type_dict_id, COALESCE(u.profile_pic,'') "
-                             "FROM user_sessions s JOIN users u ON u.id = s.user_id "
-                             "WHERE s.switch_group = $1 AND s.expires_at > now() "
-                             "AND u.deleted_at IS NULL "
-                             "ORDER BY s.created_at DESC;",
-        };
+        static const char q[] = "SELECT s.id, u.id, u.name, COALESCE(u.email,''), "
+                                "u.user_type_dict_id, COALESCE(u.profile_pic,'') "
+                                "FROM user_sessions s JOIN users u ON u.id = s.user_id "
+                                "WHERE s.switch_group = ? "
+                                 "AND s.expires_at > @NOW_UTC "
+                                 "AND u.deleted_at IS NULL "
+                                "ORDER BY s.created_at DESC;";
         sql_stmt st = {0};
-        if (sql_prepare(db, q[db->lang], &st)
+        if (sql_prepare(db, q, &st)
             && sql_bind(&st, 1, SQL_SV(sv_from_cstr(group)))) {
             while (sql_step(&st) == SQL_ROW && nseen < ACCT_MAX) {
                 const char *sid  = sql_col_text(&st, 0);
@@ -1114,16 +984,10 @@ void serve_auth_switch(Serve_Context *sc) {
 
     if (op.count == 6 && strncmp(op.data, "remove", 6) == 0) {
         // Drop a sibling session from MY group only (never the active one).
-        static const char *const q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = "DELETE FROM user_sessions "
-                             "WHERE id = ? AND switch_group = ? AND id <> ?;",
-            [SQL_MYSQL]    = "DELETE FROM user_sessions "
-                             "WHERE id = ? AND switch_group = ? AND id <> ?;",
-            [SQL_POSTGRES] = "DELETE FROM user_sessions "
-                             "WHERE id = $1 AND switch_group = $2 AND id <> $3;",
-        };
+        static const char q[] = "DELETE FROM user_sessions "
+                                "WHERE id = ? AND switch_group = ? AND id <> ?;";
         sql_stmt st = {0};
-        if (sql_prepare(db, q[db->lang], &st)) {
+        if (sql_prepare(db, q, &st)) {
             sql_bind(&st, 1, SQL_SV(targ));
             sql_bind(&st, 2, SQL_SV(sv_from_cstr(group)));
             sql_bind(&st, 3, SQL_SV(sv_from_cstr(my_sid)));
@@ -1143,25 +1007,13 @@ void serve_auth_switch(Serve_Context *sc) {
     // user - this blocks hopping to an arbitrary/stolen sid.
     bool ok = false;
     {
-        static const char *const q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = "SELECT 1 FROM user_sessions s "
-                             "JOIN users u ON u.id = s.user_id "
-                             "WHERE s.id = ? AND s.switch_group = ? "
-                             "AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                             "AND u.deleted_at IS NULL LIMIT 1;",
-            [SQL_MYSQL]    = "SELECT 1 FROM user_sessions s "
-                             "JOIN users u ON u.id = s.user_id "
-                             "WHERE s.id = ? AND s.switch_group = ? "
-                             "AND s.expires_at > NOW() AND u.deleted_at IS NULL "
-                             "LIMIT 1;",
-            [SQL_POSTGRES] = "SELECT 1 FROM user_sessions s "
-                             "JOIN users u ON u.id = s.user_id "
-                             "WHERE s.id = $1 AND s.switch_group = $2 "
-                             "AND s.expires_at > now() AND u.deleted_at IS NULL "
-                             "LIMIT 1;",
-        };
+        static const char q[] = "SELECT 1 FROM user_sessions s "
+                                "JOIN users u ON u.id = s.user_id "
+                                "WHERE s.id = ? AND s.switch_group = ? "
+                                "AND s.expires_at > @NOW_UTC "
+                                "AND u.deleted_at IS NULL LIMIT 1;";
         sql_stmt st = {0};
-        if (sql_prepare(db, q[db->lang], &st)
+        if (sql_prepare(db, q, &st)
             && sql_bind(&st, 1, SQL_SV(targ))
             && sql_bind(&st, 2, SQL_SV(sv_from_cstr(group)))
             && sql_step(&st) == SQL_ROW) {

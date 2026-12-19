@@ -20,17 +20,14 @@ static const Sql_Fields prm_fields = SQL_FIELDS_INIT(
 // =========================================================================
 
 // DB mutations only -- list loading lives in the master_child engine.
-static bool create_permission(db_t *db, String_View *values, size_t count) {
+static bool create_permission(db_t *db, const char *id,
+                              String_View *values, size_t count)
+{
     if (count < prm_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO permissions (perm_code, perm_name, "
-                         "module_name) VALUES (?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO permissions (perm_code, perm_name, "
-                         "module_name) VALUES (?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO permissions (perm_code, perm_name, "
-                         "module_name) VALUES ($1, $2, $3);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO permissions (id, perm_code, perm_name, module_name) "
+        "VALUES (?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         SQL_SV(values[0]),
         SQL_SV(values[1]),
         SQL_SV(values[2]));

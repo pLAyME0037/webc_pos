@@ -35,7 +35,7 @@ MD_Columns md_products_columns = MD_COLS_INIT(
         MD_FIELD("cost_price_minor", "Cost Price", COL_TYPE_NUM),
         MD_FIELD("tax_rate_bps", "Tax Rate", COL_TYPE_NUM)
     ),
-    MD_FK("category_id", "Category", "categories", "name", COL_TYPE_INPUT_SELECT),
+    MD_FK("category_id", "Category", "categories", "name", COL_TYPE_FK_SELECT),
     MD_FK("product_type_dict_id", "Type", "dictionaries", "label", COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
           .fk_where = "category = 'PRODUCT_TYPE'"),
 );
@@ -114,26 +114,17 @@ void serve_pos_products(Serve_Context *sc) {
 // One handler serves both views of products (master + child under a
 // category): fields = body keys both forms carry, everything else is an
 // opt (body first, then the child form's ?category_id= query).
-static bool create_product(db_t *db, String_View *values, size_t count) {
+static bool create_product(db_t *db, const char *id,
+                           String_View *values, size_t count)
+{
     if (count < prd_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO products "
-                         "(name, sku, barcode, base_price_minor, "
-                          "cost_price_minor, tax_rate_bps, category_id, "
-                          "product_type_dict_id) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO products "
-                         "(name, sku, barcode, base_price_minor, "
-                          "cost_price_minor, tax_rate_bps, category_id, "
-                          "product_type_dict_id) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO products "
-                         "(name, sku, barcode, base_price_minor, "
-                          "cost_price_minor, tax_rate_bps, category_id, "
-                          "product_type_dict_id) "
-                         "VALUES ($1, $2, $3, $4, $5, $6, $7, $8);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO products "
+        "(id, name, sku, barcode, base_price_minor, "
+        "cost_price_minor, tax_rate_bps, category_id, "
+        "product_type_dict_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&prd_fields.items[0], values[0]),
         sql_field_val(&prd_fields.items[1], values[1]),
         sql_field_val(&prd_fields.items[2], values[2]),

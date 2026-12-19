@@ -36,17 +36,14 @@ static MD_Columns md_translation_columns = MD_COLS_INIT(
     { .name = "trans_value", .label = "Value", .flags = COL_TYPE_TEXT },
 );
 // DB mutations only -- list loading lives in the master_child engine.
-static bool create_language(db_t *db, String_View *values, size_t count) {
+static bool create_language(db_t *db, const char *id,
+                            String_View *values, size_t count)
+{
     if (count < lng_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO languages (code, name, is_default, "
-                         "is_active) VALUES (?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO languages (code, name, is_default, "
-                         "is_active) VALUES (?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO languages (code, name, is_default, "
-                         "is_active) VALUES ($1, $2, $3, $4);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO languages (id, code, name, is_default, is_active) "
+        "VALUES (?, ?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&lng_fields.items[LNG_CODE], values[0]),
         sql_field_val(&lng_fields.items[LNG_NAME], values[1]),
         sql_field_val(&lng_fields.items[LNG_IS_DEFAULT], values[2]),

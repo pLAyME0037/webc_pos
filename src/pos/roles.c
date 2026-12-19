@@ -50,20 +50,15 @@ MD_Columns md_roles_columns = MD_COLS_INIT(
 );
 
 // DB mutations only -- list loading lives in the master_child engine.
-static bool create_role(db_t *db, String_View *values, size_t count) {
+static bool create_role(db_t *db, const char *id,
+                        String_View *values, size_t count)
+{
     if (count < rol_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "INSERT INTO roles "
-                         "(org_unit_id, role_code, role_name, description) "
-                         "VALUES (?, ?, ?, ?);",
-        [SQL_MYSQL]    = "INSERT INTO roles "
-                         "(org_unit_id, role_code, role_name, description) "
-                         "VALUES (?, ?, ?, ?);",
-        [SQL_POSTGRES] = "INSERT INTO roles "
-                         "(org_unit_id, role_code, role_name, description) "
-                         "VALUES ($1, $2, $3, $4);",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] =
+        "INSERT INTO roles "
+        "(id, org_unit_id, role_code, role_name, description) "
+        "VALUES (?, ?, ?, ?, ?);";
+    return sql_exec(db, q, SQL_SV(sv_from_cstr(id)),
         sql_field_val(&rol_fields.items[ROL_ORG_UNIT_ID],  values[2]),
         sql_field_val(&rol_fields.items[ROL_ROLE_CODE],    values[0]),
         sql_field_val(&rol_fields.items[ROL_ROLE_NAME],    values[1]),
