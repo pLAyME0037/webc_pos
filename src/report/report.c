@@ -14,12 +14,6 @@
 #include "src/http/utils.h"
 #include "src/i18n/i18n.h"
 
-// =========================================================================
-// Registry: MVP reports (Phase 8). SQL is sqlite-canonical; the MVP
-// queries are ANSI or view-backed so the same text works wherever the
-// views exist.
-// =========================================================================
-
 static const Report_Column cols_sales_summary[] = {
     { "លេខបញ្ជាទិញ", REPORT_COL_TEXT },
     { "កាលបរិច្ឆេទ", REPORT_COL_DATE },
@@ -49,14 +43,6 @@ static const Report_Column cols_product_ranking[] = {
     { "ប្រាក់ចំណូល", REPORT_COL_MONEY },
 };
 
-// Per-column print types live WITH each label now: Report_Column groups the
-// label and its type, so cols_* arrays above declare both together.
-
-
-
-
-
-// ---- Stage 5 (wiki/finance.md 4.2): statements over the 0016 views -----
 static const Report_Column cols_trial_balance[] = {
     { "លេខគណនី", REPORT_COL_TEXT },
     { "ឈ្មោះគណនី", REPORT_COL_TEXT },
@@ -126,8 +112,6 @@ static const Report_Column cols_payroll_run[] = {
     { "ស្ថានភាព", REPORT_COL_TEXT },
 };
 
-
-// ---- Stage 4/5 (wiki/finance.md 4.1): periodic stock reports -----------
 static const Report_Column cols_stock_flow[] = {
     { "រយៈពេល", REPORT_COL_TEXT },
     { "ទិញចូល", REPORT_COL_MONEY },
@@ -172,12 +156,12 @@ static const Report_Bucket b_stock_flow[] = {
     "<text:page-number text:select-page=\"current\">1</text:page-number>"
 #define PAGE_LAST "<text:page-count>1</text:page-count>"
 #define REPORT_HEADER_LEFT \
-    "ហាង POS · POS Shopping សាខាក្រុងតាខ្មៅ ខេត្តកណ្តាល\n" \
+    "Delina Cafe សាខាក្រុងតាខ្មៅ ខេត្តកណ្តាល\n" \
     "សាខាក្រុងតាខ្មៅ ខេត្តកណ្តាល ទូរស័ព្ទលេខ ០១២ ៩៩៨ ៦៦៦\n"  // two row header on the left
 #define REPORT_HEADER_MID "របាយការណ៏ផ្ទៃក្នុង"
 
 #define REPORT_FOOTER_LEFT \
-    "ប្រព័ន្ធគ្រប់គ្រងហាង POS · ឯកសារសម្រាប់ប្រើប្រាស់ខាងក្នុងប៉ុណ្ណោះ"
+    "ប្រព័ន្ធគ្រប់គ្រងហាង · ឯកសារសម្រាប់ប្រើប្រាស់ខាងក្នុងប៉ុណ្ណោះ"
 #define REPORT_FOOTER_MID "រៀបចំដោយក្រុមបច្ចេកទេស"
 #define REPORT_FOOTER_RIGHT "PAGE "PAGE_CURR"-"PAGE_LAST
 
@@ -235,12 +219,12 @@ const Report_Def report_registry[] = {
             "SUM(oi.total_line_minor) "
             "FROM order_items oi JOIN products p ON oi.product_id = p.id "
             "JOIN orders o ON oi.order_id = o.id "
+            "AND o.deleted_at IS NULL "
             "AND o.created_at >= {from} AND o.created_at < {to_excl} "
             "WHERE oi.deleted_at IS NULL AND p.deleted_at IS NULL "
             "GROUP BY p.id, p.name ORDER BY 2 DESC;",
         .columns = cols_product_ranking,
         .column_count = ARRAY_LEN(cols_product_ranking),    },
-    // ---- Stage 5 (wiki/finance.md 4.2): statements over the 0016 views ----
     {
         .id = "trial_balance",
         .khmer_title = "តារាងតុល្យបញ្ជី",
@@ -275,14 +259,19 @@ const Report_Def report_registry[] = {
         .khmer_title = "របាយការណ៍ចំណូលចំណាយ",
         .sql =
             "SELECT e.period_id, o.ou_code, a.account_type, a.account_code, "
-            "a.account_name, SUM(l.base_amount_khr) "
+            "a.account_name, SUM(CASE "
+            "WHEN a.account_type = 'REVENUE' AND l.entry_type = 'CREDIT' THEN l.base_amount_khr "
+            "WHEN a.account_type = 'REVENUE' AND l.entry_type = 'DEBIT' THEN -l.base_amount_khr "
+            "WHEN a.account_type IN ('COGS', 'EXPENSE') AND l.entry_type = 'DEBIT' "
+            "THEN l.base_amount_khr "
+            "ELSE -l.base_amount_khr END) AS amount_khr "
             "FROM journal_entries e JOIN journal_lines l "
             "ON l.journal_entry_id = e.id "
             "JOIN chart_of_accounts a ON l.account_id = a.id "
             "LEFT JOIN org_units o ON e.org_unit_id = o.id "
             "WHERE e.status = 'POSTED' AND a.account_type IN "
             "('REVENUE', 'EXPENSE') "
-            "AND e.posted_at >= {from} AND e.posted_at < {to_excl} "
+             "AND e.posted_at >= {from} AND e.posted_at < {to_excl} "
             "GROUP BY e.period_id, o.ou_code, a.account_type, a.account_code, "
             "a.account_name ORDER BY e.period_id, a.account_code;",
         .columns = cols_income_statement,
@@ -362,7 +351,6 @@ const Report_Def report_registry[] = {
             "ORDER BY v.run_code;",
         .columns = cols_payroll_run,
         .column_count = ARRAY_LEN(cols_payroll_run),    },
-    // ---- Stage 4/5 (wiki/finance.md 4.1): periodic stock reports ---------
     {
         .id = "stock_flow",
         .khmer_title = "សន្តិបាទចរន្តស្តុក",
@@ -480,6 +468,35 @@ static const char *report_shop_name(void) {
     return name && name[0] ? name : tr("report.shop_default", "ហាង POS");
 }
 
+// Replace snprintf(..., tr("report.hdr.right_fmt", ...), ...) with token substitution.
+static void report_format_right_hdr(char *out, size_t out_sz,
+                                    const char *when, size_t n_rows) {
+    if (!out || out_sz == 0) return;
+    const char *fmt = tr("report.hdr.right_fmt",
+                         "ថ្ងៃទាញយក: %s · ចំនួនស៊េរី: %zu");
+    char count_buf[32];
+    snprintf(count_buf, sizeof(count_buf), "%zu", n_rows);
+
+    size_t pos = 0;
+    for (const char *p = fmt; *p && pos + 1 < out_sz; ) {
+        const char *rep = NULL;
+        if (p[0] == '%' && p[1] == 's') {
+            rep = when;
+            p += 2;
+        } else if (p[0] == '%' && p[1] == 'z' && p[2] == 'u') {
+            rep = count_buf;
+            p += 3;
+        }
+        if (rep) {
+            while (*rep && pos + 1 < out_sz) {
+                out[pos++] = *rep++;
+            }
+        } else {
+            out[pos++] = *p++;
+        }
+    }
+    out[pos] = '\0';
+}
 // Format a decimal string with thousands separators in the integer part and,
 // for money, exactly two decimals. Non-numeric input (blank, a stray label)
 // is emitted escaped so a mistyped column type never eats data. The fraction
@@ -496,6 +513,11 @@ static const char *report_format_number(const char *v, bool money) {
     bool plain = true;
     for (size_t i = 0; i < int_len; ++i) {
         if (p[i] < '0' || p[i] > '9') { plain = false; break; }
+    }
+    if (plain && dot) {
+        for (const char *q = dot + 1; *q; ++q) {
+            if (*q < '0' || *q > '9') { plain = false; break; }
+        }
     }
     String_Builder sb = {0};
     if (!plain) {
@@ -871,7 +893,8 @@ bool report_build_html(const Report_Def *rep, String_Builder *out,
             if (is_num[ci]) has_num = true;
         }
 
-        while (sql_step(&stmt) == SQL_ROW) {
+        Sql_Step rc;
+        while ((rc = sql_step(&stmt)) == SQL_ROW) {
             for (int ci = 0; ci < ncols; ++ci) {
                 const char *v = sql_col_text(&stmt, ci);
                 Report_Col_Type t = report_col_type(rep, ci);
@@ -890,6 +913,10 @@ bool report_build_html(const Report_Def *rep, String_Builder *out,
             ++n_rows;
         }
         sql_finalize(&stmt);
+        if (rc != SQL_DONE) {
+            ok = false;
+            goto done;
+        }
 
         // A bold totals row reads the sum of every numeric column (money to 2
         // decimals); text/date cells in that row stay empty (the template
@@ -916,9 +943,9 @@ bool report_build_html(const Report_Def *rep, String_Builder *out,
     // data rows and the bold totals row. Zebra/grid/dark-header are
     // presentational bgcolor attributes because CSS backgrounds + borders do
     // not survive the html->FODT import.
-String_Builder *sb = out;
+    String_Builder *sb = out;
 #define CELL(ri, ci) (cells.items[(size_t)(ri) * (size_t)ncols + (size_t)(ci)])
-#include "build/h_to_html/report/doc.h"
+#   include "build/h_to_html/report/doc.h"
 #undef CELL
     // report_convert() runs strlen() on this buffer, and a String_Builder
     // is NOT NUL-terminated by default -- without this the read runs past
@@ -1014,7 +1041,7 @@ static bool report_patch_a4(const char *path) {
                    "fo:page-height=\"11in\"", "fo:page-height=\"29.7cm\"");
     sb_append_buf(&out2, "", 1);
     bool ok = false;
-    FILE *f = fopen(path, "we");
+    FILE *f = fopen(path, "wb");
     if (f && out2.count > 1
         && fwrite(out2.items, 1, out2.count - 1, f) == out2.count - 1) {
         ok = true;
@@ -1043,13 +1070,13 @@ static void sb_append_odf_text(String_Builder *sb, const char *s) {
     if (!s) return;
     for (const char *p = s; *p; ++p) {
         switch (*p) {
-        case '&':  sb_append_cstr(sb, "&amp;"); break;
-        case '<':  sb_append_cstr(sb, "&lt;"); break;
-        case '>':  sb_append_cstr(sb, "&gt;"); break;
-        case '"':  sb_append_cstr(sb, "&quot;"); break;
-        case '\'': sb_append_cstr(sb, "&apos;"); break;
+        case '&':  sb_append_cstr(sb, "&amp;");               break;
+        case '<':  sb_append_cstr(sb, "&lt;");                break;
+        case '>':  sb_append_cstr(sb, "&gt;");                break;
+        case '"':  sb_append_cstr(sb, "&quot;");              break;
+        case '\'': sb_append_cstr(sb, "&apos;");              break;
         case '\n': sb_append_cstr(sb, "<text:line-break/>"); break;
-        default:   sb_append_buf(sb, p, 1); break;
+        default:   sb_append_buf(sb, p, 1);                   break;
         }
     }
 }
@@ -1141,9 +1168,7 @@ static bool report_fodt_decorate(const char *path, const Report_Def *rep,
         struct tm tm_buf;
         localtime_r(&now, &tm_buf);
         strftime(when, sizeof when, "%Y-%m-%d %H:%M", &tm_buf);
-        snprintf(right_hdr, sizeof right_hdr,
-                 tr("report.hdr.right_fmt",
-                    "ថ្ងៃទាញយក: %s · ចំនួនស៊េរី: %zu"), when, n_rows);
+        report_format_right_hdr(right_hdr, sizeof(right_hdr), when, n_rows);
     }
     Report_Chrome ch = report_chrome(rep);
     bool chrome_on = report_has_element(rep, REPORT_EL_CHROME);
@@ -1232,7 +1257,7 @@ void *report_convert(const Report_Def *rep, size_t n_rows, const char *html,
     snprintf(html_path, sizeof html_path, "%s/report.html", dir);
     snprintf(out_path, sizeof out_path, "%s/report.%s", dir, ext);
 
-    FILE *f = fopen(html_path, "we");
+    FILE *f = fopen(html_path, "wb");
     if (!f || fwrite(html, 1, strlen(html), f) != strlen(html)) {
         if (f) fclose(f);
         nob_log(NOB_ERROR, "report_convert: cannot write %s", html_path);

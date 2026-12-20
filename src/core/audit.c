@@ -245,7 +245,8 @@ bool audit_log_as(db_t *db, Serve_Context *sc,
                   const char *table, const char *record_id,
                   const char *action, const char *old_values,
                   const char *new_values, const char *severity) {
-    if (!db || !table || !action) return false;
+    if (!db || !sc || !table || !action) return false;
+    if (!actor_role) actor_role = "";
 
     String_View req = sb_to_sv(sc->request);
     String_View body = sb_to_sv(sc->body);

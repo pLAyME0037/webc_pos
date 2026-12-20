@@ -20,7 +20,9 @@ static const char *sidebar_avatar_html(const Auth_User *au) {
             "\" alt=\"\" class=\"h-10 w-10 rounded-full object-cover shrink-0%s\">",
             ring));
         sb_append_null(&sb);
-        return temp_strdup(sb.items);
+        const char *out = temp_strdup(sb.items);
+        sb_free(sb);
+        return out;
     }
     const char *name = (au && au->name && au->name[0]) ? au->name : "";
     char initial[8] = {0};
@@ -32,11 +34,20 @@ static const char *sidebar_avatar_html(const Auth_User *au) {
         else if ((p[0] & 0xF8) == 0xF0) n = 4;
         memcpy(initial, name, n < sizeof(initial) ? n : sizeof(initial) - 1);
     }
-    return temp_sprintf(
+    String_Builder init_sb = {0};
+    if (initial[0]) {
+        sb_append_html_escaped(&init_sb, initial);
+    } else {
+        sb_append_cstr(&init_sb, "?");
+    }
+    sb_append_null(&init_sb);
+    const char *out = temp_sprintf(
         "<span class=\"h-10 w-10 rounded-full shrink-0 inline-flex"
         " items-center justify-center text-sm font-semibold"
         " cat:bg-gray-400 cat:text-gray-600%s\">%s</span>",
-        ring, initial[0] ? initial : "?");
+        ring, init_sb.items);
+    sb_free(init_sb);
+    return out;
 }
 
 void render_page_header(String_Builder *sb,

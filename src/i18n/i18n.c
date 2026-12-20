@@ -204,7 +204,17 @@ void serve_lang_set(Serve_Context *sc) {
     const char *to = "/";
     if (back.count > 1 && back.data[0] == '/'
         && back.data[1] != '/' && back.data[1] != '\\') {
-        to = temp_sprintf("%.*s", (int) back.count, back.data);
+        bool clean = true;
+        for (size_t i = 0; i < back.count; ++i) {
+            unsigned char ch = (unsigned char)back.data[i];
+            if (ch < 0x20 || ch == 0x7f) {
+                clean = false;
+                break;
+            }
+        }
+        if (clean) {
+            to = temp_sprintf("%.*s", (int) back.count, back.data);
+        }
     }
 
     i18n_resolve();

@@ -365,7 +365,7 @@ static bool stock_move_impl(const char *forced_ledger_id,
                                          desc, who, jl, 2, jerr,
                                          sizeof jerr);
         if (jr == JOURNAL_VIOLATION) {
-            snprintf(err, err_sz, "stock move journal: %s", jerr);
+            if (err && err_sz) snprintf(err, err_sz, "stock move journal: %s", jerr);
             return false;
         }
         if (jr == JOURNAL_NO_PERIOD) {

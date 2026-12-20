@@ -3,14 +3,16 @@
     <!-- workspace header: greeting + date + role chip + quick actions -->
     <div class="flex flex-wrap items-end justify-between gap-2">
         <div>
-            <h2 class="text-xl font-bold cat:text-gray-700"><c> STR(ws->greeting); </c></h2>
+            <h2 class="text-xl font-bold cat:text-gray-700">
+                <c> ESCAPED(ws->greeting); </c>
+            </h2>
             <p class="text-xs cat:text-gray-600 mt-0.5">
                 <c> STR(ws->date_human); </c> · <c> STR(ws->workspace); </c>
             </p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
             <span class="px-2 py-1.5 text-xs font-semibold border <c> STR(ws->role_cls); </c>">
-                <c> STR(ws->role_label); </c>
+                <c> ESCAPED(ws->role_label); </c>
             </span>
             <c> if (ws->kind == 0) { </c>
             <a href="/pos/sale"

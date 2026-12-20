@@ -93,9 +93,9 @@ void crud_rows_free(Crud_Rows *rows) {
 
 bool crud_form_options_load(db_t *db, const Crud_Module *mod, Crud_Form_Options *fopts) {
     bool result = true;
-
     fopts->items = calloc(mod->column_count, sizeof(Crud_Options));
     if (!fopts->items) return_defer(false);
+    fopts->count = mod->column_count;
 
     for (size_t i = 0; i < mod->column_count; ++i) {
         const Crud_Column *col = &mod->columns[i];
@@ -129,6 +129,9 @@ defer:
 
 void crud_form_options_free(Crud_Form_Options *fopts) {
     if (fopts->items) {
+        for (size_t i = 0; i < fopts->count; ++i) {
+            free(fopts->items[i].items);
+        }
         free(fopts->items);
     }
     memset(fopts, 0, sizeof(*fopts));

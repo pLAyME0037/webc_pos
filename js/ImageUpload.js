@@ -251,7 +251,7 @@ function iuShowPreview(state, url) {
 }
 
 function iuReset(state) {
-    if (state.url && state.url !== url && state.url.startsWith('blob:')) {
+    if (state.url && state.url.startsWith('blob:')) {
         URL.revokeObjectURL(state.url);
     }
     state.url = null;

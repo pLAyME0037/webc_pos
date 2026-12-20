@@ -267,8 +267,8 @@ def probe_no_auth_bypass(t, c):
         loc = hdr.get("Location", "")
         # A successful login redirects into the app; a rejected one stays.
         t.chk(f"login SQLi inert ({payload[:14]!r})",
-              (st, loc in ("/", "/dashboard", "/notes")),
-              (303, False))
+              (st, loc in ("/", "/dashboard", "/notes"), "webc_sid" in c.cookies),
+              (200, False, False))
 
 
 def probe_search_is_literal(t, c, base_path, col_param):

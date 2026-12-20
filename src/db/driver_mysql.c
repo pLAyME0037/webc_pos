@@ -127,6 +127,11 @@ static bool mysql_drv_open(db_t *db, const char *dsn) {
         mysql_close(conn);
         return false;
     }
+    if (mysql_set_character_set(conn, "utf8mb4") != 0) {
+        snprintf(db->err, sizeof(db->err), "mysql: %s", mysql_error(conn));
+        mysql_close(conn);
+        return false;
+    }
     db->conn = conn;
     return true;
 }
@@ -185,8 +190,11 @@ static bool mysql_drv_exec_script(db_t *db, const char *script) {
         size_t len = semi ? (size_t) (semi - p) : strlen(p);
 
         if (fragment_has_stmt(p, len)) {
+            size_t mark     = temp_save();
             char *stmt_text = temp_sprintf("%.*s", (int) len, p);
-            if (!mysql_exec_raw(db, stmt_text)) return false;
+            bool ok         = mysql_exec_raw(db, stmt_text);
+            temp_rewind(mark);
+            if (!ok) return false;
             // Single statement (we split them apart): drain a possible result
             // set so the connection is ready for the next one.
             if (mysql_field_count((MYSQL *) db->conn)) {

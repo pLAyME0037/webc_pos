@@ -113,7 +113,7 @@ static uint64_t dev_watch_signature(void) {
     return hash;
 }
 
-bool dev_run_build(void) {
+int dev_run_build(void) {
     pid_t pid = fork();
     if (pid < 0) return -1;
     if (pid == 0) {

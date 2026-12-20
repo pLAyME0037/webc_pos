@@ -167,16 +167,16 @@
             </a>
             <div class="ml-3 min-w-0 nav-label">
                 <p class="text-sm font-semibold cat:text-gray-700 truncate">
-                    <c> STR(SIDEBAR_NAME); </c>
+                    <c> ESCAPED(SIDEBAR_NAME); </c>
                 </p>
                 <p class="text-xs cat:text-gray-600 truncate">
-                    <c> STR(SIDEBAR_SUB); </c>
+                    <c> ESCAPED(SIDEBAR_SUB); </c>
                 </p>
             </div>
         </div>
 
         <div class="sidebar-tooltip">
-            <c> STR(SIDEBAR_NAME); </c>
+            <c> ESCAPED(SIDEBAR_NAME); </c>
         </div>
     </div>
 

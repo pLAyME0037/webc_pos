@@ -141,7 +141,7 @@ static void schema_verified_add(const Sql_Driver *drv, const char *dsn) {
     verified_count += 1;
 }
 
-static bool webc_prepare_primary_layout(bool *symlink_hint);
+static bool webc_prepare_primary_layout(const char *db_path, bool *symlink_hint);
 static void print_symlink_note(void);
 
 static db_t *db_open_checked(const Sql_Driver *drv, const char *dsn,
@@ -217,7 +217,8 @@ static db_t *open_webc_db_raw(void) {
         }
     }
     bool symlink_hint = false;
-    if (drv && drv->meta.is_file_db && !webc_prepare_primary_layout(&symlink_hint)) {
+    if (drv && drv->meta.is_file_db
+            && !webc_prepare_primary_layout(dsn, &symlink_hint)) {
         return NULL;
     }
     return db_open_checked(drv, dsn, WEBC_DB_PATH, symlink_hint);
@@ -239,7 +240,8 @@ db_t *webc_open_db_spec(const char *spec) {
 // databases come from webc_open_db_spec(); the sqlite driver creates their
 // parent directories itself). Sets *symlink_hint when WEBC_DIR_PATH is a
 // symlink, so a later failed open can explain it.
-static bool webc_prepare_primary_layout(bool *symlink_hint) {
+static bool webc_prepare_primary_layout(const char *db_path, bool *symlink_hint) {
+    if (!db_path || !db_path[0]) return false;
     int exists = file_exists(WEBC_DIR_PATH);
     if (exists < 0) return false;
 
@@ -257,7 +259,7 @@ static bool webc_prepare_primary_layout(bool *symlink_hint) {
         const char *webc_tmp_db_path = temp_sprintf("%s.tmp", WEBC_DIR_PATH);
         if (!nob_rename(WEBC_DIR_PATH, webc_tmp_db_path)) return false;
         if (!db_mkdir_recursive(WEBC_DIR_PATH)) return false;
-        if (!nob_rename(webc_tmp_db_path, WEBC_DB_PATH)) return false;
+        if (!nob_rename(webc_tmp_db_path, db_path)) return false;
     } break;
     case FILE_SYMLINK: {
         *symlink_hint = true;

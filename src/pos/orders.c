@@ -185,17 +185,6 @@ static bool restore_order(db_t *db, String_View id) {
     return sql_exec(db, q[db->lang], SQL_SV(id));
 }
 
-static MD_Columns md_pos_payment_columns = MD_COLS_INIT(
-    { .name = "payment_method_dict_id", .label = "Method",
-      .flags = COL_TYPE_FK_SELECT | MD_COL_NULLABLE,
-      .fk_table = "dictionaries", .fk_label = "label",
-      .fk_where = "category = 'PAYMENT_METHOD'" },
-    MD_STACK("Payment",
-        MD_FIELD("applied_minor", "Amount", COL_TYPE_NUM),
-        MD_FIELD("payment_status", "Status", COL_TYPE_TEXT)
-    ),
-    { .name = "transaction_ref", .label = "Ref", .flags = COL_TYPE_TEXT | MD_COL_NULLABLE },
-);
 void serve_pos_orders(Serve_Context *sc) {
     MD_ChildTab children[] = {
         {

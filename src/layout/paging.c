@@ -31,7 +31,7 @@ static bool page_size_from_sv(String_View v, size_t *out) {
 
     errno = 0;
     char *end = NULL;
-    unsigned long long val = strtoul(buf, &end, 10);
+    unsigned long long val = strtoull(buf, &end, 10);
     if (end == buf || *end != '\0') return false;
     if (errno == ERANGE || val > (unsigned long long)SIZE_MAX) {
         *out = SIZE_MAX;

@@ -134,17 +134,15 @@ long long fifo_take(db_t *db, const char *org_unit_id, const char *product_id,
         snprintf(sg->lot_id, sizeof sg->lot_id, "%s", lots[li].id);
         sg->qty_milli = take;
         sg->unit_cost_khr = lots[li].unit;
-        sg->total_cost_khr = (lots[li].unit * take + 500) / 1000;
+        sg->total_cost_khr = (lots[li].unit*take + 500)/1000;
         ++*n_segs;
         cost += sg->total_cost_khr;
 
-        char take_s[24];
-        snprintf(take_s, sizeof take_s, "%lld", take);
         sql_stmt st = {0};
         bool ok = sql_prepare(db, dec_q[db->lang], &st)
-               && sql_bind(&st, 1, SQL_SV(sv_from_cstr(take_s)))
+               && sql_bind(&st, 1, SQL_I(take))
                && sql_bind(&st, 2, SQL_SV(sv_from_cstr(lots[li].id)))
-               && sql_bind(&st, 3, SQL_SV(sv_from_cstr(take_s)))
+               && sql_bind(&st, 3, SQL_I(take))
                && sql_final_step(&st);
         sql_finalize(&st);
         if (!ok) {

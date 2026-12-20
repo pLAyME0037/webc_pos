@@ -9,12 +9,12 @@
 #include "src/http/utils.h"
 
 static const Sql_Fields stf_fields = SQL_FIELDS_INIT(
-    { "staff_code", SQLF_TEXT },
-    { "user_id", FLD_OPT|SQLF_NULL_EMPTY },
-    { "org_unit_id", FLD_OPT|SQLF_NULL_EMPTY },
+    { "staff_code",         SQLF_TEXT },
+    { "user_id",            FLD_OPT|SQLF_NULL_EMPTY },
+    { "org_unit_id",        FLD_OPT|SQLF_NULL_EMPTY },
     { "staff_type_dict_id", FLD_OPT|SQLF_NULL_EMPTY },
-    { "hire_date", FLD_OPT|SQLF_NULL_EMPTY },
-    { "salary", FLD_OPT|SQLF_NULL_EMPTY },
+    { "hire_date",          FLD_OPT|SQLF_NULL_EMPTY },
+    { "salary",             FLD_OPT|SQLF_NULL_EMPTY },
 );
 
 MD_Columns md_staff_columns = MD_COLS_INIT(
@@ -73,36 +73,16 @@ static bool update_staff_member(db_t *db, String_View *values, size_t count,
     // Every set is COALESCE: fields missing from a view's body (type,
     // hire_date, salary) keep their stored values; the two fk opts come
     // from body (master) or query (child) -- both carry the same value.
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE staff SET "
-                         "staff_code = COALESCE(NULLIF(?, ''), staff_code), "
-                         "org_unit_id = COALESCE(NULLIF(?, ''), org_unit_id), "
-                         "user_id = COALESCE(NULLIF(?, ''), user_id), "
-                         "staff_type_dict_id = COALESCE(NULLIF(?, ''), "
-                         "staff_type_dict_id), "
-                         "hire_date = COALESCE(NULLIF(?, ''), hire_date), "
-                         "salary = COALESCE(?, salary) "
-                         "WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE staff SET "
-                         "staff_code = COALESCE(NULLIF(?, ''), staff_code), "
-                         "org_unit_id = COALESCE(NULLIF(?, ''), org_unit_id), "
-                         "user_id = COALESCE(NULLIF(?, ''), user_id), "
-                         "staff_type_dict_id = COALESCE(NULLIF(?, ''), "
-                         "staff_type_dict_id), "
-                         "hire_date = COALESCE(NULLIF(?, ''), hire_date), "
-                         "salary = COALESCE(?, salary) "
-                         "WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE staff SET "
-                         "staff_code = COALESCE(NULLIF($1, ''), staff_code), "
-                         "org_unit_id = COALESCE(NULLIF($2, ''), org_unit_id), "
-                         "user_id = COALESCE(NULLIF($3, ''), user_id), "
-                         "staff_type_dict_id = COALESCE(NULLIF($4, ''), "
-                         "staff_type_dict_id), "
-                         "hire_date = COALESCE(NULLIF($5, ''), hire_date), "
-                         "salary = COALESCE($6, salary) "
-                         "WHERE id = $7;",
-    };
-    return sql_exec(db, q[db->lang],
+    static const char q[] = "UPDATE staff SET "
+                            "staff_code = COALESCE(NULLIF(?, ''), staff_code), "
+                            "org_unit_id = COALESCE(NULLIF(?, ''), org_unit_id), "
+                            "user_id = COALESCE(NULLIF(?, ''), user_id), "
+                            "staff_type_dict_id = COALESCE(NULLIF(?, ''), "
+                            "staff_type_dict_id), "
+                            "hire_date = COALESCE(NULLIF(?, ''), hire_date), "
+                            "salary = COALESCE(?, salary) "
+                            "WHERE id = ?;";
+    return sql_exec(db, q,
         SQL_SV(values[0]),
         sql_null_if_empty(values[2]),
         sql_null_if_empty(values[1]),
@@ -113,25 +93,15 @@ static bool update_staff_member(db_t *db, String_View *values, size_t count,
 }
 
 static bool soft_delete_staff_member(db_t *db, String_View id) {
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE staff "
+    static const char q[] = "UPDATE staff "
                          "SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
-                         "WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE staff SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE staff SET deleted_at = now() WHERE id = $1;",
-    };
-    return sql_exec(db, q[db->lang],
-        SQL_SV(id));
+                         "WHERE id = ?;";
+    return sql_exec(db, q, SQL_SV(id));
 }
 
 static bool restore_staff_member(db_t *db, String_View id) {
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE staff SET deleted_at = NULL WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE staff SET deleted_at = NULL WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE staff SET deleted_at = NULL WHERE id = $1;",
-    };
-    return sql_exec(db, q[db->lang],
-        SQL_SV(id));
+    static const char q[] = "UPDATE staff SET deleted_at = NULL WHERE id = ?;";
+    return sql_exec(db, q, SQL_SV(id));
 }
 
 void serve_pos_staff(Serve_Context *sc) {

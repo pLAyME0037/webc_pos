@@ -127,7 +127,7 @@ static bool expand_token_with_arg(const Sql_Driver *drv,
     }
     if (tok_eq(name, nlen, "TODAY_LTE")) {
         if (is_mysql) sb_appendf(out, "CURDATE() <= %.*s", (int) alen, arg);
-        else if (is_pg) sb_appendf(out, "(CURRENT_DATE - (%.*s)::date)", (int)alen, arg);
+        else if (is_pg) sb_appendf(out, "CURRENT_DATE <= (%.*s)::date", (int)alen, arg);
         else sb_appendf(out, "julianday('now') <= julianday(%.*s)", (int) alen, arg);
         return true;
     }

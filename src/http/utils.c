@@ -16,6 +16,7 @@ static int hex_to_int(char c) {
 
 static String_View url_decode(String_View encoded) {
     char *out = (char *)nob_temp_alloc(encoded.count + 1);
+    if (!out) return (String_View) {0};
     size_t j = 0;
     for (size_t i = 0; i < encoded.count; ++i) {
         if (encoded.data[i] == '%' && i + 2 < encoded.count) {

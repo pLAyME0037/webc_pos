@@ -77,7 +77,27 @@
   </a>
   <c> } </c>
   <span class="cat:text-gray-500">
-    <c> STR(temp_sprintf(tr("shop.pager", "missing translation %d/%d"), page, pages)); </c>
+    <c>
+      const char *pg_fmt = tr("shop.pager", "missing translation %d/%d");
+      char p_cur[24], p_all[24];
+      snprintf(p_cur, sizeof(p_cur), "%d", page);
+      snprintf(p_all, sizeof(p_all), "%d", pages);
+      int pg_slot = 0;
+      for (const char *pp = pg_fmt; *pp; ) {
+          if (pp[0] == '%' && pp[1] == 'd') {
+              if (pg_slot == 0) {
+                  sb_append_html_escaped(sb, p_cur);
+              } else {
+                  sb_append_html_escaped(sb, p_all);
+              }
+              ++pg_slot;
+              pp += 2;
+          } else {
+              sb_append_html_escaped_buf(sb, pp, 1);
+              ++pp;
+          }
+      }
+    </c>
   </span>
   <c> if (page < pages) {</c>
     <a href="<c> ESCAPED(shop_list_query(cat, q, page + 1)); </c>"

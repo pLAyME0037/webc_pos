@@ -174,6 +174,8 @@ int build_bundle(bool *changed) {
         { .file_path = "./js/ImageUpload.js" },
         { .file_path = "./js/sidebarSwitcher.js" },
         { .file_path = "./js/themeSwitcher.js" },
+        { .file_path = "./js/ProductGallery.js" },
+        { .file_path = "./js/ReportSheets.js" },
         { .file_path = "./resource/geo_admin.tsv" },
         { .file_path = "./seeds/baseline.sqlite3.sql" },
         { .file_path = "./seeds/baseline.mysql.sql" },

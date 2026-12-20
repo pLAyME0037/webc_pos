@@ -424,8 +424,8 @@ void coroutine_wake_up(size_t id) {
     // @speed coroutine_wake_up is linear
     for (size_t i = 0; i < asleep.count; ++i) {
         if (asleep.items[i] == id) {
-            da_remove_unordered(&asleep, id);
-            da_remove_unordered(&polls, id);
+            da_remove_unordered(&asleep, i);
+            da_remove_unordered(&polls, i);
             da_append(&active, id);
             return;
         }

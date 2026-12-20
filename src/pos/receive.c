@@ -5,8 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "src/platform/platform.h"
 
+#include "src/platform/platform.h"
 #include "third_party/nob/nob.h"
 #include "src/auth/auth.h"
 #include "src/core/webc_template.h"
@@ -33,7 +33,7 @@
 static bool receive_po_open(const char *status) {
     return status
         && (!strcmp(status, "APPROVED")
-            || !strcmp(status, "PARTIAL_RECEIVED"));
+        || !strcmp(status, "PARTIAL_RECEIVED"));
 }
 
 // Friendly status page (message + back link) for the confirm handler's
@@ -46,7 +46,7 @@ static void receive_msg_page(Serve_Context *sc, int status, const char *msg) {
     sb_append_cstr(sb, "<section class=\"px-4 py-3 max-w-3xl\">"
                        "<p class=\"text-sm text-red-600 dark:text-red-400 "
                        "mb-2\">");
-    sb_append_cstr(sb, msg);
+    sb_append_html_escaped(sb, msg);
     sb_append_cstr(sb, "</p>"
                        "<a class=\"text-indigo-600 hover:underline "
                        "font-medium\" href=\"/pos/receive\">");
@@ -131,7 +131,7 @@ void serve_pos_receive(Serve_Context *sc) {
         sb_append_cstr(sb, "</span>"
             "<span class=\"px-1.5 py-0.5 text-xs font-medium "
             "cat:bg-gray-200 rounded\">");
-        sb_append_cstr(sb, status);
+        sb_append_html_escaped(sb, status);
         sb_append_cstr(sb, "</span></div>");
 
         if (!open) {
@@ -156,7 +156,7 @@ void serve_pos_receive(Serve_Context *sc) {
         }
         sb_append_cstr(sb,
             "<form method=\"POST\" action=\"/pos/receive/");
-        sb_append_sv(sb, po);
+        sb_append_html_escaped_buf(sb, po.data, po.count);
         sb_append_cstr(sb,
             "/confirm\">"
             "<table class=\"w-full text-left border-collapse text-sm\">"

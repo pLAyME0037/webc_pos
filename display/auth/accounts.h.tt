@@ -44,7 +44,19 @@
                 const Acct_Row *a = &accts[i]; </c>
             <li class="flex items-center gap-3 px-3 py-2.5">
                 <span class="h-9 w-9 rounded-full cat:bg-gray-400 cat:text-gray-600 inline-flex items-center justify-center text-base font-semibold shrink-0">
-                    <c> ESCAPED(a->name[0] ? temp_sprintf("%c", a->name[0]) : "?"); </c>
+                    <c>
+                        char ini[8] = {0};
+                        if (a->name[0]) {
+                            const unsigned char *np = (const unsigned char *)a->name;
+                            size_t nlen = 1;
+                            if ((np[0] & 0xE0) == 0xC0) nlen = 2;
+                            else if ((np[0] & 0xF0) == 0xE0) nlen = 3;
+                            else if ((np[0] & 0xF8) == 0xF0) nlen = 4;
+                            if (nlen >= sizeof(ini)) nlen = sizeof(ini) - 1;
+                            memcpy(ini, a->name, nlen);
+                        }
+                        ESCAPED(ini[0] ? ini : "?");
+                    </c>
                 </span>
                 <div class="min-w-0 flex-1">
                     <div class="text-base cat:text-gray-700 truncate">

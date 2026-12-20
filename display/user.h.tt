@@ -105,60 +105,51 @@
         <c> if (users.count != 0) { </c>
             <c> for (size_t i = 0; i < users.count; ++i) { </c>
             <tr class="cat:hover:bg-gray-300 transition-colors">
-                <div class="flex flex-col gap-1 items-start">
-                    <td data-label="#" class="px-6 py-4 whitespace-nowrap  text-left">
-                        <c> STR(users.items[i].id) </c>
-                    </td>
-                </div>
-                <div class="flex flex-col gap-1 items-center">
-                    <td data-label="Profile" class="px-6 py-4 whitespace-nowrap text-left">
-                        <c> const char *pp = users.items[i].profile_pic; bool has_pic = pp != NULL && pp[0] != '\0'; </c>
-                        <div class="w-10 h-10 relative rounded-full ring-4 cat:ring-gray-100 shadow-sm cat:bg-gray-200 group">
-                            <img src="<c> if (has_pic) { STR(pp); } else { nob_sb_append_cstr(sb, "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='15' r='7' fill='%237F9CF5'/%3E%3Cpath d='M6 36c0-8 6-13 14-13s14 5 14 13' fill='%237F9CF5'/%3E%3C/svg%3E"); } </c>"
-                                 alt="<c> ESCAPED(users.items[i].profile_pic) </c>"
-                                 class="w-full h-full rounded-full object-cover transition-opacity duration-300 opacity-50">
-                        </div>
-                    </td>
-                </div>
-                <div class="flex flex-col gap-1 items-center">
-                    <td data-label="Name" class="px-6 py-4 whitespace-nowrap  text-left">
-                        <c> ESCAPED(users.items[i].name) </c>
-                    </td>
-                </div>
-                <div class="flex flex-col gap-1 items-center">
-                    <td data-label="Username" class="px-6 py-4 whitespace-nowrap  text-left">
-                        <c> ESCAPED(users.items[i].username) </c>
-                    </td>
-                </div>
-                <div class="flex flex-col gap-1 items-end">
-                    <td data-label="Email" class="px-6 py-4 whitespace-nowrap  text-left">
-                        <c> ESCAPED(users.items[i].email) </c>
-                    </td>
-                </div>
-                <div class="flex flex-col gap-1 items-end">
-                    <td data-label="Phone" class="px-6 py-4 whitespace-nowrap  text-left">
-                        <c> ESCAPED(users.items[i].phone) </c>
-                    </td>
-                </div>
-                <div class="flex flex-col gap-1 items-end">
-                    <td data-label="Action" class="px-6 py-4 whitespace-nowrap text-left">
-                        <a href="/users/<c> STR(users.items[i].id); </c>/edit"
-                           class="mr-2 px-2 py-1 rounded text-xs bg-amber-500 hover:bg-amber-600 text-white">
-                            Edit
-                        </a>
-                        <form method="POST" action="/users/<c> STR(users.items[i].id); </c>/delete" class="inline">
-                            <button type="submit"
-                                    class="px-2 py-1 rounded text-xs bg-red-500 hover:bg-red-600 text-white">
-                                Delete
-                            </button>
-                        </form>
-                    </td>
-                </div>
+                <td data-label="#" class="px-6 py-4 whitespace-nowrap text-left">
+                    <c> STR(users.items[i].id) </c>
+                </td>
+                <td data-label="Profile" class="px-6 py-4 whitespace-nowrap text-left">
+                    <c> const char *pp = users.items[i].profile_pic; bool has_pic = pp != NULL && pp[0] != '\0'; </c>
+                    <div class="w-10 h-10 relative rounded-full ring-4 cat:ring-gray-100 shadow-sm cat:bg-gray-200 group">
+                        <img src="<c>
+                                  if (has_pic) {
+                                      STR(pp);
+                                  } else { 
+                                      nob_sb_append_cstr(sb, "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='15' r='7' fill='%237F9CF5'/%3E%3Cpath d='M6 36c0-8 6-13 14-13s14 5 14 13' fill='%237F9CF5'/%3E%3C/svg%3E"); 
+                                  } </c>"
+                             alt="<c> ESCAPED(users.items[i].profile_pic) </c>"
+                             class="w-full h-full rounded-full object-cover transition-opacity duration-300 opacity-50">
+                    </div>
+                </td>
+                <td data-label="Name" class="px-6 py-4 whitespace-nowrap  text-left">
+                    <c> ESCAPED(users.items[i].name) </c>
+                </td>
+                <td data-label="Username" class="px-6 py-4 whitespace-nowrap  text-left">
+                    <c> ESCAPED(users.items[i].username) </c>
+                </td>
+                <td data-label="Email" class="px-6 py-4 whitespace-nowrap  text-left">
+                    <c> ESCAPED(users.items[i].email) </c>
+                </td>
+                <td data-label="Phone" class="px-6 py-4 whitespace-nowrap  text-left">
+                    <c> ESCAPED(users.items[i].phone) </c>
+                </td>
+                <td data-label="Action" class="px-6 py-4 whitespace-nowrap text-left">
+                    <a href="/users/<c> STR(users.items[i].id); </c>/edit"
+                       class="mr-2 px-2 py-1 rounded text-xs bg-amber-500 hover:bg-amber-600 text-white">
+                        Edit
+                    </a>
+                    <form method="POST" action="/users/<c> STR(users.items[i].id); </c>/delete" class="inline">
+                        <button type="submit"
+                                class="px-2 py-1 rounded text-xs bg-red-500 hover:bg-red-600 text-white">
+                            Delete
+                        </button>
+                    </form>
+                </td>
             </tr>
             <c> } </c>
         <c> } else { </c>
             <tr>
-                <td colspan=""
+                <td colspan="7"
                     class="px-6 py-12 text-center cat:text-gray-500">
                     <div class="flex flex-col items-center justify-center">
                         <svg class="w-12 h-12 cat:text-gray-500 mb-3"

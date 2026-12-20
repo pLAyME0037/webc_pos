@@ -64,6 +64,7 @@ typedef struct {
 // COL_FK_SELECT columns; others are empty.
 typedef struct {
     Crud_Options *items; // length = mod->column_count
+    size_t        count;
 } Crud_Form_Options;
 
 bool crud_rows_load(db_t *db, const Crud_Module *mod, int id, Crud_Rows *rows);

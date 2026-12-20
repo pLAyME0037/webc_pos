@@ -40,18 +40,12 @@ static bool sqlite_drv_open(db_t *db, const char *dsn) {
     //   busy_timeout 5000ms: wait instead of failing a write that briefly
     //   collides with another connection's transaction (BEGIN IMMEDIATE
     //   takes the write lock up front - wiki/finance.md section 3)
-    if (sqlite3_exec(conn, "PRAGMA journal_mode = WAL;", NULL, NULL, NULL)
-            != SQLITE_OK
-        || sqlite3_exec(conn, "PRAGMA synchronous = NORMAL;", NULL, NULL, NULL)
-            != SQLITE_OK
-        || sqlite3_exec(conn, "PRAGMA foreign_keys=ON;", NULL, NULL, NULL)
-            != SQLITE_OK
-        || sqlite3_exec(conn, "PRAGMA cache_size = -2000;", NULL, NULL, NULL)
-            != SQLITE_OK
-        || sqlite3_exec(conn, "PRAGMA temp_store = 1;", NULL, NULL, NULL)
-            != SQLITE_OK
-        || sqlite3_exec(conn, "PRAGMA mmap_size = 0;", NULL, NULL, NULL)
-            != SQLITE_OK
+    if (sqlite3_exec(conn, "PRAGMA journal_mode = WAL;", NULL, NULL, NULL) != SQLITE_OK
+        || sqlite3_exec(conn, "PRAGMA synchronous = NORMAL;", NULL, NULL, NULL) != SQLITE_OK
+        || sqlite3_exec(conn, "PRAGMA foreign_keys=ON;", NULL, NULL, NULL) != SQLITE_OK
+        || sqlite3_exec(conn, "PRAGMA cache_size = -2000;", NULL, NULL, NULL) != SQLITE_OK
+        || sqlite3_exec(conn, "PRAGMA temp_store = 1;", NULL, NULL, NULL) != SQLITE_OK
+        || sqlite3_exec(conn, "PRAGMA mmap_size = 0;", NULL, NULL, NULL) != SQLITE_OK
         || sqlite3_busy_timeout(conn, 5000) != SQLITE_OK) {
         snprintf(db->err, sizeof(db->err), "%s", sqlite3_errmsg(conn));
         sqlite3_close(conn);
@@ -224,7 +218,7 @@ static bool sqlite_get_table_columns(sqlite3     *db,
                                      const char  *table,
                                      Column_List *out)
 {
-    bool result = true;
+    bool result        = true;
     sqlite3_stmt *stmt = NULL;
     String_Builder sql = {0};
 
@@ -260,12 +254,12 @@ defer:
 }
 
 static bool sqlite_restore_from_backup(sqlite3 *db, const char *bak_path) {
-    bool result = true;
-    bool attached = false;
+    bool result               = true;
+    bool attached             = false;
     sqlite3_stmt *tables_stmt = NULL;
-    String_Builder sql = {0};
-    char tables[64][128] = {0};
-    size_t tables_count = 0;
+    String_Builder sql        = {0};
+    char tables[64][128]      = {0};
+    size_t tables_count       = 0;
 
     sb_append_cstr(&sql, "ATTACH DATABASE '");
     for (const char *p = bak_path; *p; ++p) {
@@ -407,6 +401,7 @@ const Sql_Driver drv_sqlite = {
         .name           = "sqlite", 
         .dsn_prefix     = "sqlite:",
         .is_sql         = true,
+        .is_file_db     = true,
         .ph_prefix      = "?",
         .cast_text_type = "TEXT",
         .now_utc        = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",

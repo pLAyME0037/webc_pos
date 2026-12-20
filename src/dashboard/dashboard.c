@@ -237,7 +237,8 @@ static const char *const q_chart_cogs[SQL_LANG_COUNT] = {
 static const char *const q_chart_exp[SQL_LANG_COUNT] = {
     Q_DIA(
         "SELECT substr(e.entry_date, 1, 10), "
-               "COALESCE(SUM(l.base_amount_khr), 0) "
+               "COALESCE(SUM(CASE WHEN l.entry_type = 'DEBIT' "
+               "THEN l.base_amount_khr ELSE -l.base_amount_khr END), 0) "
         "FROM journal_lines l "
         "JOIN journal_entries e ON e.id = l.journal_entry_id "
         "JOIN chart_of_accounts a ON a.id = l.account_id "

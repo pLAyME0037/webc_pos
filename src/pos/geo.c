@@ -593,4 +593,5 @@ void serve_geo_villages_options(Serve_Context *sc) {
     db_close(db);
     if (!bound) { sb_free(sb); serve_error(sc, 500); return; }
     http_render_response(sc, 200, "text/html; charset=utf-8", sb_to_sv(sb));
+    sb_free(sb);
 }

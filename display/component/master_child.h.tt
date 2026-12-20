@@ -372,7 +372,6 @@
                         const char *fw_imglabel = "inline-flex items-center gap-1 px-2 py-1 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:hover:bg-gray-300 cat:text-gray-700 cursor-pointer";
                     </c>
                         <c> if (md_col_computed(fw)) { </c>
-                            // NOTE: Diagnostic
                         <c> } else if (md_col_composite(fw)) { </c>
                         <div class="flex flex-col gap-1 min-w-35">
                             <c>

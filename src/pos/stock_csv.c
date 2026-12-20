@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "third_party/nob/nob.h"
 #include "src/auth/auth.h"
@@ -12,16 +13,6 @@
 #include "src/layout/header.h"
 #include "src/pos/stock_flow.h"
 #include "src/http/utils.h"
-
-#include <time.h>
-
-// =========================================================================
-// CSV in/out for /pos/stocks (wiki/finance.md 4.1). Export pins its
-// column set; import validates every line first (line-numbered rejects),
-// then applies the clean rows in ONE transaction through stock_move() so
-// a mid-batch failure rolls the whole batch back. Design notes live in
-// stock_csv.h.
-// =========================================================================
 
 const char *POS_STOCKS_TOOLBAR =
     "<div class=\"mb-3 flex flex-wrap items-center gap-2 text-sm\">"
@@ -304,6 +295,7 @@ void serve_pos_stocks_movements_csv(Serve_Context *sc) {
         sb_appendf(&sql, " AND substr(CAST(l.created_at AS %s), 1, 10) <= ?", cast_t);
     }
     sb_append_cstr(&sql, " ORDER BY l.created_at, l.id;");
+    sb_append_null(&sql);
 
     String_Builder sb = {0};
     sb_append_cstr(&sb,
@@ -1093,16 +1085,21 @@ void serve_pos_stocks_import_batch(Serve_Context *sc) {
             "<div class=\"mb-3 px-3 py-2 cat:bg-yellow cat:text-gray-50 text-sm "
             "font-semibold\">Staged - waiting for a checker.</div>");
     } else if (!strcmp(b.status, "applied")) {
-        sb_appendf(sb,
+        sb_append_cstr(sb,
             "<div class=\"mb-3 px-3 py-2 cat:bg-green cat:text-gray-50 text-sm "
-            "font-semibold\">Applied by %s at %s.</div>",
-            b.checker_name, b.applied_at);
+            "font-semibold\">Applied by ");
+        sb_append_html_escaped(sb, b.checker_name);
+        sb_append_cstr(sb, " at ");
+        sb_append_html_escaped(sb, b.applied_at);
+        sb_append_cstr(sb, ".</div>");
     } else {
-        sb_appendf(sb,
+        sb_append_cstr(sb,
             "<div class=\"mb-3 px-3 py-2 cat:bg-red cat:text-gray-50 text-sm "
-            "font-semibold\">Rejected by %s at %s - nothing was applied."
-            "</div>",
-            b.checker_name, b.checked_at);
+            "font-semibold\">Rejected by ");
+        sb_append_html_escaped(sb, b.checker_name);
+        sb_append_cstr(sb, " at ");
+        sb_append_html_escaped(sb, b.checked_at);
+        sb_append_cstr(sb, " - nothing was applied.</div>");
     }
 
     sb_append_cstr(sb,

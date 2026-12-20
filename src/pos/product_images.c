@@ -72,8 +72,8 @@ static bool update_product_image(db_t *db, String_View *values, size_t count,
 
 static bool soft_delete_product_image(db_t *db, String_View id) {
     static const char q[] = "UPDATE product_images "
-                            "SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
-                           "WHERE id = ?;";
+                            "SET deleted_at = @NOW_UTC "
+                            "WHERE id = ?;";
     return sql_exec(db, q, SQL_SV(id));
 }
 

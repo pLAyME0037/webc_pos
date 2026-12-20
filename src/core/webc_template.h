@@ -261,7 +261,7 @@ bool md_restore_cascade(db_t *db, const char *table, String_View id);
         if (!db) { serve_error(sc, 500); return; }                          \
         if (!sql_txn_begin(db)) {                                           \
             db_close(db);                                                   \
-            serve_error(sc, 404);                                           \
+            serve_error(sc, 500);                                           \
             return;                                                         \
         }                                                                   \
         const char *audit_tbl = audit_table_for_plural(#plural);            \
@@ -338,7 +338,7 @@ bool md_restore_cascade(db_t *db, const char *table, String_View id);
         if (!db) { serve_error(sc, 500); return; }                        \
         if (!sql_txn_begin(db)) {                                         \
             db_close(db);                                                 \
-            serve_error(sc, 404);                                         \
+            serve_error(sc, 500);                                         \
             return;                                                       \
         }                                                                 \
         const char *audit_tbl = audit_table_for_plural(#plural);          \
@@ -374,7 +374,7 @@ bool md_restore_cascade(db_t *db, const char *table, String_View id);
         if (!db) { serve_error(sc, 500); return; }                          \
         if (!sql_txn_begin(db)) {                                           \
             db_close(db);                                                   \
-            serve_error(sc, 404);                                           \
+            serve_error(sc, 500);                                           \
             return;                                                         \
         }                                                                   \
         const char *audit_tbl = audit_table_for_plural(#plural);            \
@@ -408,7 +408,7 @@ bool md_restore_cascade(db_t *db, const char *table, String_View id);
         if (!db) { serve_error(sc, 500); return; }                          \
         if (!sql_txn_begin(db)) {                                           \
             db_close(db);                                                   \
-            serve_error(sc, 404);                                           \
+            serve_error(sc, 500);                                           \
             return;                                                         \
         }                                                                   \
         const char *audit_tbl = audit_table_for_plural(#plural);            \

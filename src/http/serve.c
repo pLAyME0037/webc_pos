@@ -590,6 +590,7 @@ const char *http_reason_phrase_by_status_code(int status_code) {
         [404] = "Not Found",
         [405] = "Method Not Allowed",
         [408] = "Request Time-out",
+        [409] = "Conflict",
         [413] = "Payload Too Large",
         [500] = "Internal Server Error",
         [501] = "Not Implemented",
@@ -650,8 +651,19 @@ void http_render_redirect(Serve_Context *sc,
                           const char    *location)
 {
     String_Builder *response = &sc->response;
+    const char *safe_loc = "/";
+    if (location && location[0]) {
+        bool clean = true;
+        for (const unsigned char *p = (const unsigned char *)location; *p; ++p) {
+            if (*p < 0x20 || *p == 0x7f) {
+                clean = false;
+                break;
+            }
+        }
+        if (clean) safe_loc = location;
+    }
     sb_append_cstr(response, temp_sprintf("HTTP/1.1 %d %s\r\n", status_code, http_reason_phrase_by_status_code(status_code)));
-    sb_append_cstr(response, temp_sprintf("Location: %s\r\n", location));
+    sb_append_cstr(response, temp_sprintf("Location: %s\r\n", safe_loc));
     sb_append_buf(response, sc->cookie_headers.items, sc->cookie_headers.count);
     sb_append_cstr(response, "Content-Length: 0\r\n");
     sb_append_cstr(response, "Connection: close\r\n");
@@ -667,6 +679,10 @@ const char *http_redirect_target(Serve_Context *sc, const char *fallback) {
         && target.data[0] == '/'
         && target.data[1] != '/'
         && target.data[1] != '\\') {
+        for (size_t i = 0; i < target.count; ++i) {
+            unsigned char ch = (unsigned char)target.data[i];
+            if (ch < 0x20 || ch == 0x7f) return fallback;
+        }
         return temp_sprintf("%.*s", (int)target.count, target.data);
     }
     return fallback;
@@ -776,6 +792,7 @@ void serve_ok(Serve_Context *sc) {
     String_Builder resp = {0};
     sb_append_cstr(&resp, "{\"ok\":true}");
     http_render_response(sc, 200, "application/json", sb_to_sv(resp));
+    sb_free(resp);
 }
 
 void sb_append_json_escaped(String_Builder *sb, const char *s) {

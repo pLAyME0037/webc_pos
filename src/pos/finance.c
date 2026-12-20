@@ -189,20 +189,20 @@ void serve_pos_finance_periods(Serve_Context *sc) {
         sb_append_cstr(sb, "<tr class=\"border-b cat:border-gray-300 "
                            "\">"
                            "<td class=\"px-3 py-1.5\">");
-        sb_append_cstr(sb, code_s);
+        sb_append_html_escaped(sb, code_s);
         sb_append_cstr(sb, "</td><td class=\"px-3 py-1.5\">");
-        sb_append_cstr(sb, start_s);
+        sb_append_html_escaped(sb, start_s);
         sb_append_cstr(sb, "</td><td class=\"px-3 py-1.5\">");
-        sb_append_cstr(sb, end_s);
+        sb_append_html_escaped(sb, end_s);
         sb_append_cstr(sb, "</td><td class=\"px-3 py-1.5\">");
-        sb_append_cstr(sb, status_txt);
+        sb_append_html_escaped(sb, status_txt);
         sb_append_cstr(sb, "</td><td class=\"px-3 py-1.5\">");
-        sb_append_cstr(sb, locked_s);
+        sb_append_html_escaped(sb, locked_s);
         sb_append_cstr(sb, "</td><td class=\"px-3 py-1.5\">");
         if (open && pid) {
             sb_append_cstr(sb, "<form method=\"POST\" "
                                "action=\"/pos/finance/periods/");
-            sb_append_cstr(sb, pid);
+            sb_append_html_escaped(sb, pid);
             sb_append_cstr(sb, "/lock\" class=\"inline\">"
                                "<button type=\"submit\" "
                                "class=\"px-2 py-1.5 font-medium "

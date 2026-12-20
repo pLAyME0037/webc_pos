@@ -4,18 +4,17 @@
 #include "src/core/webc_template.h"
 #include "src/db/db.h"
 #include "src/http/utils.h"
+
 enum {
     ITC_KIND, ITC_RAW_PAYLOAD, ITC_USER_ID, ITC_CUSTOMER_ID,
     ITC_COUNT
 };
 
 static const Sql_Fields itc_fields = SQL_FIELDS_INIT(
-
     [ITC_KIND]        = { "kind",        SQLF_INT0 },
     [ITC_RAW_PAYLOAD] = { "raw_payload", SQLF_TEXT },
     [ITC_USER_ID]     = { "user_id",     FLD_OPT|SQLF_NULL_EMPTY },
     [ITC_CUSTOMER_ID] = { "customer_id", FLD_OPT|SQLF_NULL_EMPTY },
-
 );
 
 // =========================================================================
@@ -72,11 +71,11 @@ static bool update_interaction(db_t *db, String_View *values, size_t count,
     // Resync the edge row from the stored (COALESCEd) kind on every
     // dialect: trg_customer_interactions_edge_update is gone (Phase 5).
     static const char del[] = "DELETE FROM customer_interaction_kinds "
-                         "WHERE interaction_id = ?;";
-    static const char add[] = "INSERT OR IGNORE INTO customer_interaction_kinds "
-                         "(interaction_id, kind) "
-                         "SELECT id, kind FROM customer_interactions "
-                         "WHERE id = ?;";
+                              "WHERE interaction_id = ?;";
+    static const char add[] = "@INSERT_IGNORE INTO customer_interaction_kinds "
+                              "(interaction_id, kind) "
+                              "SELECT id, kind FROM customer_interactions "
+                              "WHERE id = ?@ON_CONFLICT_IGNORE;";
     if (!sql_exec(db, del, SQL_SV(id))) return false;
     if (!sql_exec(db, add, SQL_SV(id))) return false;
     return true;
@@ -84,8 +83,8 @@ static bool update_interaction(db_t *db, String_View *values, size_t count,
 
 static bool soft_delete_interaction(db_t *db, String_View id) {
     static const char q[] = "UPDATE customer_interactions "
-                         "SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
-                         "WHERE id = ?;";
+                            "SET deleted_at = @NOW_UTC "
+                            "WHERE id = ?;";
     return sql_exec(db, q, SQL_SV(id));
 }
 

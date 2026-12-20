@@ -867,14 +867,21 @@ static void md_append_col_search(String_Builder *cond, db_t *db,
                                  const char *table_name,
                                  const MD_Column *col, int *n)
 {
-    if (md_id_backed(col) && col->fk_label != NULL) {
+    bool plain_fk_lbl = col->fk_label != NULL
+        && strchr(col->fk_label, '(') == NULL
+        && strchr(col->fk_label, ' ') == NULL;
+    if (md_id_backed(col) && plain_fk_lbl) {
         sb_append_cstr(cond, "(");
         md_append_like_cast(cond, db, col->name);
         sb_append_cstr(cond, "? ESCAPE '!'");
         ++*n;
         sb_append_cstr(cond, " OR EXISTS (SELECT 1 FROM ");
         sb_append_cstr(cond, col->fk_table);
-        sb_append_cstr(cond, " mdq WHERE mdq.deleted_at IS NULL AND mdq.id = ");
+        sb_append_cstr(cond, " mdq WHERE ");
+        if (!col->fk_no_soft_delete) {
+            sb_append_cstr(cond, "mdq.deleted_at IS NULL AND ");
+        }
+        sb_append_cstr(cond, "mdq.id = ");
         sb_append_cstr(cond, table_name);
         sb_append_cstr(cond, ".");
         sb_append_cstr(cond, col->name);

@@ -36,7 +36,7 @@
 #include "src/core/sha256.h"
 
 static bool hash_hex(const char *pw, const char *salt, char *out /* 65 */) {
-    static const char hex[] = "01234567890abcdef";
+    static const char hex[] = "0123456789abcdef";
 #if WEBC_HAVE_OPENSSL
     unsigned char digest[EVP_MAX_MD_SIZE];
     unsigned int  dlen = 0;
@@ -72,15 +72,21 @@ static bool hash_hex(const char *pw, const char *salt, char *out /* 65 */) {
 
 static bool auth_verify(const char *pw, const char *stored) {
     const char *sep = strchr(stored, '$');
-    if (!sep) return false;
     size_t salt_len = (size_t) (sep - stored);
-    if (salt_len == 0 || salt_len >= HASH_SALT_MAX) return false;
     char salt[HASH_SALT_MAX];
+    char hex[65];
+    const char *want = sep + 1;
+    unsigned char diff = 0;
+    if (!sep) return false;
+    if (salt_len == 0 || salt_len >= HASH_SALT_MAX) return false;
     memcpy(salt, stored, salt_len);
     salt[salt_len] = '\0';
-    char hex[65];
     if (!hash_hex(pw, salt, hex)) return false;
-    return strcmp(hex, sep + 1) == 0;
+    if (strlen(want) != 64) return false;
+    for (size_t i = 0; i < 64; ++i) {
+        diff |= (unsigned char)(hex[i] ^ want[i]);
+    }
+    return diff == 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -445,8 +451,17 @@ bool perm_gate(Serve_Context *sc) {
 // ---------------------------------------------------------------------------
 
 static bool next_safe(String_View target) {
-    return target.count > 1 && target.data[0] == '/'
-        && target.data[1] != '/' && target.data[1] != '\\';
+    if (!(target.count > 1 
+        && target.data[0] == '/'
+        && target.data[1] != '/'
+        && target.data[1] != '\\')) {
+        return false;
+    }
+    for (size_t i = 0; i < target.count; ++i) {
+        unsigned char ch = (unsigned char)target.data[i];
+        if (ch < 0x20 || ch == 0x7f) return false;
+    }
+    return true;
 }
 
 // Sign-in page: display/auth/login.h.tt (error banner + next round-trip
@@ -692,10 +707,18 @@ void serve_auth_signup_post(Serve_Context *sc) {
     if (err) { render_signup(sc, err); return; }
 
     db_t *db = open_webc_db();
-    if (!db) { serve_error(sc, 500); return; }
+    if (!db) {
+        serve_error(sc, 500);
+        return;
+    }
+    if (!sql_txn_begin(db)) {
+        db_close(db);
+        serve_error(sc, 500);
+        return;
+    }
 
     char uid[64] = {0};
-    bool claim = false;
+    bool claim   = false;
     char sid[40] = {0};
 
     // The phone decides insert-vs-claim-vs-reject: an existing row with an
@@ -807,22 +830,38 @@ void serve_auth_signup_post(Serve_Context *sc) {
     if (!err) {
         char group[40] = {0};
         minted = browser_group(db, sc, group)
-            && auth_mint_session(db, uid, group, sid);
+              && auth_mint_session(db, uid, group, sid);
     }
     if (!err) {
+        String_Builder aud = {0};
+        char ubuf[128] = {0}, pbuf[64] = {0};
+        snprintf(ubuf, sizeof(ubuf), "%.*s", (int) username.count, username.data);
+        snprintf(pbuf, sizeof(pbuf), "%.*s", (int) phone.count, phone.data);
+        sb_append_cstr(&aud, "{\"username\":");
+        sb_append_json_escaped(&aud, ubuf);
+        sb_append_cstr(&aud, ",\"phone\":");
+        sb_append_json_escaped(&aud, pbuf);
+        sb_append_cstr(&aud, "}");
+        sb_append_null(&aud);
+
         (void) audit_log_as(db, sc, uid, "CUSTOMER", "users", uid,
-                            claim ? "UPDATE" : "INSERT", NULL,
-                            temp_sprintf("{\"username\":\"%.*s\","
-                                         "\"phone\":\"%.*s\"}",
-                                         (int) username.count, username.data,
-                                         (int) phone.count, phone.data),
+                            claim ? "UPDATE" : "INSERT", NULL, aud.items,
                             "INFO");
+        sb_free(aud);
     }
     if (minted) {
         (void) audit_log_as(db, sc, uid, "CUSTOMER", "sessions", sid,
                             "INSERT", NULL,
                             temp_sprintf("{\"user_id\":\"%s\"}", uid),
                             "INFO");
+    }
+    if (!err && minted) {
+        if (!sql_txn_commit(db)) {
+            sql_txn_rollback(db);
+            minted = false;
+        }
+    } else {
+        sql_txn_rollback(db);
     }
     db_close(db);
 
@@ -846,12 +885,18 @@ void serve_auth_logout(Serve_Context *sc) {
                                 me && me->role ? me->role : "",
                                 "sessions", sid, "DELETE", NULL, NULL,
                                 "WARN");
-            static const char del[] = "DELETE FROM user_sessions "
-                                      "WHERE id = ? OR switch_group = ?;";
+            static const char del_one[] = "DELETE FROM user_sessions "
+                                          "WHERE id = ?;";
+            static const char del_grp[] = "DELETE FROM user_sessions "
+                                          "WHERE id = ? OR switch_group = ?;";
             sql_stmt stmt = {0};
-            if (sql_prepare(db, del, &stmt)) {
+            const char *del_sql = del_one;
+            if (group[0] != '\0') del_sql = del_grp;
+            if (sql_prepare(db, del_sql, &stmt)) {
                 sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(sid)));
-                sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(group)));
+                if (group[0] != '\0') {
+                    sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(group)));
+                }
                 sql_final_step(&stmt);
             }
             sql_finalize(&stmt);
