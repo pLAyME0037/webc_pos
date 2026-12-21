@@ -1,7 +1,32 @@
 </main>
-<footer class="cat:bg-gray-100 border-t cat:border-gray-300 mt-auto">
-  <div class="max-w-7xl mx-auto px-3 py-2 text-sm cat:text-gray-500">
-    <c> ESCAPED(tr("shop.footer", "POS · ហាងលក់រាយ")); </c>
+<footer class="border-t cat:border-gray-300 cat:bg-gray-100">
+  <div class="flex justify-center">
+    <div class="max-w-7xl w-full px-3 sm:px-5 py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="bg-linear-to-br from-blue to-mauve text-gray-50 w-8 h-8 inline-flex items-center justify-center font-extrabold text-sm shrink-0">
+          <c> sb_append_first_glyph(sb, shop_name()); </c>
+        </span>
+        <div class="flex flex-col min-w-0">
+          <span class="font-bold text-sm truncate">
+            <c> ESCAPED(shop_name()); </c>
+          </span>
+          <span class="text-xs truncate cat:text-gray-500">
+            <c> ESCAPED(tr("shop.footer", "POS · ហាងលក់រាយ")); </c>
+          </span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1 flex-wrap text-sm">
+        <a href="/" class="inline-flex items-center px-[0.55rem] py-[0.35rem] text-sm font-semibold text-gray-600 no-underline hover:bg-gray-300 hover:text-blue">
+          <c> ESCAPED(tr("shop.title_products", "ផលិតផល")); </c>
+        </a>
+        <a href="/cart" class="inline-flex items-center px-[0.55rem] py-[0.35rem] text-sm font-semibold text-gray-600 no-underline hover:bg-gray-300 hover:text-blue">
+          <c> ESCAPED(tr("shop.cart_link", "រទេះ")); </c>
+        </a>
+        <a href="/account" class="inline-flex items-center px-[0.55rem] py-[0.35rem] text-sm font-semibold text-gray-600 no-underline hover:bg-gray-300 hover:text-blue">
+          <c> ESCAPED(tr("shop.account_link", "គណនីខ្ញុំ")); </c>
+        </a>
+      </div>
+    </div>
   </div>
 </footer>
 </div>

@@ -18,6 +18,7 @@
 #include "src/db/db.h"
 #include "src/core/audit.h"
 #include "src/core/webc_template.h"
+#include "src/shop/shop.h"
 
 // Cookie + hashing constants. Passwords are stored as "<salt>$<hex>" where
 // hex = sha256(salt || password) - the 0005_auth migration seeds the demo
@@ -464,6 +465,27 @@ static bool next_safe(String_View target) {
     return true;
 }
 
+// True for the staff-only spaces a CUSTOMER session must never be sent
+// back to through ?next= (prefix match on a path boundary).
+static bool next_is_staff(String_View target) {
+    const char *prefixes[] = { "/dashboard", "/pos", "/reports" };
+    String_View path = target;
+    for (size_t i = 0; i < path.count; ++i) {
+        if (path.data[i] == '?' || path.data[i] == '#') {
+            path.count = i;
+            break;
+        }
+    }
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); ++i) {
+        size_t n = strlen(prefixes[i]);
+        if (path.count >= n && memcmp(path.data, prefixes[i], n) == 0
+            && (path.count == n || path.data[n] == '/')) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Sign-in page: display/auth/login.h.tt (error banner + next round-trip
 // are code state -> template, per the design rule in wiki/templates.md).
 static void render_login(Serve_Context *sc, String_View next, const char *err) {
@@ -614,10 +636,13 @@ void serve_auth_login_post(Serve_Context *sc) {
                         "ឈ្មោះឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ"));
         return;
     }
-    // ADMIN follows the (validated) staff next= target; CUSTOMER sessions
-    // belong on the storefront, so a crafted ?next=/dashboard bounces.
-    if (user_type[0] && strcmp(user_type, "ADMIN") != 0)
+    // ADMIN follows the (validated) next= target; CUSTOMER sessions keep
+    // safe storefront targets such as /account or /product/<id>, while a
+    // crafted staff target (/dashboard, /pos, /reports) bounces home.
+    if (user_type[0] && strcmp(user_type, "ADMIN") != 0
+        && next_is_staff(next)) {
         next = sv_from_cstr("/");
+    }
 
     char sid[40];
     char group[40] = {0};
@@ -653,21 +678,22 @@ typedef struct {
     const char *type;    // input type
     const char *ac;      // autocomplete token
     int min_len;         // minlength (password), 0 = none
+    int wide;            // 1 = span both columns in the signup grid
 } Signup_Field;
 
 static const Signup_Field signup_fields[] = {
     { "first_name", "auth.su_name",        "ឈ្មោះ",
-      "text",     "given-name", 0 },
+      "text",     "given-name", 0, 0 },
     { "last_name",  "auth.su_last_name",   "ត្រកូល",
-      "text",     "family-name", 0 },
+      "text",     "family-name", 0, 0 },
     { "username", "auth.label_username", "ឈ្មោះអ្នកប្រើ",
-      "text",     "username", 0 },
+      "text",     "username", 0, 0 },
     { "phone",    "auth.su_phone",       "លេខទូរស័ព្ទ",
-      "tel",      "tel", 0 },
+      "tel",      "tel", 0, 0 },
     { "email",    "auth.su_email",       "អ៊ីមែល",
-      "email",    "email", 0 },
+      "email",    "email", 0, 1 },
     { "password", "auth.label_password", "ពាក្យសម្ងាត់",
-      "password", "new-password", 6 },
+      "password", "new-password", 6, 1 },
 };
 
 // Signup page: display/auth/signup.h.tt (field loop + error banner are
@@ -868,6 +894,478 @@ void serve_auth_signup_post(Serve_Context *sc) {
     if (err) { render_signup(sc, err); return; }
     if (!minted) { serve_error(sc, 500); return; }
     auth_send_session(sc, sid);
+    http_render_redirect(sc, 303, "/");
+}
+
+// ---------------------------------------------------------------------------
+// Customer self-service account space: /account (view + history) and the
+// POST mutations. Every handler resolves the target row strictly from the
+// active webc_sid session; posted ids are never trusted.
+// ---------------------------------------------------------------------------
+
+typedef struct {
+    char first_name[128];
+    char last_name[128];
+    char username[160];
+    char email[192];
+    char phone[64];
+    char profile_pic[512];
+    int  gender;          // 1=MALE, 0=FEMALE, -1=NON
+    char customer_id[64];
+    char tier[40];
+    int  loyalty_points;
+} Account_Info;
+
+typedef struct {
+    char id[64];
+    char number[64];
+    char status[64];
+    char created[40];
+    char cur[8];
+    long long total_minor;
+} Account_Order;
+
+static int account_parse_gender(String_View value) {
+    if (value.count == 3 && strncmp(value.data, "MALE", 3) == 0) return 1;
+    if (value.count == 6 && strncmp(value.data, "FEMALE", 6) == 0) return 0;
+    if (value.count == 3 && strncmp(value.data, "NON", 3) == 0) return -1;
+    if (value.count == 1 && value.data[0] == '1') return 1;
+    if (value.count == 1 && value.data[0] == '0') return 0;
+    if (value.count == 2 && value.data[0] == '-' && value.data[1] == '1') return -1;
+    return 1;
+}
+
+static const char *account_status_label(const char *code) {
+    if (!code || !code[0]) return "";
+    const char *t = tr(temp_sprintf("status.%s", code), "");
+    return t[0] ? t : code;
+}
+
+static bool account_require_login(Serve_Context *sc, char *uid, size_t sz) {
+    if (session_user_id(sc, uid, sz)) return true;
+    http_render_redirect(sc, 303, "/login?next=/account");
+    return false;
+}
+
+static bool load_account(db_t *db, const char *uid, Account_Info *out) {
+    memset(out, 0, sizeof(*out));
+    static const char q[] =
+        "SELECT u.first_name, u.last_name, u.username, COALESCE(u.email, ''), "
+        "u.phone, u.gender, COALESCE(u.profile_pic, ''), "
+        "COALESCE(u.customer_id, ''), COALESCE(c.customer_type_dict_id, ''), "
+        "COALESCE(c.loyalty_points, 0) "
+        "FROM users u "
+        "LEFT JOIN customers c ON c.id = u.customer_id "
+        "  AND c.deleted_at IS NULL "
+        "WHERE u.id = ? AND u.deleted_at IS NULL LIMIT 1;";
+    bool found = false;
+    sql_stmt stmt = {0};
+    if (sql_prepare(db, q, &stmt)
+        && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(uid)))
+        && sql_step(&stmt) == SQL_ROW) {
+        const char *v;
+        if ((v = sql_col_text(&stmt, 0)) != NULL)
+            snprintf(out->first_name, sizeof out->first_name, "%s", v);
+        if ((v = sql_col_text(&stmt, 1)) != NULL)
+            snprintf(out->last_name, sizeof out->last_name, "%s", v);
+        if ((v = sql_col_text(&stmt, 2)) != NULL)
+            snprintf(out->username, sizeof out->username, "%s", v);
+        if ((v = sql_col_text(&stmt, 3)) != NULL)
+            snprintf(out->email, sizeof out->email, "%s", v);
+        if ((v = sql_col_text(&stmt, 4)) != NULL)
+            snprintf(out->phone, sizeof out->phone, "%s", v);
+        v = sql_col_text(&stmt, 5);
+        out->gender = (v && v[0]) ? atoi(v) : 1;
+        if ((v = sql_col_text(&stmt, 6)) != NULL)
+            snprintf(out->profile_pic, sizeof out->profile_pic, "%s", v);
+        if ((v = sql_col_text(&stmt, 7)) != NULL)
+            snprintf(out->customer_id, sizeof out->customer_id, "%s", v);
+        if ((v = sql_col_text(&stmt, 8)) != NULL)
+            snprintf(out->tier, sizeof out->tier, "%s", v);
+        v = sql_col_text(&stmt, 9);
+        out->loyalty_points = (v && v[0]) ? atoi(v) : 0;
+        found = true;
+    }
+    sql_finalize(&stmt);
+    return found;
+}
+
+static size_t load_account_orders(db_t *db, const char *customer_id,
+                                  Account_Order *out, size_t max) {
+    if (!customer_id || !customer_id[0] || max == 0) return 0;
+    static const char q[] =
+        "SELECT o.id, o.order_number, COALESCE(o.order_status_dict_id, ''), "
+        "o.created_at, o.currency_code, o.total_amount_minor "
+        "FROM orders o WHERE o.customer_id = ? AND o.deleted_at IS NULL "
+        "ORDER BY o.created_at DESC, o.id DESC LIMIT ?;";
+    size_t count = 0;
+    sql_stmt stmt = {0};
+    if (sql_prepare(db, q, &stmt)
+        && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(customer_id)))
+        && sql_bind(&stmt, 2, SQL_I((long long) max))) {
+        while (sql_step(&stmt) == SQL_ROW && count < max) {
+            Account_Order *o = &out[count];
+            const char *v;
+            if ((v = sql_col_text(&stmt, 0)) != NULL)
+                snprintf(o->id, sizeof o->id, "%s", v);
+            if ((v = sql_col_text(&stmt, 1)) != NULL)
+                snprintf(o->number, sizeof o->number, "%s", v);
+            if ((v = sql_col_text(&stmt, 2)) != NULL)
+                snprintf(o->status, sizeof o->status, "%s", v);
+            if ((v = sql_col_text(&stmt, 3)) != NULL)
+                snprintf(o->created, sizeof o->created, "%s", v);
+            if ((v = sql_col_text(&stmt, 4)) != NULL)
+                snprintf(o->cur, sizeof o->cur, "%s", v);
+            v = sql_col_text(&stmt, 5);
+            o->total_minor = v ? atoll(v) : 0;
+            ++count;
+        }
+    }
+    sql_finalize(&stmt);
+    return count;
+}
+
+static bool account_value_taken(db_t *db, const char *uid, int which,
+                                String_View value) {
+    if (value.count == 0) return false;
+    const char *q = NULL;
+    switch (which) {
+    case 0: q = "SELECT id FROM users WHERE username = ? AND id <> ? LIMIT 1;"; break;
+    case 1: q = "SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1;"; break;
+    case 2: q = "SELECT id FROM users WHERE phone = ? AND id <> ? LIMIT 1;"; break;
+    default: return false;
+    }
+    bool taken = false;
+    sql_stmt stmt = {0};
+    if (sql_prepare(db, q, &stmt)
+        && sql_bind(&stmt, 1, SQL_SV(value))
+        && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(uid)))
+        && sql_step(&stmt) == SQL_ROW) {
+        taken = true;
+    }
+    sql_finalize(&stmt);
+    return taken;
+}
+
+static bool account_password_hash(db_t *db, const char *uid,
+                                  char *out, size_t outsz) {
+    out[0] = '\0';
+    static const char q[] =
+        "SELECT COALESCE(password_hash, '') FROM users "
+        "WHERE id = ? AND deleted_at IS NULL LIMIT 1;";
+    bool found = false;
+    sql_stmt stmt = {0};
+    if (sql_prepare(db, q, &stmt)
+        && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(uid)))
+        && sql_step(&stmt) == SQL_ROW) {
+        const char *v = sql_col_text(&stmt, 0);
+        if (v && v[0]) {
+            snprintf(out, outsz, "%s", v);
+            found = true;
+        }
+    }
+    sql_finalize(&stmt);
+    return found;
+}
+
+static void render_account(Serve_Context *sc,
+                           const Account_Info *info,
+                           const Account_Order *orders,
+                           size_t order_count,
+                           const char *prof_err,
+                           const char *pw_err,
+                           const char *del_err) {
+    String_Builder content = {0};
+    shop_chrome_start(&content, sc, "/account");
+    String_Builder *sb = &content;
+#   include "build/h_to_html/auth/account.h"
+    shop_chrome_end(&content);
+    shop_render(sc, 200, tr("account.title", "គណនីរបស់ខ្ញុំ"), &content);
+    sb_free(content);
+}
+
+static void account_log(db_t *db, Serve_Context *sc, const char *uid,
+                        const char *table, const char *action,
+                        const char *new_values, const char *severity) {
+    const Auth_User *me = auth_current_user();
+    const char *role = (me && me->role && me->role[0]) ? me->role : "CUSTOMER";
+    (void) audit_log_as(db, sc, uid, role, table, uid, action, NULL,
+                        new_values, severity);
+}
+
+void serve_auth_account(Serve_Context *sc) {
+    char uid[64] = {0};
+    if (!account_require_login(sc, uid, sizeof uid)) return;
+    db_t *db = open_webc_db();
+    if (!db) { serve_error(sc, 500); return; }
+    Account_Info info = {0};
+    if (!load_account(db, uid, &info)) {
+        db_close(db);
+        http_render_redirect(sc, 303, "/login?next=/account");
+        return;
+    }
+    Account_Order orders[50];
+    size_t order_count = load_account_orders(db, info.customer_id, orders, 50);
+    db_close(db);
+    render_account(sc, &info, orders, order_count, NULL, NULL, NULL);
+}
+
+void serve_auth_account_update(Serve_Context *sc) {
+    char uid[64] = {0};
+    if (!account_require_login(sc, uid, sizeof uid)) return;
+
+    String_View req  = sb_to_sv(sc->request);
+    String_View body = sb_to_sv(sc->body);
+    String_View first_name = form_text(req, body, "first_name");
+    String_View last_name  = form_text(req, body, "last_name");
+    String_View username   = form_text(req, body, "username");
+    String_View email_in   = form_text(req, body, "email");
+    String_View phone_in   = form_text(req, body, "phone");
+    String_View gender_in  = form_text(req, body, "gender");
+
+    db_t *db = open_webc_db();
+    if (!db) { serve_error(sc, 500); return; }
+    Account_Info cur = {0};
+    if (!load_account(db, uid, &cur)) {
+        db_close(db);
+        http_render_redirect(sc, 303, "/login?next=/account");
+        return;
+    }
+    Account_Order orders[50];
+    size_t order_count = load_account_orders(db, cur.customer_id, orders, 50);
+
+    const char *err = NULL;
+    if (first_name.count == 0 || last_name.count == 0 || username.count == 0) {
+        err = tr("account.err_fill",
+                 "សូមបំពេញឈ្មោះ និងឈ្មោះអ្នកប្រើ");
+    }
+    String_View email = email_in.count ? email_in : sv_from_cstr(cur.email);
+    String_View phone = phone_in.count ? phone_in : sv_from_cstr(cur.phone);
+    int gender = gender_in.count ? account_parse_gender(gender_in) : cur.gender;
+
+    if (!err && (account_value_taken(db, uid, 0, username)
+                 || account_value_taken(db, uid, 1, email)
+                 || account_value_taken(db, uid, 2, phone))) {
+        err = tr("account.err_taken",
+                 "ឈ្មោះ អ៊ីមែល ឬលេខទូរស័ព្ទនេះបានប្រើរួមហើយ");
+    }
+
+    char pic[512] = {0};
+    snprintf(pic, sizeof(pic), "%s", cur.profile_pic);
+    if (!err) {
+        Form_Field pf = {0};
+        if (form_get(req, body, "profile_pic", &pf)) {
+            if (pf.kind == FIELD_FILE && pf.value.count > 0) {
+                Upload_Result ur = save_uploaded_image(&pf.value);
+                if (ur != UPLOAD_OK) {
+                    db_close(db);
+                    if (ur == UPLOAD_TOO_LARGE) serve_error(sc, 413);
+                    else if (ur == UPLOAD_NOT_IMAGE) serve_error(sc, 400);
+                    else serve_error(sc, 500);
+                    return;
+                }
+                snprintf(pic, sizeof(pic), "%.*s",
+                         (int) pf.value.count, pf.value.data);
+            } else if (pf.kind == FIELD_TEXT && pf.value.count > 0) {
+                snprintf(pic, sizeof(pic), "%.*s",
+                         (int) pf.value.count, pf.value.data);
+            }
+        }
+    }
+
+    if (!err) {
+        static const char q[] =
+            "UPDATE users SET first_name = ?, last_name = ?, username = ?, "
+            "email = NULLIF(?, ''), phone = ?, gender = ?, "
+            "profile_pic = NULLIF(?, ''), updated_at = @NOW_UTC "
+            "WHERE id = ?;";
+        sql_stmt stmt = {0};
+        bool ok = sql_prepare(db, q, &stmt)
+            && sql_bind(&stmt, 1, SQL_SV(first_name))
+            && sql_bind(&stmt, 2, SQL_SV(last_name))
+            && sql_bind(&stmt, 3, SQL_SV(username))
+            && sql_bind(&stmt, 4, SQL_SV(email))
+            && sql_bind(&stmt, 5, SQL_SV(phone))
+            && sql_bind(&stmt, 6, SQL_I(gender))
+            && sql_bind(&stmt, 7, SQL_SV(sv_from_cstr(pic)))
+            && sql_bind(&stmt, 8, SQL_SV(sv_from_cstr(uid)))
+            && sql_final_step(&stmt);
+        if (!ok && db_msg_is_unique(db_errmsg(db))) {
+            ok = false;
+            err = tr("account.err_taken",
+                     "ឈ្មោះ អ៊ីមែល ឬលេខទូរស័ព្ទនេះបានប្រើរួមហើយ");
+        } else if (!ok) {
+            err = tr("account.err_sys", "មិនអាចរក្សាទុកបានទេ");
+        }
+        sql_finalize(&stmt);
+        if (!err && ok) {
+            String_Builder aud = {0};
+            char ubuf[192] = {0};
+            snprintf(ubuf, sizeof ubuf, "%.*s", (int) username.count, username.data);
+            sb_append_cstr(&aud, "{\"self_service\":true,\"username\":");
+            sb_append_json_escaped(&aud, ubuf);
+            sb_append_cstr(&aud, "}");
+            account_log(db, sc, uid, "users", "UPDATE",
+                        temp_sprintf("%.*s", (int) aud.count,
+                                     aud.items ? aud.items : "{}"), "INFO");
+            sb_free(aud);
+        }
+    }
+    db_close(db);
+
+    if (err) {
+        render_account(sc, &cur, orders, order_count, err, NULL, NULL);
+        return;
+    }
+    http_render_redirect(sc, 303, "/account");
+}
+
+void serve_auth_account_password(Serve_Context *sc) {
+    char uid[64] = {0};
+    if (!account_require_login(sc, uid, sizeof uid)) return;
+
+    String_View req  = sb_to_sv(sc->request);
+    String_View body = sb_to_sv(sc->body);
+    String_View cur_pw = form_text(req, body, "current_password");
+    if (cur_pw.count == 0) cur_pw = form_text(req, body, "old_password");
+    String_View new_pw = form_text(req, body, "new_password");
+    String_View confirm_pw = form_text(req, body, "confirm_password");
+
+    db_t *db = open_webc_db();
+    if (!db) { serve_error(sc, 500); return; }
+    Account_Info info = {0};
+    if (!load_account(db, uid, &info)) {
+        db_close(db);
+        http_render_redirect(sc, 303, "/login?next=/account");
+        return;
+    }
+    Account_Order orders[50];
+    size_t order_count = load_account_orders(db, info.customer_id, orders, 50);
+
+    const char *err = NULL;
+    char stored[HASH_SALT_MAX + 80] = {0};
+    if (cur_pw.count == 0 || new_pw.count == 0) {
+        err = tr("account.err_password_fill",
+                 "សូមបំពេញពាក្យសម្ងាត់ទាំងអស់");
+    } else if (new_pw.count < 6) {
+        err = tr("account.err_password_short",
+                 "ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច៦អក្ខរា");
+    } else if (confirm_pw.count > 0
+               && (confirm_pw.count != new_pw.count
+                   || memcmp(confirm_pw.data, new_pw.data, new_pw.count) != 0)) {
+        err = tr("account.err_password_match",
+                 "ពាក្យសម្ងាត់មិនត្រូវគ្នាទេ");
+    } else if (!account_password_hash(db, uid, stored, sizeof stored)
+               || !auth_verify(temp_sprintf("%.*s", (int) cur_pw.count,
+                                            cur_pw.data), stored)) {
+        err = tr("account.err_password",
+                 "ពាក្យសម្ងាត់បច្ចុប្បន្នមិនត្រឹមត្រូវ");
+    }
+
+    if (!err) {
+        char salt[40] = {0};
+        char hex[65] = {0};
+        char new_stored[HASH_SALT_MAX + 80] = {0};
+        if (!webc_uuid(salt)) {
+            err = tr("account.err_sys", "មិនអាចរក្សាទុកបានទេ");
+        } else {
+            salt[16] = '\0';
+            const char *pw = temp_sprintf("%.*s", (int) new_pw.count, new_pw.data);
+            if (!hash_hex(pw, salt, hex)) {
+                err = tr("account.err_sys", "មិនអាចរក្សាទុកបានទេ");
+            } else {
+                snprintf(new_stored, sizeof new_stored, "%s$%s", salt, hex);
+                static const char q[] =
+                    "UPDATE users SET password_hash = ?, "
+                    "updated_at = @NOW_UTC WHERE id = ?;";
+                sql_stmt stmt = {0};
+                bool ok = sql_prepare(db, q, &stmt)
+                    && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(new_stored)))
+                    && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(uid)))
+                    && sql_final_step(&stmt);
+                sql_finalize(&stmt);
+                if (!ok) {
+                    err = tr("account.err_sys", "មិនអាចរក្សាទុកបានទេ");
+                } else {
+                    account_log(db, sc, uid, "users", "UPDATE",
+                                "{\"password_changed\":true}", "WARN");
+                }
+            }
+        }
+    }
+    db_close(db);
+
+    if (err) {
+        render_account(sc, &info, orders, order_count, NULL, err, NULL);
+        return;
+    }
+    http_render_redirect(sc, 303, "/account");
+}
+
+void serve_auth_account_delete(Serve_Context *sc) {
+    char uid[64] = {0};
+    if (!account_require_login(sc, uid, sizeof uid)) return;
+
+    String_View req  = sb_to_sv(sc->request);
+    String_View body = sb_to_sv(sc->body);
+    String_View pw = form_text(req, body, "password");
+    if (pw.count == 0) pw = form_text(req, body, "current_password");
+
+    db_t *db = open_webc_db();
+    if (!db) { serve_error(sc, 500); return; }
+    Account_Info info = {0};
+    if (!load_account(db, uid, &info)) {
+        db_close(db);
+        http_render_redirect(sc, 303, "/login?next=/account");
+        return;
+    }
+    Account_Order orders[50];
+    size_t order_count = load_account_orders(db, info.customer_id, orders, 50);
+
+    const char *err = NULL;
+    char stored[HASH_SALT_MAX + 80] = {0};
+    if (pw.count == 0) {
+        err = tr("account.err_password_fill",
+                 "សូមបំពេញពាក្យសម្ងាត់ទាំងអស់");
+    } else if (!account_password_hash(db, uid, stored, sizeof stored)
+               || !auth_verify(temp_sprintf("%.*s", (int) pw.count, pw.data),
+                               stored)) {
+        err = tr("account.err_password",
+                 "ពាក្យសម្ងាត់បច្ចុប្បន្នមិនត្រឹមត្រូវ");
+    }
+
+    bool deleted = false;
+    if (!err) {
+        static const char del_user[] =
+            "UPDATE users SET deleted_at = @NOW_UTC, updated_at = @NOW_UTC "
+            "WHERE id = ?;";
+        static const char del_sess[] =
+            "DELETE FROM user_sessions WHERE user_id = ?;";
+        sql_stmt st1 = {0};
+        deleted = sql_prepare(db, del_user, &st1)
+            && sql_bind(&st1, 1, SQL_SV(sv_from_cstr(uid)))
+            && sql_final_step(&st1);
+        sql_finalize(&st1);
+        if (deleted) {
+            sql_stmt st2 = {0};
+            if (sql_prepare(db, del_sess, &st2)
+                && sql_bind(&st2, 1, SQL_SV(sv_from_cstr(uid)))) {
+                (void) sql_final_step(&st2);
+            }
+            sql_finalize(&st2);
+            account_log(db, sc, uid, "users", "DELETE",
+                        "{\"self_service\":true}", "WARN");
+        } else {
+            err = tr("account.err_sys", "មិនអាចរក្សាទុកបានទេ");
+        }
+    }
+    db_close(db);
+
+    if (err) {
+        render_account(sc, &info, orders, order_count, NULL, NULL, err);
+        return;
+    }
+    http_set_cookie(sc, SID_COOKIE "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
     http_render_redirect(sc, 303, "/");
 }
 

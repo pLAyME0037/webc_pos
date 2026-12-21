@@ -1,61 +1,154 @@
 <div class="min-h-screen flex flex-col cat:bg-gray-50">
-  <header class="cat:bg-gray-100 border-b cat:border-gray-300">
-    <div class="max-w-7xl mx-auto px-3 py-2 flex items-center gap-2 flex-wrap">
-      <a href="/" class="font-bold whitespace-nowrap">
-        <c> ESCAPED(shop_name()); </c>
-      </a>
-      <form method="GET" action="/" class="flex items-center gap-1 flex-1">
-        <input name="q" placeholder="<c> ESCAPED(tr("shop.search.placeholder", "input product name or type")); </c>"
-               class="border cat:border-gray-300 cat:bg-gray-100 px-2.5 py-2 text-base flex-1 min-w-0">
-        <button class="cat:bg-blue hover:brightness-90 px-2.5 py-2 text-base whitespace-nowrap">
-          <c> ESCAPED(tr("shop.search.button", "ស្វែងរក")); </c>
-        </button>
-      </form>
-      <a href="/cart" class="text-base border cat:border-gray-300 px-2.5 py-2 whitespace-nowrap">
-        <c> ESCAPED(tr("shop.cart_link", "រទេះ")); </c> 
-        <c> sb_append_cstr(sb, "("); sb_appendf(sb, "%zu", cart_entry_count(sc)); sb_append_cstr(sb, ")"); </c>
-      </a>
-      <c> if (!signed_in || is_admin) {</c>
-      <a href="/dashboard" class="text-base whitespace-nowrap">
-        <c> ESCAPED(tr("shop.admin_link", "ផ្ទៃគ្រប់គ្រង")); </c>
-      </a>
-      <c> } </c>
-      <c> if (signed_in) {</c>
-      <span class="text-base px-1 whitespace-nowrap">
-        <c> ESCAPED(au->name && au->name[0] ? au->name : au->id); </c>
-      </span>
-      <a href="/accounts" class="cat:text-blue px-1 whitespace-nowrap">
-        <c> ESCAPED(tr("shop.accounts_link", "គណនី")); </c>
-      </a>
-      <a href="/logout" class="text-base border cat:border-gray-300 px-2.5 py-2 whitespace-nowrap">
-        <c> ESCAPED(tr("shop.logout_link", "ចេញ")); </c>
-      </a>
-      <c> } else { </c>
-      <a href="/login" class="text-base border cat:border-gray-300 px-2.5 py-2 whitespace-nowrap">
-        <c> ESCAPED(tr("shop.signin_link", "ចូល")); </c>
-      </a>
-      <a href="/signup" class="text-base cat:text-gray-50 cat:bg-blue px-2.5 py-2 whitespace-nowrap">
-        <c> ESCAPED(tr("shop.signup_link", "ចុះឈ្មោះ")); </c>
-      </a>
-      <c> } </c>
-      <div class="flex items-center gap-0.5 text-sm" data-theme-switch>
-        <button type="button" data-set-theme="light"
-                title="<c> ESCAPED(tr("shop.theme_light", "ស្រាល")); </c>"
-                onclick="window.themeController.setTheme('light')"
-                class="px-1.5 py-1 border cat:border-gray-300 cat:text-gray-600 cat:hover:bg-gray-300">&#9788;
-        </button>
-        <button type="button" data-set-theme="dark"
-                title="<c> ESCAPED(tr("shop.theme_dark", "ងងឹត")); </c>"
-                onclick="window.themeController.setTheme('dark')"
-                class="px-1.5 py-1 border cat:border-gray-300 cat:text-gray-600 cat:hover:bg-gray-300">&#9790;
-        </button>
-        <button type="button" data-set-theme="device"
-                title="<c> ESCAPED(tr("shop.theme_auto", "ស្វ័យប្រវត្តិ")); </c>"
-                onclick="window.themeController.setTheme('device')"
-                class="px-1.5 py-1 border cat:border-gray-300 cat:text-gray-600 cat:hover:bg-gray-300">&#9680;
-        </button>
+  <div class="h-[3px] bg-[linear-gradient(90deg,var(--ctp-blue),var(--ctp-mauve)_55%,var(--ctp-peach))]"></div>
+  <header class="sticky top-0 z-40 bg-gray-100/95 backdrop-blur-[8px] border-b cat:border-gray-300">
+    <div class="flex justify-center">
+      <div class="max-w-7xl w-full px-3 sm:px-5">
+        <div class="flex items-center justify-between gap-2 border-b cat:border-gray-300 py-1.5">
+          <span class="text-[0.6875rem] font-bold uppercase tracking-[0.14em] truncate cat:text-gray-500">
+            <c> ESCAPED(tr("shop.footer", "POS · ហាងលក់រាយ")); </c>
+          </span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <div class="flex items-center gap-0.5" data-theme-switch>
+              <button type="button" data-set-theme="light"
+                      title="<c> ESCAPED(tr("shop.theme_light", "ស្រាល")); </c>"
+                      aria-label="<c> ESCAPED(tr("shop.theme_light", "ស្រាល")); </c>"
+                      onclick="window.themeController.setTheme('light')"
+                      class="inline-flex h-[1.65rem] w-[1.65rem] cursor-pointer items-center justify-center border border-gray-300 bg-gray-100 text-[0.8rem] leading-none text-gray-600 transition-[border-color,color,background-color] duration-150 hover:border-blue hover:bg-gray-50 hover:text-blue">&#9788;</button>
+              <button type="button" data-set-theme="dark"
+                      title="<c> ESCAPED(tr("shop.theme_dark", "ងងឹត")); </c>"
+                      aria-label="<c> ESCAPED(tr("shop.theme_dark", "ងងឹត")); </c>"
+                      onclick="window.themeController.setTheme('dark')"
+                      class="inline-flex h-[1.65rem] w-[1.65rem] cursor-pointer items-center justify-center border border-gray-300 bg-gray-100 text-[0.8rem] leading-none text-gray-600 transition-[border-color,color,background-color] duration-150 hover:border-blue hover:bg-gray-50 hover:text-blue">&#9790;</button>
+              <button type="button" data-set-theme="device"
+                      title="<c> ESCAPED(tr("shop.theme_auto", "ស្វ័យប្រវត្តិ")); </c>"
+                      aria-label="<c> ESCAPED(tr("shop.theme_auto", "ស្វ័យប្រវត្តិ")); </c>"
+                      onclick="window.themeController.setTheme('device')"
+                      class="inline-flex h-[1.65rem] w-[1.65rem] cursor-pointer items-center justify-center border border-gray-300 bg-gray-100 text-[0.8rem] leading-none text-gray-600 transition-[border-color,color,background-color] duration-150 hover:border-blue hover:bg-gray-50 hover:text-blue">&#9680;</button>
+            </div>
+            <c> STR(i18n_lang_form_html(back)); </c>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 py-2.5">
+          <a href="/" class="flex items-center gap-2 shrink-0 min-w-0">
+            <span class="bg-linear-to-br from-blue to-mauve text-gray-50 w-9 h-9 inline-flex items-center justify-center font-extrabold text-lg shrink-0">
+              <c> sb_append_first_glyph(sb, shop_name()); </c>
+            </span>
+            <span class="flex flex-col min-w-0">
+              <span class="font-extrabold text-lg leading-none tracking-tight truncate max-w-[8.5rem] sm:max-w-[18rem]">
+                <c> ESCAPED(shop_name()); </c>
+              </span>
+              <span class="text-[10px] font-bold tracking-widest uppercase cat:text-gray-500 hidden sm:block">
+                <c> ESCAPED(tr("shop.title_products", "ផលិតផល")); </c>
+              </span>
+            </span>
+          </a>
+
+          <form method="GET" action="/"
+                class="order-last w-full md:order-none md:w-auto md:flex-1 min-w-0 flex items-stretch">
+            <span class="border border-gray-300 border-r-0 bg-gray-200 px-[0.65rem] text-gray-500 inline-flex items-center justify-center shrink-0" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+            </span>
+            <input name="q" placeholder="<c> ESCAPED(tr("shop.search.placeholder", "input product name or type")); </c>"
+                   class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset flex-1 min-w-0 border-x-0! py-2!">
+            <button class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-blue bg-blue px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92] px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!">
+              <c> ESCAPED(tr("shop.search.button", "ស្វែងរក")); </c>
+            </button>
+          </form>
+
+          <div class="flex items-center gap-1.5 flex-1 justify-end md:flex-none">
+            <a href="/cart" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-300 bg-gray-100 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-700 hover:border-blue hover:text-blue px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+              <span><c> ESCAPED(tr("shop.cart_link", "រទេះ")); </c></span>
+              <span class="inline-flex h-5 min-w-5 items-center justify-center bg-blue px-[0.3rem] text-[0.6875rem] font-extrabold leading-none text-gray-50"><c> sb_appendf(sb, "%zu", cart_entry_count(sc)); </c></span>
+            </a>
+
+            <div class="hidden md:flex items-center gap-1.5">
+              <c> if (signed_in) { </c>
+              <span class="hidden lg:flex items-center gap-1.5 text-sm font-semibold max-w-[10rem] truncate">
+                <span class="inline-flex shrink-0 items-center justify-center border border-blue/30 bg-blue/10 font-bold text-blue w-7 h-7 text-xs shrink-0">
+                  <c> sb_append_first_glyph(sb, au->name && au->name[0] ? au->name : au->id); </c>
+                </span>
+                <span class="truncate">
+                  <c> ESCAPED(au->name && au->name[0] ? au->name : au->id); </c>
+                </span>
+              </span>
+              <a href="/account" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-blue/35 bg-blue/10 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-blue hover:bg-blue/20 px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!">
+                <c> ESCAPED(tr("shop.account_link", "គណនីខ្ញុំ")); </c>
+              </a>
+              <a href="/accounts" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-transparent bg-transparent px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-600 hover:bg-gray-300 hover:text-gray-700 px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!">
+                <c> ESCAPED(tr("shop.accounts_link", "គណនី")); </c>
+              </a>
+              <c> if (is_admin) {</c>
+              <a href="/dashboard" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-transparent bg-transparent px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-600 hover:bg-gray-300 hover:text-gray-700 px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!">
+                <c> ESCAPED(tr("shop.admin_link", "ផ្ទៃគ្រប់គ្រង")); </c>
+              </a>
+              <c> } </c>
+              <a href="/logout" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-300 bg-gray-100 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-700 hover:border-blue hover:text-blue px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!">
+                <c> ESCAPED(tr("shop.logout_link", "ចេញ")); </c>
+              </a>
+              <c> } else { </c>
+              <a href="/dashboard" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-transparent bg-transparent px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-600 hover:bg-gray-300 hover:text-gray-700 px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!">
+                <c> ESCAPED(tr("shop.admin_link", "ផ្ទៃគ្រប់គ្រង")); </c>
+              </a>
+              <a href="/login" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-300 bg-gray-100 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-700 hover:border-blue hover:text-blue px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!">
+                <c> ESCAPED(tr("shop.signin_link", "ចូល")); </c>
+              </a>
+              <a href="/signup" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-blue bg-blue px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92] px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!">
+                <c> ESCAPED(tr("shop.signup_link", "ចុះឈ្មោះ")); </c>
+              </a>
+              <c> } </c>
+            </div>
+
+            <details class="relative md:hidden">
+              <summary class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-300 bg-gray-100 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-700 hover:border-blue hover:text-blue px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]! list-none [&::-webkit-details-marker]:hidden" aria-label="Menu">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+              </summary>
+              <div class="absolute right-0 top-full z-[60] flex w-[14.5rem] flex-col gap-[0.125rem] border border-gray-300 bg-gray-100 p-[0.35rem] shadow-[0_18px_36px_rgba(0,0,0,0.18)]">
+                <c> if (signed_in) { </c>
+                <div class="flex items-center gap-2 px-2.5 py-2 border-b cat:border-gray-300">
+                  <span class="inline-flex shrink-0 items-center justify-center border border-blue/30 bg-blue/10 font-bold text-blue w-8 h-8 text-sm shrink-0">
+                    <c> sb_append_first_glyph(sb, au->name && au->name[0] ? au->name : au->id); </c>
+                  </span>
+                  <span class="text-sm font-semibold truncate">
+                    <c> ESCAPED(au->name && au->name[0] ? au->name : au->id); </c>
+                  </span>
+                </div>
+                <a href="/account" class="flex cursor-pointer items-center justify-between gap-2 border-0 bg-transparent px-3 py-[0.65rem] text-left text-[0.9375rem] font-semibold leading-[1.25] text-gray-700 no-underline hover:bg-gray-300 hover:text-blue">
+                  <c> ESCAPED(tr("shop.account_link", "គណនីខ្ញុំ")); </c>
+                  <span aria-hidden="true">→</span>
+                </a>
+                <a href="/accounts" class="flex cursor-pointer items-center justify-between gap-2 border-0 bg-transparent px-3 py-[0.65rem] text-left text-[0.9375rem] font-semibold leading-[1.25] text-gray-700 no-underline hover:bg-gray-300 hover:text-blue">
+                  <c> ESCAPED(tr("shop.accounts_link", "គណនី")); </c>
+                </a>
+                <c> if (is_admin) {</c>
+                <a href="/dashboard" class="flex cursor-pointer items-center justify-between gap-2 border-0 bg-transparent px-3 py-[0.65rem] text-left text-[0.9375rem] font-semibold leading-[1.25] text-gray-700 no-underline hover:bg-gray-300 hover:text-blue">
+                  <c> ESCAPED(tr("shop.admin_link", "ផ្ទៃគ្រប់គ្រង")); </c>
+                </a>
+                <c> } </c>
+                <div class="h-px bg-gray-300"></div>
+                <a href="/logout" class="flex cursor-pointer items-center justify-between gap-2 border-0 bg-transparent px-3 py-[0.65rem] text-left text-[0.9375rem] font-semibold leading-[1.25] text-gray-700 no-underline hover:bg-gray-300 hover:text-blue text-red!">
+                  <c> ESCAPED(tr("shop.logout_link", "ចេញ")); </c>
+                </a>
+                <c> } else { </c>
+                <a href="/login" class="flex cursor-pointer items-center justify-between gap-2 border-0 bg-transparent px-3 py-[0.65rem] text-left text-[0.9375rem] font-semibold leading-[1.25] text-gray-700 no-underline hover:bg-gray-300 hover:text-blue font-bold! text-blue!">
+                  <c> ESCAPED(tr("shop.signin_link", "ចូល")); </c>
+                  <span aria-hidden="true">→</span>
+                </a>
+                <a href="/signup" class="flex cursor-pointer items-center justify-between gap-2 border-0 bg-transparent px-3 py-[0.65rem] text-left text-[0.9375rem] font-semibold leading-[1.25] text-gray-700 no-underline hover:bg-gray-300 hover:text-blue font-bold! text-blue!">
+                  <c> ESCAPED(tr("shop.signup_link", "ចុះឈ្មោះ")); </c>
+                  <span aria-hidden="true">→</span>
+                </a>
+                <div class="h-px bg-gray-300"></div>
+                <a href="/dashboard" class="flex cursor-pointer items-center justify-between gap-2 border-0 bg-transparent px-3 py-[0.65rem] text-left text-[0.9375rem] font-semibold leading-[1.25] text-gray-700 no-underline hover:bg-gray-300 hover:text-blue">
+                  <c> ESCAPED(tr("shop.admin_link", "ផ្ទៃគ្រប់គ្រង")); </c>
+                </a>
+                <c> } </c>
+              </div>
+            </details>
+          </div>
+        </div>
       </div>
-      <c> STR(i18n_lang_form_html(back)); </c>
     </div>
   </header>
-  <main class="max-w-7xl mx-auto w-full px-3 py-3 flex flex-col gap-3">
+  <main class="max-w-7xl w-full px-3 sm:px-5 py-4 sm:py-6 flex flex-col gap-4 sm:gap-5 flex-1 self-center">

@@ -22,6 +22,8 @@ void serve_shop_checkout_post(Serve_Context *sc); // POST /checkout
 void serve_shop_order(Serve_Context *sc);         // GET  /order/<id>
 
 // -- shared page chrome (public layout - no admin sidebar) ----------------
+const char *shop_name(void);   // configured pos.shop_name (fallback "POS")
+void sb_append_first_glyph(String_Builder *sb, const char *name);
 void shop_render(Serve_Context *sc, int status, const char *title,
                  String_Builder *content);
 void shop_chrome_start(String_Builder *sb, Serve_Context *sc,
@@ -49,6 +51,7 @@ typedef struct {
                             // resolved at checkout - display uses it too)
     long long cost_minor;   // products.cost_price_minor (checkout only)
     long long stock_milli;  // SUM(inventory_stocks.quantity_milli)
+    char   image[256];     // first product image ("" when none)
 } Shop_Cart_Item;
 
 typedef struct {

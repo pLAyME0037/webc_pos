@@ -17,7 +17,7 @@ static bool id_valid(String_View s) {
     for (size_t i = 0; i < s.count; ++i) {
         char c = s.data[i];
         bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-            || (c >= '0' && c <= '9') || c == '-' || c == '_';
+               || (c >= '0' && c <= '9') || c == '-' || c == '_';
         if (!ok) return false;
     }
     return true;
@@ -71,7 +71,10 @@ void shop_cart_load(Serve_Context *sc, Shop_Cart *cart) {
         "SELECT p.name, p.sku, p.base_price_minor, p.cost_price_minor, "
         "p.base_currency, "
         "COALESCE((SELECT SUM(s.quantity_milli) FROM inventory_stocks s "
-        "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0) "
+        "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0), "
+        "(SELECT i.image FROM product_images i "
+        "  WHERE i.product_id = p.id AND i.deleted_at IS NULL "
+        "  ORDER BY i.sort_order, i.created_at LIMIT 1) "
         "FROM products p WHERE p.id = ? AND p.deleted_at IS NULL;";
     for (size_t i = 0; i < cart->count; ++i) {
         Shop_Cart_Item *it = &cart->items[i];
@@ -91,6 +94,8 @@ void shop_cart_load(Serve_Context *sc, Shop_Cart *cart) {
             it->price_minor = p ? atoll(p) : 0;
             it->cost_minor = c ? atoll(c) : 0;
             it->stock_milli = s ? atoll(s) : 0;
+            const char *img = sql_col_text(&stmt, 6);
+            snprintf(it->image, sizeof(it->image), "%s", img ? img : "");
             it->valid = true;
             if (!cart->cur[0]) {
                 snprintf(cart->cur, sizeof(cart->cur), "%s", it->cur);

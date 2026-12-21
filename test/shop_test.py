@@ -124,6 +124,9 @@ def main():
     t.chk("storefront grid present", "grid grid-cols-2" in html, True)
     t.chk("storefront search box", 'name="q"' in html, True)
     t.chk("wide container on home", html.count("max-w-7xl") >= 3, True)
+    t.chk("storefront viewport meta",
+          '<meta name="viewport" content="width=device-width, initial-scale=1">'
+          in html, True)
 
     # ?q= search finds a specific seeded product
     st, body, _ = c.get("/?q=" + urllib.parse.quote(a[1]))
@@ -716,6 +719,204 @@ def main():
     t.chk("admin theme buttons kept", "setTheme('dark')" in dhtml, True)
     c.req_full("GET", "/logout")
     c.cookies.pop("webc_sid", None)
+
+    # ---- Phase 17: customer self-service account space --------------------
+    acct = Client(HOST, PORT)
+    st, hdr, _, _ = acct.req_full("GET", "/account")
+    t.chk("guest /account -> login next=/account",
+          (st, hdr.get("Location")), (303, "/login?next=/account"))
+
+    st, lbody, _ = acct.get("/login")
+    lhtml = lbody.decode()
+    t.chk("login viewport + zero radius/no margin",
+          ('<meta name="viewport" content="width=device-width, initial-scale=1">'
+           in lhtml and "rounded" not in lhtml
+           and re.search(r'(?<![\w-])(?:m[trblxy]?|mx|my)-[0-9]', lhtml) is None),
+          True)
+    st, sbody, _ = acct.get("/signup")
+    shtml = sbody.decode()
+    t.chk("signup viewport + zero radius/no margin",
+          ('<meta name="viewport" content="width=device-width, initial-scale=1">'
+           in shtml and "rounded" not in shtml
+           and re.search(r'(?<![\w-])(?:m[trblxy]?|mx|my)-[0-9]', shtml) is None),
+          True)
+
+    au = {"first_name": "Acct", "last_name": "Owner",
+          "username": "phase17_acct", "phone": "0777000171",
+          "email": "phase17@acct.test", "password": "secret123"}
+    st, hdr, _, _ = acct.req_full(
+        "POST", "/signup", body=urllib.parse.urlencode(au).encode(),
+        headers=URLC)
+    t.chk("account signup", (st, hdr.get("Location")), (303, "/"))
+    auid = db_row("SELECT id FROM users WHERE username='phase17_acct'")[0]
+
+    # Link the fresh account to the existing customer + show order history
+    db_exec("UPDATE users SET customer_id = ? WHERE id = ?", (customer1, auid))
+    st, body, _ = acct.get("/account")
+    ahtml = body.decode()
+    t.chk("account page renders", st, 200)
+    t.chk("account page markers",
+          all(x in ahtml for x in (
+              "data-account-page", "data-account-form", "data-password-form",
+              "data-account-delete-form", 'href="/account"')),
+          True)
+    t.chk("account page shows order history",
+          (row[0] in ahtml and ahtml.count("data-account-order") >= 2), True)
+    t.chk("account page no tables",
+          "<table" not in ahtml.lower(), True)
+    t.chk("account page mobile + zero radius/no margin",
+          ('<meta name="viewport" content="width=device-width, initial-scale=1">'
+           in ahtml and "rounded" not in ahtml
+           and re.search(r'(?<![\w-])(?:m[trblxy]?|mx|my)-[0-9]', ahtml) is None),
+          True)
+
+    st, abody, _ = acct.get("/accounts")
+    abhtml = abody.decode()
+    t.chk("accounts switcher mobile + zero radius/no margin",
+          (st == 200 and "<table" not in abhtml.lower()
+           and "rounded" not in abhtml
+           and re.search(r'(?<![\w-])(?:m[trblxy]?|mx|my)-[0-9]', abhtml) is None),
+          True)
+
+    # Profile update (urlencoded and multipart forms both work)
+    st, hdr, _, _ = acct.req_full(
+        "POST", "/account/update",
+        body=urllib.parse.urlencode({
+            "first_name": "Acct", "last_name": "Renamed",
+            "username": "phase17_acct", "email": "phase17new@acct.test",
+            "phone": "0777000171", "gender": "FEMALE"}).encode(),
+        headers=URLC)
+    t.chk("account profile update redirect",
+          (st, hdr.get("Location")), (303, "/account"))
+    t.chk("account profile saved + generated name",
+          db_row("SELECT first_name || '|' || last_name || '|' || username "
+                 "|| '|' || email || '|' || phone || '|' || gender || '|' "
+                 "|| name FROM users WHERE id = ?", (auid,)),
+          ("Acct|Renamed|phase17_acct|phase17new@acct.test|0777000171|0|"
+           "Acct Renamed",))
+
+    # Empty optional inputs preserve existing email/phone/profile_pic
+    db_exec("UPDATE users SET profile_pic = '/resource/image/upload/keep.webp' "
+            "WHERE id = ?", (auid,))
+    st, _, _ = acct.post_multipart(
+        "/account/update",
+        {"first_name": "Acct", "last_name": "Renamed",
+         "username": "phase17_acct", "email": "", "phone": "",
+         "gender": "MALE", "profile_pic": ""},
+    )
+    t.chk("account empty optional keeps values",
+          (st, db_row("SELECT email || '|' || phone || '|' || profile_pic || "
+                      "'|' || gender FROM users WHERE id = ?", (auid,))),
+          (303, ("phase17new@acct.test|0777000171|"
+                 "/resource/image/upload/keep.webp|1",)))
+
+    # Uniqueness excluding current row
+    other_name = db_row(
+        "SELECT username FROM users WHERE id <> ? AND deleted_at IS NULL "
+        "AND username <> '' LIMIT 1", (auid,))[0]
+    st, body, _ = acct.post_urlencoded(
+        "/account/update",
+        {"first_name": "Acct", "last_name": "Renamed",
+         "username": other_name, "email": "phase17new@acct.test",
+         "phone": "0777000171", "gender": "MALE", "id": "someone-else"})
+    t.chk("account update duplicate username rejected",
+          (st, b"data-account-error" in body), (200, True))
+    t.chk("account duplicate left row intact",
+          db_row("SELECT username FROM users WHERE id = ?", (auid,)),
+          ("phase17_acct",))
+    st, hdr, _, _ = acct.req_full(
+        "POST", "/account/update",
+        body=urllib.parse.urlencode({
+            "first_name": "Acct", "last_name": "Renamed",
+            "username": "phase17_acct", "email": "phase17new@acct.test",
+            "phone": "0777000171", "gender": "MALE"}).encode(),
+        headers=URLC)
+    t.chk("account update same values allowed (excludes self)",
+          (st, hdr.get("Location")), (303, "/account"))
+
+    # Posted id/user_id must never retarget another account
+    victim = db_row(
+        "SELECT id, first_name FROM users WHERE phone = ?", (PHONE,))
+    st, _, _ = acct.post_multipart(
+        "/account/update",
+        {"first_name": "Own", "last_name": "Renamed",
+         "username": "phase17_acct", "email": "phase17new@acct.test",
+         "phone": "0777000171", "gender": "MALE",
+         "profile_pic": "", "id": victim[0], "user_id": victim[0]},
+    )
+    t.chk("account update ignores posted id",
+          (st, db_row("SELECT first_name FROM users WHERE id = ?",
+                      (victim[0],)),
+           db_row("SELECT first_name FROM users WHERE id = ?", (auid,))),
+          (303, (victim[1],), ("Own",)))
+
+    # Password change: verify current password, confirm, rehash, re-login
+    st, body, _ = acct.post_urlencoded(
+        "/account/password",
+        {"current_password": "wrong", "new_password": "newpass1",
+         "confirm_password": "newpass1"})
+    t.chk("account password wrong current rejected",
+          (st, b"data-password-error" in body), (200, True))
+    st, body, _ = acct.post_urlencoded(
+        "/account/password",
+        {"current_password": "secret123", "new_password": "newpass1",
+         "confirm_password": "nope"})
+    t.chk("account password mismatch rejected",
+          (st, b"data-password-error" in body), (200, True))
+    st, hdr, _, _ = acct.req_full(
+        "POST", "/account/password",
+        body=urllib.parse.urlencode({
+            "current_password": "secret123", "new_password": "newpass1",
+            "confirm_password": "newpass1"}).encode(),
+        headers=URLC)
+    t.chk("account password change redirect",
+          (st, hdr.get("Location")), (303, "/account"))
+    acct.req_full("GET", "/logout")
+    acct.cookies.pop("webc_sid", None)
+    st, body, _ = acct.post_urlencoded(
+        "/login", {"username": "phase17_acct", "password": "secret123"})
+    t.chk("old password rejected after change",
+          (st, b"data-login-error" in body), (200, True))
+    st, hdr, _, _ = acct.req_full(
+        "POST", "/login",
+        body=urllib.parse.urlencode({
+            "username": "phase17_acct", "password": "newpass1",
+            "next": "/account"}).encode(),
+        headers=URLC)
+    t.chk("new password + safe customer next",
+          (st, hdr.get("Location")), (303, "/account"))
+    acct.req_full("GET", "/logout")
+    acct.cookies.pop("webc_sid", None)
+    st, hdr, _, _ = acct.req_full(
+        "POST", "/login",
+        body=urllib.parse.urlencode({
+            "username": "phase17_acct", "password": "newpass1",
+            "next": "/dashboard"}).encode(),
+        headers=URLC)
+    t.chk("customer login still bounces staff next",
+          (st, hdr.get("Location")), (303, "/"))
+
+    # Optional self-service deletion with password verification
+    st, body, _ = acct.post_urlencoded("/account/delete",
+                                       {"password": "wrong"})
+    t.chk("account delete wrong password rejected",
+          (st, b"data-account-delete-error" in body), (200, True))
+    t.chk("account still active after failed delete",
+          db_row("SELECT deleted_at IS NULL FROM users WHERE id = ?",
+                 (auid,)), (1,))
+    st, hdr, _, _ = acct.req_full(
+        "POST", "/account/delete",
+        body=urllib.parse.urlencode({"password": "newpass1"}).encode(),
+        headers=URLC)
+    t.chk("account delete redirects home",
+          (st, hdr.get("Location")), (303, "/"))
+    t.chk("account delete clears session", "webc_sid" in acct.cookies, False)
+    t.chk("account soft-deleted",
+          db_row("SELECT deleted_at IS NOT NULL FROM users WHERE id = ?",
+                 (auid,)), (1,))
+    st, hdr, _, _ = acct.req_full("GET", "/account")
+    t.chk("deleted account guest redirect",
+          (st, hdr.get("Location")), (303, "/login?next=/account"))
 
     ok = t.summary()
     sys.exit(0 if ok else 1)

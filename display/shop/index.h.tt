@@ -1,82 +1,138 @@
-<div class="flex items-center gap-1 flex-wrap">
-  <a href="<c> ESCAPED(shop_list_query(sv_from_cstr(""), q, 1)); </c>"
-    <c> if (cat.count == 0) { </c> class="px-2.5 py-2 text-sm border cat:border-gray-700 cat:bg-gray-700 cat:text-gray-50">
-    <c> } else {</c> class="px-2.5 py-2 text-sm border cat:border-gray-300 cat:bg-gray-100 cat:text-gray-600 cat:hover:border-gray-400">
-    <c> } </c>
-    <c> ESCAPED(tr("shop.all", "missing translation")); </c>
-  </a>
-  <c> for (size_t ci = 0; ci < chips.count; ++ci) {</c>
+<section class="relative overflow-hidden bg-[linear-gradient(125deg,var(--ctp-blue),var(--ctp-mauve))] text-gray-50 [&>*]:relative [&>*]:z-[1] after:pointer-events-none after:absolute after:inset-0 after:content-[''] after:bg-[repeating-linear-gradient(135deg,rgba(255,255,255,0.09)_0_1px,transparent_1px_18px)] px-4 py-6 sm:px-8 sm:py-8">
+  <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-5">
+    <div class="flex flex-col gap-3 min-w-0 flex-1">
+      <span class="text-[0.6875rem] font-bold uppercase tracking-[0.14em] opacity-80">
+        <c> ESCAPED(shop_name()); </c>
+      </span>
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05]">
+        <c> ESCAPED(tr("shop.title_products", "missing translation")); </c>
+      </h1>
+      <form method="GET" action="/" class="flex flex-col sm:flex-row gap-2 w-full max-w-2xl">
+        <input name="q" value="<c> ESCAPED(q.count ? temp_sprintf("%.*s", (int) q.count, q.data) : ""); </c>"
+               placeholder="<c> ESCAPED(tr("shop.search.placeholder", "input product name or type")); </c>"
+               class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset flex-1 min-w-0 text-base">
+        <button class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-50 bg-gray-50 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-blue hover:brightness-[0.93] whitespace-nowrap">
+          <c> ESCAPED(tr("shop.search.button", "ស្វែងរក")); </c>
+        </button>
+      </form>
+    </div>
+    <div class="shrink-0 flex items-center md:flex-col md:items-end justify-between gap-1 border cat:border-gray-50/25 bg-black/10 px-4 py-3 min-w-[8.5rem]">
+      <span class="tabular-nums tracking-[-0.01em] text-4xl sm:text-5xl font-extrabold leading-none">
+        <c> sb_appendf(&content, "%lld", total); </c>
+      </span>
+      <span class="text-[0.6875rem] font-bold uppercase tracking-[0.14em] opacity-80">
+        <c> ESCAPED(tr("shop.title_products", "missing translation")); </c>
+      </span>
+    </div>
+  </div>
+</section>
+
+<section class="border border-gray-300 bg-gray-100 p-3 sm:p-4 flex flex-col gap-3">
+  <div class="flex items-center gap-2 min-w-0">
+    <span class="inline-block h-[1.05rem] w-1 shrink-0 bg-blue"></span>
+    <h2 class="text-base sm:text-lg font-bold truncate">
+      <c> ESCAPED(tr("shop.title_products", "missing translation")); </c>
+    </h2>
+  </div>
+  <div class="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden flex items-center gap-1.5">
+    <a href="<c> ESCAPED(shop_list_query(sv_from_cstr(""), q, 1)); </c>"
+      class="inline-flex shrink-0 items-center gap-[0.35rem] border border-gray-300 bg-gray-100 px-3 py-[0.45rem] text-sm leading-[1.2] whitespace-nowrap text-gray-600 no-underline transition-[border-color,color,background-color] duration-150 hover:border-blue hover:text-blue data-[on=1]:border-blue data-[on=1]:bg-blue data-[on=1]:font-semibold data-[on=1]:text-gray-50"
+      <c> if (cat.count == 0) { </c> data-on="1" aria-current="page" <c> } </c>>
+      <c> ESCAPED(tr("shop.all", "missing translation")); </c>
+    </a>
+    <c> for (size_t ci = 0; ci < chips.count; ++ci) {</c>
     <a href="<c> ESCAPED(shop_list_query(sv_from_cstr(chips.items[ci].id), q, 1)); </c>"
-      <c> if (chips.items[ci].on) {</c> class="px-2.5 py-2 text-sm border cat:border-blue cat:bg-blue cat:text-gray-50">
-      <c> } else {</c> class="px-2.5 py-2 text-sm border cat:border-gray-300 cat:bg-gray-100 cat:text-gray-600 cat:hover:border-gray-400">
-      <c> } </c>
+      class="inline-flex shrink-0 items-center gap-[0.35rem] border border-gray-300 bg-gray-100 px-3 py-[0.45rem] text-sm leading-[1.2] whitespace-nowrap text-gray-600 no-underline transition-[border-color,color,background-color] duration-150 hover:border-blue hover:text-blue data-[on=1]:border-blue data-[on=1]:bg-blue data-[on=1]:font-semibold data-[on=1]:text-gray-50"
+      <c> if (chips.items[ci].on) {</c> data-on="1" aria-current="page" <c> } </c>>
       <c> ESCAPED(chips.items[ci].name); </c>
     </a>
+    <c> } </c>
+  </div>
+  <c> if (q.count > 0) {</c>
+  <div class="flex items-center justify-between gap-2 flex-wrap border-t cat:border-gray-300 pt-2.5 text-sm">
+    <span class="cat:text-gray-600">
+      <c> ESCAPED(tr("shop.results_for", "missing translation")); </c> "
+      <c> ESCAPED(temp_sprintf("%.*s", (int) q.count, q.data)); </c>"
+    </span>
+    <a href="/" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-transparent bg-transparent px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-600 hover:bg-gray-300 hover:text-gray-700 px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!">
+      <c> ESCAPED(tr("shop.clear_filters", "missing translation")); </c>
+    </a>
+  </div>
   <c> } </c>
-<c> if (q.count > 0) {</c>
-<span class="text-sm cat:text-gray-500 px-1">
-  <c> ESCAPED(tr("shop.results_for", "missing translation")); </c> "
-  <c> ESCAPED(temp_sprintf("%.*s", (int) q.count, q.data)); </c>"
-</span>
-<c> } </c>
-</div>
+</section>
 <c> if (row_count == 0) {</c>
-<div class="cat:bg-gray-100 border cat:border-gray-300 text-center px-3 py-8">
-  <div class="text-base">
+<div class="border-dashed border border-gray-300 bg-gray-100 p-6 sm:p-10 flex flex-col items-center gap-4 text-center">
+  <span class="inline-flex h-16 w-16 items-center justify-center border border-gray-300 bg-blue/10 text-blue">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><path d="M4 7h16l-2 12H6L4 7Z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg>
+  </span>
+  <div class="text-lg sm:text-xl font-extrabold">
     <c> ESCAPED(tr("shop.no_products", "missing translation")); </c>
   </div>
-  <a href="/" class="text-sm cat:text-blue hover:underline">
+  <a href="/" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-blue bg-blue px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92]">
     <c> ESCAPED(tr("shop.clear_filters", "missing translation")); </c>
   </a>
 </div>
 <c> } else {</c>
-<div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
   <c> for (size_t i = 0; i < row_count; ++i) {</c>
   <c> Shop_Row *r = &rows[i]; bool out = r->stock_milli <= 0; </c>
-  <div class="cat:bg-gray-100 border cat:border-gray-300 flex flex-col">
-  <a href="/product/<c> ESCAPED(r->id); </c>"
-     class="cat:bg-blue/10 h-40 flex items-center justify-center cat:text-blue font-bold text-4xl">
-  <c> sb_append_first_glyph(&content, r->name); </c>
-</a>
-<div class="px-2 py-2 flex flex-col gap-1 flex-1">
-  <a href="/product/<c> ESCAPED(r->id); </c>"
-     class="text-base font-medium cat:hover:text-blue leading-snug">
-    <c> ESCAPED(r->name); </c>
-  </a>
-  <div class="text-sm cat:text-gray-500 truncate">
-    <c> ESCAPED(r->sku); </c> · <c> ESCAPED(r->cat); </c>
+  <div class="transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-[3px] hover:border-blue hover:shadow-[0_12px_26px_rgba(0,0,0,0.08)] dark:hover:shadow-[0_12px_26px_rgba(0,0,0,0.38)] [&_img]:transition-transform [&_img]:duration-300 hover:[&_img]:scale-[1.04] motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:[&_img]:transition-none motion-reduce:hover:[&_img]:scale-100 cat:bg-gray-100 border cat:border-gray-300 flex flex-col">
+    <a href="/product/<c> ESCAPED(r->id); </c>"
+       class="bg-linear-to-br from-blue/15 to-mauve/15 relative h-40 sm:h-48 block overflow-hidden">
+      <c> if (r->image[0] != '\0') { </c>
+      <img src="<c> ESCAPED(r->image); </c>" alt="<c> ESCAPED(r->name); </c>"
+           loading="lazy" class="w-full h-full object-cover">
+      <c> } else { </c>
+      <span class="w-full h-full flex items-center justify-center cat:text-blue font-extrabold text-5xl opacity-70">
+        <c> sb_append_first_glyph(&content, r->name); </c>
+      </span>
+      <c> } </c>
+      <c> if (out) {</c>
+      <span class="absolute top-0 left-0 cat:bg-red cat:text-gray-50 px-2 py-1 text-[10px] font-bold uppercase tracking-wider">
+        <c> ESCAPED(tr("shop.out_of_stock", "missing translation")); </c>
+      </span>
+      <c> } </c>
+    </a>
+    <div class="p-3 flex flex-col gap-1.5 flex-1">
+      <a href="/product/<c> ESCAPED(r->id); </c>"
+         class="font-semibold text-sm sm:text-base cat:hover:text-blue leading-snug line-clamp-2">
+        <c> ESCAPED(r->name); </c>
+      </a>
+      <div class="text-sm cat:text-gray-500 truncate">
+        <c> ESCAPED(r->sku); </c> · <c> ESCAPED(r->cat); </c>
+      </div>
+      <div class="tabular-nums tracking-[-0.01em] text-base sm:text-lg font-extrabold cat:text-blue">
+        <c> STR(shop_money_minor(r->price_minor, r->cur)); </c>
+      </div>
+      <div class="pt-1 text-xs font-semibold flex items-center gap-1.5 <c> if (out) {</c>cat:text-red<c> } else {</c>cat:text-green<c> } </c>">
+        <span class="w-1.5 h-1.5 inline-block shrink-0 <c> if (out) {</c>cat:bg-red<c> } else {</c>cat:bg-green<c> } </c>"></span>
+        <c> if (out) {</c>
+        <c> ESCAPED(tr("shop.out_of_stock", "missing translation")); </c>
+        <c> } else {</c>
+        <c> ESCAPED(tr("shop.in_stock", "missing translation")); </c>
+        <c> sb_appendf(&content, "%lld", r->stock_milli / 1000); </c>
+        <c> } </c>
+      </div>
+    </div>
+    <form method="POST" action="/cart/add" class="border-t cat:border-gray-300 p-2">
+      <input type="hidden" name="product_id" value="<c> ESCAPED(r->id); </c>">
+      <input type="hidden" name="redirect" value="/">
+      <button class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-blue bg-blue px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92] px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]! w-full"
+              <c> if (out) {</c> disabled <c> } </c>>
+        <c> ESCAPED(tr("shop.add_to_cart", "missing translation")); </c>
+      </button>
+    </form>
   </div>
-  <div class="text-lg font-semibold cat:text-blue">
-    <c> STR(shop_money_minor(r->price_minor, r->cur)); </c>
-  </div>
-  <div class="text-sm <c> if (out) {</c>cat:text-red">
-    <c> ESCAPED(tr("shop.out_of_stock", "missing translation")); </c>
-    <c> } else {</c>cat:text-green">
-    <c> ESCAPED(tr("shop.in_stock", "missing translation")); </c>
-    <c> sb_appendf(&content, "%lld", r->stock_milli / 1000); </c>
-    <c> } </c>
-  </div>
-</div>
-<form method="POST" action="/cart/add" class="border-t cat:border-gray-300 p-1">
-  <input type="hidden" name="product_id" value="<c> ESCAPED(r->id); </c>">
-  <input type="hidden" name="redirect" value="/">
-  <button class="w-full cat:bg-blue hover:brightness-90 px-2.5 py-2 text-base disabled:bg-surface0 disabled:text-overlay0"
-          <c> if (out) {</c> disabled <c> } </c>>
-    <c> ESCAPED(tr("shop.add_to_cart", "missing translation")); </c>
-  </button>
-</form>
-</div>
-<c> } </c>
+  <c> } </c>
 </div>
 <c> } </c>
 <c> if (pages > 1) {</c>
-<div class="flex items-center justify-center gap-2 text-base">
+<nav class="flex items-center justify-center gap-2 py-1">
   <c> if (page > 1) {</c>
   <a href="<c> ESCAPED(shop_list_query(cat, q, page - 1)); </c>"
-     class="px-2.5 py-2 border cat:border-gray-300 cat:bg-gray-100 text-base">«
-  </a>
+     class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-300 bg-gray-100 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-700 hover:border-blue hover:text-blue px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!" aria-label="Previous">«</a>
   <c> } </c>
-  <span class="cat:text-gray-500">
+  <span class="px-3 py-1.5 border cat:border-gray-300 cat:bg-gray-100 text-sm font-semibold cat:text-gray-700">
     <c>
       const char *pg_fmt = tr("shop.pager", "missing translation %d/%d");
       char p_cur[24], p_all[24];
@@ -101,8 +157,7 @@
   </span>
   <c> if (page < pages) {</c>
     <a href="<c> ESCAPED(shop_list_query(cat, q, page + 1)); </c>"
-       class="px-2.5 py-2 border cat:border-gray-300 cat:bg-gray-100 text-base">»
-    </a>
+       class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-300 bg-gray-100 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-700 hover:border-blue hover:text-blue px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!" aria-label="Next">»</a>
   <c> } </c>
-</div>
+</nav>
 <c> } </c>

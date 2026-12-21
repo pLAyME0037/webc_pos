@@ -23,8 +23,8 @@ const char *shop_money_minor(long long minor, const char *currency) {
     return temp_sprintf(tr("shop.fmt_khr", "%lld៛"), minor);
 }
 
-// First UTF-8 glyph of a name, for the placeholder product tile.
-static void sb_append_first_glyph(String_Builder *sb, const char *name) {
+// First UTF-8 glyph of a name, for placeholder product tiles / avatars.
+void sb_append_first_glyph(String_Builder *sb, const char *name) {
     if (!name || !name[0]) return;
     size_t len = strlen(name);
     size_t glen = 1;
@@ -51,7 +51,7 @@ static size_t cart_entry_count(Serve_Context *sc) {
     return n;
 }
 
-static const char *shop_name(void) {
+const char *shop_name(void) {
     const char *name = NULL;
     db_t *db = open_webc_db();
     if (db) {
@@ -114,6 +114,7 @@ typedef struct {
     char   sku[64];
     char   cat[96];
     char   cur[8];
+    char   image[256];
     long long price_minor;
     long long stock_milli;
 } Shop_Row;
@@ -178,7 +179,10 @@ void serve_shop_index(Serve_Context *sc) {
     static const char rows_sql[] =
         "SELECT p.id, p.name, p.sku, p.base_price_minor, p.base_currency, c.name, "
         "COALESCE((SELECT SUM(s.quantity_milli) FROM inventory_stocks s "
-        "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0) "
+        "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0), "
+        "(SELECT i.image FROM product_images i "
+        "  WHERE i.product_id = p.id AND i.deleted_at IS NULL "
+        "  ORDER BY i.sort_order, i.created_at LIMIT 1) "
         "FROM products p "
         "JOIN categories c ON c.id = p.category_id "
         "WHERE p.deleted_at IS NULL AND c.deleted_at IS NULL "
@@ -189,7 +193,10 @@ void serve_shop_index(Serve_Context *sc) {
     static const char rows_pg[] =
         "SELECT p.id, p.name, p.sku, p.base_price_minor, p.base_currency, c.name, "
         "COALESCE((SELECT SUM(s.quantity_milli) FROM inventory_stocks s "
-        "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0) "
+        "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0), "
+        "(SELECT i.image FROM product_images i "
+        "  WHERE i.product_id = p.id AND i.deleted_at IS NULL "
+        "  ORDER BY i.sort_order, i.created_at LIMIT 1) "
         "FROM products p "
         "JOIN categories c ON c.id = p.category_id "
         "WHERE p.deleted_at IS NULL AND c.deleted_at IS NULL "
@@ -284,6 +291,9 @@ void serve_shop_index(Serve_Context *sc) {
                 snprintf(r->cat, sizeof(r->cat), "%s",
                          sql_col_text(&stmt, 5) ? sql_col_text(&stmt, 5) : "");
                 r->stock_milli = sql_col_i64(&stmt, 6);
+                const char *img = sql_col_text(&stmt, 7);
+                snprintf(r->image, sizeof(r->image), "%s",
+                         img ? img : "");
                 ++row_count;
             }
         }

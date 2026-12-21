@@ -1,0 +1,254 @@
+<!-- /account - customer self-service space. Host: render_account() in src/auth/auth.c. -->
+<div data-account-page class="flex flex-col gap-4 sm:gap-6">
+  <section class="border border-gray-300 bg-gray-100 overflow-hidden">
+    <div class="relative overflow-hidden bg-[linear-gradient(120deg,var(--ctp-blue),var(--ctp-mauve)_65%,var(--ctp-peach))] text-gray-50 [&>*]:relative [&>*]:z-[1] after:pointer-events-none after:absolute after:inset-0 after:content-[''] after:bg-[repeating-linear-gradient(135deg,rgba(255,255,255,0.08)_0_1px,transparent_1px_20px)] px-4 py-5 sm:px-6 sm:py-6 flex flex-col gap-4">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <c> if (info->profile_pic[0] != '\0') { </c>
+          <img src="<c> ESCAPED(info->profile_pic); </c>" alt=""
+               class="w-16 h-16 sm:w-20 sm:h-20 object-cover border-2 cat:border-gray-50/60 shrink-0">
+          <c> } else { </c>
+          <span class="w-16 h-16 sm:w-20 sm:h-20 border-2 cat:border-gray-50/60 inline-flex items-center justify-center text-2xl sm:text-3xl font-extrabold shrink-0">
+            <c> sb_append_first_glyph(sb, info->first_name); </c>
+          </span>
+          <c> } </c>
+          <div class="min-w-0 flex-1 flex flex-col gap-0.5">
+            <span class="text-[0.6875rem] font-bold uppercase tracking-[0.14em] opacity-75">
+              <c> ESCAPED(tr("account.title", "គណនីរបស់ខ្ញុំ")); </c>
+            </span>
+            <h1 class="text-2xl sm:text-3xl font-extrabold leading-tight truncate">
+              <c> ESCAPED(info->first_name); </c> <c> ESCAPED(info->last_name); </c>
+            </h1>
+            <div class="text-sm opacity-85 truncate">
+              @<c> ESCAPED(info->username); </c>
+              <c> if (info->email[0] != '\0') { </c> · <c> ESCAPED(info->email); </c> <c> } </c>
+            </div>
+          </div>
+        </div>
+        <a href="/accounts" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-50 bg-gray-50 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-blue hover:brightness-[0.93] px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]! self-start sm:self-center shrink-0">
+          <c> ESCAPED(tr("auth.acct_title", "គណនី")); </c>
+          <span aria-hidden="true">→</span>
+        </a>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <c> if (info->tier[0] != '\0') { </c>
+        <div class="account-stat border cat:border-gray-50/25 bg-black/10 px-3 py-2 flex flex-col gap-0.5 min-w-[7rem]">
+          <span class="text-[0.6875rem] font-bold uppercase tracking-[0.14em] opacity-70">
+            <c> ESCAPED(tr("account.tier", "ថ្នាក់អតិថិជន")); </c>
+          </span>
+          <span class="text-lg font-extrabold leading-tight">
+            <c> ESCAPED(info->tier); </c>
+          </span>
+        </div>
+        <div class="account-stat border cat:border-gray-50/25 bg-black/10 px-3 py-2 flex flex-col gap-0.5 min-w-[7rem]">
+          <span class="text-[0.6875rem] font-bold uppercase tracking-[0.14em] opacity-70">
+            <c> ESCAPED(tr("account.points", "ពិន្ទុ")); </c>
+          </span>
+          <span class="text-lg font-extrabold leading-tight tabular-nums tracking-[-0.01em]">
+            <c> INT(info->loyalty_points); </c>
+          </span>
+        </div>
+        <c> } </c>
+        <div class="account-stat border cat:border-gray-50/25 bg-black/10 px-3 py-2 flex flex-col gap-0.5 min-w-[7rem]">
+          <span class="text-[0.6875rem] font-bold uppercase tracking-[0.14em] opacity-70">
+            <c> ESCAPED(tr("account.orders", "ប្រវត្តិការបញ្ជាទិញ")); </c>
+          </span>
+          <span class="text-lg font-extrabold leading-tight tabular-nums tracking-[-0.01em]">
+            <c> INT((int) order_count); </c>
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid lg:grid-cols-3 gap-4 items-start">
+    <div class="lg:col-span-2 flex flex-col gap-4">
+      <section class="border border-gray-300 bg-gray-100 border-t-2! border-t-blue!">
+        <div class="px-3 sm:px-5 py-3 sm:py-4 border-b cat:border-gray-300 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="inline-block h-[1.05rem] w-1 shrink-0 bg-blue"></span>
+            <h2 class="text-base sm:text-lg font-extrabold truncate">
+              <c> ESCAPED(tr("account.profile", "ព័ត៌មានផ្ទាល់ខ្លួន")); </c>
+            </h2>
+          </div>
+          <span class="text-xs cat:text-gray-500 truncate">@<c> ESCAPED(info->username); </c></span>
+        </div>
+        <form method="POST" action="/account/update" enctype="multipart/form-data"
+              data-account-form class="p-3 sm:p-5 flex flex-col gap-3">
+          <c> if (prof_err && prof_err[0]) { </c>
+          <div data-account-error class="border-l-[3px] border-red bg-red/10 px-3 py-2.5 text-sm font-medium leading-[1.4] text-red">
+            <c> ESCAPED(prof_err); </c>
+          </div>
+          <c> } </c>
+          <div class="grid sm:grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+              <span><c> ESCAPED(tr("auth.su_name", "ឈ្មោះ")); </c></span>
+              <input name="first_name" required value="<c> ESCAPED(info->first_name); </c>"
+                     autocomplete="given-name" class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+            </label>
+            <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+              <span><c> ESCAPED(tr("auth.su_last_name", "ត្រកូល")); </c></span>
+              <input name="last_name" required value="<c> ESCAPED(info->last_name); </c>"
+                     autocomplete="family-name" class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+            </label>
+            <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+              <span><c> ESCAPED(tr("auth.label_username", "ឈ្មោះអ្នកប្រើ")); </c></span>
+              <input name="username" required value="<c> ESCAPED(info->username); </c>"
+                     autocomplete="username" class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+            </label>
+            <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+              <span><c> ESCAPED(tr("auth.su_email", "អ៊ីមែល")); </c></span>
+              <input name="email" type="email" value="<c> ESCAPED(info->email); </c>"
+                     autocomplete="email" class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+            </label>
+            <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+              <span><c> ESCAPED(tr("auth.su_phone", "លេខទូរស័ព្ទ")); </c></span>
+              <input name="phone" type="tel" value="<c> ESCAPED(info->phone); </c>"
+                     autocomplete="tel" class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+            </label>
+            <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+              <span><c> ESCAPED(tr("account.gender", "ភេទ")); </c></span>
+              <select name="gender" class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+                <option value="MALE" <c> if (info->gender == 1) { </c>selected<c> } </c>>
+                  <c> ESCAPED(tr("account.male", "ប្រុស")); </c>
+                </option>
+                <option value="FEMALE" <c> if (info->gender == 0) { </c>selected<c> } </c>>
+                  <c> ESCAPED(tr("account.female", "ស្រី")); </c>
+                </option>
+                <option value="NON" <c> if (info->gender < 0) { </c>selected<c> } </c>>
+                  <c> ESCAPED(tr("account.non", "ផ្សេង")); </c>
+                </option>
+              </select>
+            </label>
+          </div>
+          <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+            <span><c> ESCAPED(tr("account.photo", "រូបថត")); </c></span>
+            <input name="profile_pic" type="file" accept="image/png,image/jpeg,image/gif,image/webp"
+                   class="w-full border border-gray-300 bg-gray-50 p-[0.35rem] text-sm text-gray-600 file:cursor-pointer file:border-r file:border-y-0 file:border-l-0 file:border-gray-300 file:bg-gray-200 file:px-4 file:py-[0.45rem] file:pr-4 file:font-semibold file:text-gray-700">
+          </label>
+          <div class="border-t cat:border-gray-300 pt-3 flex justify-end">
+            <button type="submit" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-blue bg-blue px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92]">
+              <c> ESCAPED(tr("account.save", "រក្សាទុក")); </c>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="border border-gray-300 bg-gray-100 border-t-2! border-t-blue!">
+        <div class="px-3 sm:px-5 py-3 sm:py-4 border-b cat:border-gray-300 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="inline-block h-[1.05rem] w-1 shrink-0 bg-blue"></span>
+            <h2 class="text-base sm:text-lg font-extrabold truncate">
+              <c> ESCAPED(tr("account.orders", "ប្រវត្តិការបញ្ជាទិញ")); </c>
+            </h2>
+          </div>
+          <span class="inline-flex items-center gap-[0.35rem] border border-gray-300 bg-gray-100 px-2 py-1 text-xs font-bold leading-[1.2] text-gray-600 border-blue/35! bg-blue/10! text-blue!">
+            <c> INT((int) order_count); </c>
+          </span>
+        </div>
+        <c> if (order_count == 0) { </c>
+        <div class="px-3 py-6 text-sm cat:text-gray-500 text-center flex flex-col items-center gap-3">
+          <span class="cat:text-gray-500">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><path d="M6 2h12l2 6v14H4V8l2-6Z"/><path d="M4 8h16"/></svg>
+          </span>
+          <span><c> ESCAPED(tr("account.no_orders", "មិនទាន់មានការបញ្ជាទិញនៅឡើយ")); </c></span>
+        </div>
+        <c> } else { </c>
+        <ul class="flex flex-col divide-y cat:divide-gray-300">
+          <c> for (size_t oi = 0; oi < order_count; ++oi) { const Account_Order *o = &orders[oi]; </c>
+          <li data-account-order class="px-3 sm:px-5 py-3 flex items-center justify-between gap-3 flex-wrap">
+            <div class="min-w-0 flex flex-col gap-0.5">
+              <a href="/order/<c> ESCAPED(o->id); </c>"
+                 class="text-base font-bold cat:text-blue hover:underline truncate">
+                <c> ESCAPED(o->number); </c>
+              </a>
+              <span class="text-xs cat:text-gray-500">
+                <c> ESCAPED(o->created); </c>
+              </span>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="tabular-nums tracking-[-0.01em] font-extrabold cat:text-gray-700">
+                <c> STR(shop_money_minor(o->total_minor, o->cur)); </c>
+              </span>
+              <span class="inline-flex items-center gap-[0.35rem] border border-gray-300 bg-gray-100 px-2 py-1 text-xs font-bold leading-[1.2] text-gray-600">
+                <c> ESCAPED(account_status_label(o->status)); </c>
+              </span>
+            </div>
+          </li>
+          <c> } </c>
+        </ul>
+        <c> } </c>
+      </section>
+    </div>
+
+    <div class="flex flex-col gap-4">
+      <section class="border border-gray-300 bg-gray-100 border-t-2! border-t-blue!">
+        <div class="px-3 sm:px-4 py-3 sm:py-4 border-b cat:border-gray-300 flex items-center gap-2">
+          <span class="inline-block h-[1.05rem] w-1 shrink-0 bg-blue"></span>
+          <h2 class="text-base font-extrabold">
+            <c> ESCAPED(tr("account.change_password", "ប្តូរពាក្យសម្ងាត់")); </c>
+          </h2>
+        </div>
+        <form method="POST" action="/account/password" data-password-form
+              class="p-3 sm:p-4 flex flex-col gap-3">
+          <c> if (pw_err && pw_err[0]) { </c>
+          <div data-password-error class="border-l-[3px] border-red bg-red/10 px-3 py-2.5 text-sm font-medium leading-[1.4] text-red">
+            <c> ESCAPED(pw_err); </c>
+          </div>
+          <c> } </c>
+          <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+            <span><c> ESCAPED(tr("account.current_password", "ពាក្យសម្ងាត់បច្ចុប្បន្ន")); </c></span>
+            <input name="current_password" type="password" required
+                   autocomplete="current-password"
+                   class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+          </label>
+          <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+            <span><c> ESCAPED(tr("account.new_password", "ពាក្យសម្ងាត់ថ្មី")); </c></span>
+            <input name="new_password" type="password" required minlength="6"
+                   autocomplete="new-password"
+                   class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+          </label>
+          <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+            <span><c> ESCAPED(tr("account.confirm_password", "បញ្ជាក់ពាក្យសម្ងាត់")); </c></span>
+            <input name="confirm_password" type="password" required minlength="6"
+                   autocomplete="new-password"
+                   class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+          </label>
+          <button type="submit" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-blue bg-blue px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92] w-full">
+            <c> ESCAPED(tr("account.save", "រក្សាទុក")); </c>
+          </button>
+        </form>
+      </section>
+
+      <section class="border border-gray-300 bg-gray-100 border-t-2! border-t-red!">
+        <div class="px-3 sm:px-4 py-3 sm:py-4 border-b cat:border-red/30 flex items-center gap-2">
+          <span class="inline-block h-[1.05rem] w-1 shrink-0 bg-blue bg-red!"></span>
+          <h2 class="text-base font-extrabold cat:text-red">
+            <c> ESCAPED(tr("account.delete", "លុបគណនី")); </c>
+          </h2>
+        </div>
+        <form method="POST" action="/account/delete" data-account-delete-form
+              class="p-3 sm:p-4 flex flex-col gap-3">
+          <c> if (del_err && del_err[0]) { </c>
+          <div data-account-delete-error class="border-l-[3px] border-red bg-red/10 px-3 py-2.5 text-sm font-medium leading-[1.4] text-red">
+            <c> ESCAPED(del_err); </c>
+          </div>
+          <c> } </c>
+          <p class="text-sm cat:text-gray-600">
+            <c> ESCAPED(tr("account.delete_note", "សកម្មភាពនេះមិនអាចត្រឡប់វិញបានទេ")); </c>
+          </p>
+          <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+            <span><c> ESCAPED(tr("auth.label_password", "ពាក្យសម្ងាត់")); </c></span>
+            <input name="password" type="password" required
+                   autocomplete="current-password"
+                   class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+          </label>
+          <button type="submit" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-red bg-red px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92] w-full">
+            <c> ESCAPED(tr("account.delete", "លុបគណនី")); </c>
+          </button>
+        </form>
+      </section>
+    </div>
+  </div>
+</div>

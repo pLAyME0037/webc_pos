@@ -1,37 +1,89 @@
-<!-- /login - sign-in form. The error banner and the next round-trip are
-     code state, so the page lives in a template (design rule:
-     wiki/templates.md). Host: render_login() in src/auth/auth.c. Width is
-     auto - no max-w clamp, only page padding. -->
-<div class="min-h-screen flex items-center justify-center cat:bg-gray-50 px-4 sm:px-6 lg:px-8 py-6">
-    <form method="POST" action="/login" data-login-form class="w-full md:w-3/5 cat:bg-gray-100 border cat:border-gray-300">
-        <div class="cat:bg-gray-700 cat:text-gray-50 px-3 py-2">
-            <div class="text-base font-semibold"><c> ESCAPED(tr("auth.title", "កត់ឈ្មោះចូល")); </c></div>
-            <div class="text-base cat:text-gray-50/70">POS Admin</div>
+<!-- /login - split-brand sign-in page. Host: render_login() in src/auth/auth.c. -->
+<div class="min-h-screen cat:bg-gray-50 grid content-start md:grid-cols-2">
+  <aside class="relative overflow-hidden bg-[linear-gradient(140deg,var(--ctp-blue),var(--ctp-mauve)_62%,var(--ctp-peach))] text-gray-50 [&>*]:relative [&>*]:z-[1] after:pointer-events-none after:absolute after:inset-0 after:content-[''] after:bg-[repeating-linear-gradient(135deg,rgba(255,255,255,0.08)_0_1px,transparent_1px_22px)] px-4 py-4 sm:px-8 sm:py-7 flex flex-col gap-5 md:min-h-screen md:justify-between">
+    <div class="flex items-center justify-between gap-3">
+      <a href="/" class="flex items-center gap-2 min-w-0 text-gray-50">
+        <span class="bg-none! bg-gray-50! text-blue! w-9 h-9 inline-flex items-center justify-center font-extrabold text-lg shrink-0">
+          <c> sb_append_first_glyph(sb, shop_name()); </c>
+        </span>
+        <span class="font-extrabold text-lg leading-none truncate">
+          <c> ESCAPED(shop_name()); </c>
+        </span>
+      </a>
+      <a href="/" class="text-sm opacity-85 hover:underline whitespace-nowrap">
+        <c> ESCAPED(tr("auth.back", "ត្រឡប់ទៅហាង")); </c>
+      </a>
+    </div>
+    <div class="hidden md:flex flex-col gap-4">
+      <span class="text-[0.6875rem] font-bold uppercase tracking-[0.14em] opacity-75">
+        <c> ESCAPED(tr("shop.footer", "POS · ហាងលក់រាយ")); </c>
+      </span>
+      <h1 class="text-3xl lg:text-4xl font-extrabold leading-tight tracking-tight">
+        <c> ESCAPED(tr("auth.title", "កត់ឈ្មោះចូល")); </c>
+      </h1>
+      <span class="w-14 h-1 bg-gray-50/70"></span>
+    </div>
+    <div class="hidden md:flex items-center gap-2 text-xs text-[0.6875rem] font-bold uppercase tracking-[0.14em] opacity-70">
+      <span class="w-8 h-px bg-gray-50/60"></span>
+      <span><c> ESCAPED(shop_name()); </c></span>
+    </div>
+  </aside>
+
+  <div class="flex items-center justify-center px-4 py-6 sm:px-8 sm:py-10">
+    <div class="w-full max-w-lg flex flex-col gap-4">
+      <div class="md:hidden flex flex-col gap-1">
+        <span class="text-[0.6875rem] font-bold uppercase tracking-[0.14em] cat:text-gray-500">
+          <c> ESCAPED(tr("shop.footer", "POS · ហាងលក់រាយ")); </c>
+        </span>
+        <h1 class="text-2xl font-extrabold tracking-tight">
+          <c> ESCAPED(tr("auth.title", "កត់ឈ្មោះចូល")); </c>
+        </h1>
+      </div>
+
+      <form method="POST" action="/login" data-login-form
+            class="border border-gray-300 bg-gray-100 border-t-2! border-t-blue! w-full flex flex-col">
+        <div class="px-4 sm:px-5 py-4 border-b cat:border-gray-300 flex flex-col gap-1">
+          <span class="text-[0.6875rem] font-bold uppercase tracking-[0.14em] cat:text-blue">
+            <c> ESCAPED(tr("shop.account_link", "គណនីខ្ញុំ")); </c>
+          </span>
+          <div class="text-xl font-extrabold">
+            <c> ESCAPED(tr("auth.title", "កត់ឈ្មោះចូល")); </c>
+          </div>
+          <div class="text-sm cat:text-gray-500">
+            <c> ESCAPED(tr("shop.footer", "POS · ហាងលក់រាយ")); </c>
+          </div>
         </div>
-        <div class="px-3 py-3 flex flex-col gap-3">
-            <c> if (err && err[0]) { </c>
-            <div data-login-error class="cat:bg-red/10 border-l-2 cat:border-red cat:text-red px-2 py-2 text-base">
-                <c> ESCAPED(err); </c>
-            </div>
-            <c> } </c>
-            <label class="text-base cat:text-gray-600">
-              <c> ESCAPED(tr("auth.label_username", "ឈ្មោះអ្នកប្រើ")); </c>
-            </label>
-            <input name="username" autocomplete="username" required class="border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700 px-2 py-2 text-base w-full">
-            <label class="text-base cat:text-gray-600">
-              <c> ESCAPED(tr("auth.label_password", "ពាក្យសម្ងាត់")); </c>
-            </label>
-            <input name="password" type="password" autocomplete="current-password" required class="border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700 px-2 py-2 text-base w-full">
-            <input type="hidden" name="next" value="<c> ESCAPED(nexts); </c>">
-            <button type="submit" class="cat:bg-blue cat:text-gray-50 hover:brightness-90 px-2 py-2 text-base w-full">
-              <c> ESCAPED(tr("auth.submit", "ចូល")); </c>
-            </button>
-            <a href="/" class="text-base cat:text-blue hover:underline text-center">
-              <c> ESCAPED(tr("auth.back", "ត្រឡប់ទៅហាង")); </c>
-            </a>
-            <a href="/signup" class="text-base cat:text-blue hover:underline text-center">
+        <div class="p-4 sm:p-5 flex flex-col gap-3">
+          <c> if (err && err[0]) { </c>
+          <div data-login-error class="border-l-[3px] border-red bg-red/10 px-3 py-2.5 text-sm font-medium leading-[1.4] text-red">
+            <c> ESCAPED(err); </c>
+          </div>
+          <c> } </c>
+          <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+            <span><c> ESCAPED(tr("auth.label_username", "ឈ្មោះអ្នកប្រើ")); </c></span>
+            <input name="username" autocomplete="username" required
+                   class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+          </label>
+          <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+            <span><c> ESCAPED(tr("auth.label_password", "ពាក្យសម្ងាត់")); </c></span>
+            <input name="password" type="password" autocomplete="current-password" required
+                   class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+          </label>
+          <input type="hidden" name="next" value="<c> ESCAPED(nexts); </c>">
+          <button type="submit" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-blue bg-blue px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92] px-[1.1rem]! py-[0.8rem]! text-base! w-full">
+            <c> ESCAPED(tr("auth.submit", "ចូល")); </c>
+            <span aria-hidden="true">→</span>
+          </button>
+          <div class="border-t cat:border-gray-300 pt-3 flex flex-col gap-2 text-sm">
+            <a href="/signup" class="text-blue no-underline hover:underline text-center font-semibold">
               <c> ESCAPED(tr("auth.signup_link", "បង្កើតគណនីថ្មី")); </c>
             </a>
+            <a href="/" class="text-center cat:text-gray-500 hover:underline">
+              <c> ESCAPED(tr("auth.back", "ត្រឡប់ទៅហាង")); </c>
+            </a>
+          </div>
         </div>
-    </form>
+      </form>
+    </div>
+  </div>
 </div>

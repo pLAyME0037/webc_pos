@@ -192,8 +192,8 @@ html.sidebar-collapsed #sidebar .nav-link {
     width: 100%;
     justify-content: center;
     padding: 0.5rem !important;
-    margin: 0.125rem 0;
-    border-radius: 0.375rem !important;
+    margin: 0;
+    border-radius: 0 !important;
     box-sizing: border-box;
 }
 
@@ -216,7 +216,7 @@ html.sidebar-collapsed #sidebar .sidebar-tooltip {
     pointer-events: none;
     position: fixed;
     padding: 0.25rem 0.5rem;
-    border-radius: 0.375rem;
+    border-radius: 0;
     background: var(--ctp-crust);
     color: var(--ctp-base);
     font-size: 0.75rem;
@@ -240,8 +240,8 @@ html.sidebar-collapsed #sidebar .user-card:hover .sidebar-tooltip {
     padding: 0.5rem 1rem;
     color: var(--ctp-subtext0);
     text-decoration: none;
-    border-radius: 0.5rem;
-    margin: 0rem;
+    border-radius: 0;
+    margin: 0;
     transition: background-color 0.15s ease, color 0.15s ease;
 }
 
@@ -277,7 +277,7 @@ main::-webkit-scrollbar-track {
 
 main::-webkit-scrollbar-thumb {
     background-color: var(--ctp-surface1);
-    border-radius: 4px;
+    border-radius: 0;
     border: 2px solid transparent;
     background-clip: content-box;
 }
@@ -387,8 +387,8 @@ main::-webkit-scrollbar-thumb:hover {
        are the labels); the "0" index cell disappears with the header */
     .master-table > thead > tr:not(:first-child) {
         display: block;
-        margin: 0.5rem;
-        border-radius: 0.5rem;
+        margin: 0;
+        border-radius: 0;
     }
 
     .master-table > thead > tr:not(:first-child) > td {
@@ -408,9 +408,9 @@ main::-webkit-scrollbar-thumb:hover {
     .master-table > tbody > tr[data-row-id]:not(.hidden),
     .child-table > tbody > tr[data-row-id]:not(.hidden) {
         display: block;
-        margin: 0.5rem;
+        margin: 0;
         border: 1px solid var(--ctp-surface0);
-        border-radius: 0.5rem;
+        border-radius: 0;
         background: var(--ctp-base);
         overflow: hidden;
     }
@@ -419,9 +419,9 @@ main::-webkit-scrollbar-thumb:hover {
        card, empty state included */
     .list-table > tbody > tr:not(.hidden) {
         display: block;
-        margin: 0.5rem;
+        margin: 0;
         border: 1px solid var(--ctp-surface0);
-        border-radius: 0.5rem;
+        border-radius: 0;
         background: var(--ctp-base);
         overflow: hidden;
     }
@@ -460,7 +460,7 @@ main::-webkit-scrollbar-thumb:hover {
     .master-table > tbody > tr:not([data-row-id]):not(.hidden):not(.detail-panel-row),
     .child-table > tbody > tr:not([data-row-id]):not(.hidden) {
         display: block;
-        margin: 0.5rem;
+        margin: 0;
     }
 
     .master-table > tbody > tr.detail-panel-row {

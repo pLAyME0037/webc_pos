@@ -202,6 +202,11 @@ void route_initialize(void) {
     // Multi-account: list/switch the sessions signed in on this browser.
     route_new(&routes, "/accounts",    NULL, "GET",  ROUTE_EXACT, serve_auth_accounts);
     route_new(&routes, "/switch",      NULL, "POST", ROUTE_EXACT, serve_auth_switch);
+    // Customer self-service account space (session self-checked).
+    route_new(&routes, "/account",          NULL, "GET",  ROUTE_EXACT, serve_auth_account);
+    route_new(&routes, "/account/update",   NULL, "POST", ROUTE_EXACT, serve_auth_account_update);
+    route_new(&routes, "/account/password", NULL, "POST", ROUTE_EXACT, serve_auth_account_password);
+    route_new(&routes, "/account/delete",   NULL, "POST", ROUTE_EXACT, serve_auth_account_delete);
     // Phase 12: language switch - validate the code, set webc_lang, 303 back.
     route_new(&routes, "/lang",        NULL, "GET", ROUTE_EXACT, serve_lang_set);
     route_new(&routes, "/version",     NULL, "GET", ROUTE_EXACT, serve_version_page);

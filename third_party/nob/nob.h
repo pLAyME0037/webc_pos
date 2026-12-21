@@ -247,8 +247,8 @@ NOBDEF void nob_log(Nob_Log_Level level, const char *fmt, ...) NOB_PRINTF_FORMAT
 
 typedef struct {
     const char **items;
-    size_t count;
-    size_t capacity;
+    size_t       count;
+    size_t       capacity;
 } Nob_File_Paths;
 
 typedef enum {

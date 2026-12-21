@@ -64,4 +64,12 @@ void serve_auth_switch(Serve_Context *sc);      // POST /switch
 void serve_auth_signup(Serve_Context *sc);       // GET  /signup
 void serve_auth_signup_post(Serve_Context *sc);  // POST /signup
 
+// Phase 17 customer self-service account space. Routes resolve the target
+// row solely from the active webc_sid session - posted ids are ignored.
+// Guests are bounced to /login?next=/account.
+void serve_auth_account(Serve_Context *sc);          // GET  /account
+void serve_auth_account_update(Serve_Context *sc);   // POST /account/update
+void serve_auth_account_password(Serve_Context *sc); // POST /account/password
+void serve_auth_account_delete(Serve_Context *sc);   // POST /account/delete
+
 #endif  // CORE_AUTH_H_

@@ -1,82 +1,76 @@
-<!-- ==========================================================================
-     /product/<id> - storefront readability layout, four sections:
-       1. product-pictures - hero LEFT: main image + thumbnail grid (kind +
-          caption), click-to-zoom <dialog> lightbox (js/ProductGallery.js)
-       2. product-detail   - hero MIDDLE: name, star line, price + sold,
-          stock, qty + transaction forms
-       3. user-stats       - hero RIGHT: big average, counts, 5-star bars
-          (NOT a product-* id on purpose: the section-id pin stays at 4)
-       4. product-reviews  - full-width thread, top 6 root comments (each
-          with all its replies), bigger reading text
-       5. product-related  - stacked full-width: related + best-seller picks,
-          3 per row with tall pictures (older-user friendly)
-     Data comes from serve_shop_product (bounded stack arrays).
-     ========================================================================== -->
-
-<div class="grid md:grid-cols-3 gap-3 items-start">
+<div class="flex flex-col gap-4 sm:gap-6">
+<div class="grid gap-3 sm:gap-4 items-start md:grid-cols-3">
 <c> if (pic_count > 0) { </c>
-<section id="product-pictures" class="cat:bg-gray-100 border cat:border-gray-300 p-3" data-gallery>
-  <div class="cat:bg-blue/10 border cat:border-gray-300 flex items-center justify-center">
+<section id="product-pictures" class="border border-gray-300 bg-gray-100 p-3 flex flex-col gap-3" data-gallery>
+  <div class="bg-linear-to-br from-blue/15 to-mauve/15 border cat:border-gray-300 overflow-hidden flex items-center justify-center">
     <img data-gallery-main
          src="<c> ESCAPED(pics[0].image); </c>"
          alt="<c> ESCAPED(pics[0].name); </c>"
-         class="w-full h-72 md:h-[26rem] object-contain cursor-zoom-in">
+         class="w-full h-64 sm:h-80 md:h-[26rem] object-contain cursor-zoom-in">
   </div>
-  <div class="grid grid-cols-4 gap-2 mt-2">
+  <div class="grid grid-cols-4 gap-2">
     <c> for (size_t pi = 0; pi < pic_count; ++pi) { </c>
     <button type="button"
             data-gallery-thumb
             data-full="<c> ESCAPED(pics[pi].image); </c>"
-            class="cat:bg-blue/10 border cat:border-gray-300 text-left flex flex-col cat:hover:border-blue"
+            class="transition-colors duration-150 hover:border-blue [&_img]:transition-transform [&_img]:duration-200 hover:[&_img]:scale-[1.03] motion-reduce:[&_img]:transition-none motion-reduce:hover:[&_img]:scale-100 cat:bg-gray-100 border cat:border-gray-300 text-left flex flex-col overflow-hidden"
             aria-label="<c> ESCAPED(pics[pi].name); </c>">
       <img src="<c> ESCAPED(pics[pi].image); </c>"
            alt="<c> ESCAPED(pics[pi].name); </c>"
-           class="w-full h-20 object-cover pointer-events-none">
-      <span class="px-1.5 py-1 text-xs flex items-center gap-1 min-w-0">
-        <span class="px-1 py-px border cat:border-blue cat:text-blue shrink-0">
+           class="w-full h-16 sm:h-20 object-cover pointer-events-none">
+      <span class="px-1.5 py-1.5 text-xs flex flex-col items-start gap-1 min-w-0">
+        <span class="inline-flex items-center gap-[0.35rem] border border-gray-300 bg-gray-100 px-2 py-1 text-xs font-bold leading-[1.2] text-gray-600 border-blue/35! bg-blue/10! text-blue! shrink-0">
           <c> ESCAPED(pics[pi].kind); </c>
         </span>
-        <span class="truncate"><c> ESCAPED(pics[pi].name); </c></span>
+        <span class="w-full text-[10px] leading-snug cat:text-gray-500 line-clamp-2">
+          <c> ESCAPED(pics[pi].name); </c>
+        </span>
       </span>
     </button>
     <c> } </c>
   </div>
   <dialog id="gallery-lightbox"
-          class="cat:bg-gray-100 border cat:border-gray-300 p-2 w-[92vw] max-w-3xl backdrop:bg-black/70">
-    <div class="flex items-center justify-between gap-2 mb-2">
+          class="backdrop:bg-black/70 cat:bg-gray-100 border cat:border-gray-300 p-2 w-[92vw] max-w-3xl backdrop:bg-black/70">
+    <div class="flex items-center justify-between gap-2 pb-2">
       <button type="button" data-gallery-prev
-              class="border cat:border-gray-300 px-3 py-1.5 text-base cat:hover:border-blue"
+              class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-300 bg-gray-100 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-700 hover:border-blue hover:text-blue px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!"
               aria-label="previous">‹</button>
       <span data-gallery-caption class="text-sm cat:text-gray-500 truncate flex-1"></span>
       <button type="button" data-gallery-next
-              class="border cat:border-gray-300 px-3 py-1.5 text-base cat:hover:border-blue"
+              class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-300 bg-gray-100 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-700 hover:border-blue hover:text-blue px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!"
               aria-label="next">›</button>
       <button type="button" data-gallery-close
-              class="border cat:border-gray-300 px-3 py-1.5 text-base cat:hover:border-red"
+              class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-transparent bg-transparent px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-600 hover:bg-gray-300 hover:text-gray-700 px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]! cat:text-red"
               aria-label="close">×</button>
     </div>
     <img data-gallery-zoom src="<c> ESCAPED(pics[0].image); </c>" alt=""
-         class="w-full max-h-[75vh] object-contain cat:bg-blue/10">
+         class="w-full max-h-[75vh] object-contain cat:bg-gray-200">
   </dialog>
 </section>
 <c> } </c>
 
-<section id="product-detail" class="cat:bg-gray-100 border cat:border-gray-300 px-4 py-4 flex flex-col gap-3">
+<section id="product-detail" class="border border-gray-300 bg-gray-100 border-t-2! border-t-blue! p-4 sm:p-5 flex flex-col gap-4">
+  <a href="/" class="inline-flex items-center gap-[0.35rem] text-[0.8125rem] font-semibold text-blue no-underline hover:underline self-start">
+    <c> ESCAPED(tr("shop.back_list", "« ត្រឡប់ទៅបញ្ជីផលិតផល")); </c>
+  </a>
   <c> if (pic_count == 0) { </c>
-  <div class="cat:bg-blue/10 h-40 flex items-center justify-center cat:text-blue font-bold text-5xl">
+  <div class="bg-linear-to-br from-blue/15 to-mauve/15 border cat:border-gray-300 h-44 flex items-center justify-center cat:text-blue font-extrabold text-5xl">
     <c> sb_append_first_glyph(&content, name); </c>
   </div>
   <c> } </c>
-  <div class="text-sm cat:text-gray-500">SKU:
-    <c> ESCAPED(sku); </c> ·
-    <c> ESCAPED(cat); </c>
+  <div class="flex flex-col gap-1.5">
+    <div class="text-xs cat:text-gray-500 font-bold tracking-wide uppercase">
+      SKU: <c> ESCAPED(sku); </c> · <c> ESCAPED(cat); </c>
+    </div>
+    <h1 class="text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight">
+      <c> ESCAPED(name); </c>
+    </h1>
   </div>
-  <h1 class="text-2xl font-semibold leading-snug">
-    <c> ESCAPED(name); </c>
-  </h1>
   <c> if (rating_count > 0) { </c>
-  <div class="text-sm cat:text-gray-500 flex items-center gap-2 flex-wrap">
-    <span class="cat:text-blue font-semibold">★ <c> STR(avg_s); </c></span>
+  <div class="flex items-center gap-2 flex-wrap text-sm cat:text-gray-500">
+    <span class="inline-flex items-center gap-[0.35rem] border border-gray-300 bg-gray-100 px-2 py-1 text-xs font-bold leading-[1.2] text-gray-600 border-blue/35! bg-blue/10! text-blue!">
+      <span class="cat:text-blue font-semibold">★ <c> STR(avg_s); </c></span>
+    </span>
     <span>·</span>
     <span><c> sb_appendf(&content, "%ld", rating_count); </c>
       <c> ESCAPED(tr("shop.ratings", "ចំណាត់ថ្នាក់")); </c></span>
@@ -85,8 +79,8 @@
       <c> ESCAPED(tr("shop.comments", "មតិ")); </c></span>
   </div>
   <c> } </c>
-  <div class="flex items-baseline gap-3 flex-wrap">
-    <div class="text-3xl font-bold cat:text-blue">
+  <div class="flex items-end justify-between gap-3 flex-wrap border-t cat:border-gray-300 pt-4">
+    <div class="tabular-nums tracking-[-0.01em] text-3xl sm:text-4xl font-extrabold cat:text-blue leading-none">
       <c> STR(shop_money_minor(price_minor, cur)); </c>
     </div>
     <span class="text-sm cat:text-gray-500">
@@ -94,91 +88,109 @@
       <c> ESCAPED(tr("shop.sold_count", "បានលក់")); </c>
     </span>
   </div>
-  <div class="text-base <c>if (out) {</c> cat:text-red">
+  <div class="text-sm font-semibold flex items-center gap-2 <c>if (out) {</c> cat:text-red<c> } else {</c>cat:text-green<c> } </c>">
+    <span class="w-2 h-2 inline-block shrink-0 <c>if (out) {</c> cat:bg-red<c> } else {</c>cat:bg-green<c> } </c>"></span>
+    <c> if (out) {</c>
     <c> ESCAPED(tr("shop.out_of_stock", "អស់ពីរាក់")); </c>
-    <c> } else {</c>cat:text-green">
+    <c> } else {</c>
     <c> ESCAPED(tr("shop.in_stock", "នៅសល់: ")); </c>
     <c> sb_appendf(&content, "%d", stock_i); </c>
     <c> } </c>
   </div>
   <c> if (out) {</c>
-  <div class="cat:bg-red/10 border-l-2 cat:border-red cat:text-red px-3 py-2 text-sm">
+  <div class="border-l-[3px] border-red bg-red/10 px-3 py-2.5 text-sm font-medium leading-[1.4] text-red">
     <c> ESCAPED(tr("shop.out_notice", "ផលិតផលនេះអស់ពីរាក់")); </c>
   </div>
   <c> } else {</c>
-  <div class="flex items-center gap-2 flex-wrap">
-    <form method="POST" action="/cart/add" class="flex items-center gap-2">
-      <input type="hidden" name="product_id" value="<c> ESCAPED(id_s); </c>">
-      <input type="hidden" name="redirect" value="/product/<c> ESCAPED(id_s); </c>">
-      <input type="number" name="qty" value="1"
-             min="1" max="<c> sb_appendf(&content, "%d", stock_i); </c>"
-             class="border cat:border-gray-300 cat:bg-gray-100 px-2.5 py-2 text-base w-24">
-      <button class="cat:bg-blue cat:text-gray-50 hover:brightness-90 px-4 py-2.5 font-semibold">
-        <c> ESCAPED(tr("shop.add_to_cart", "ដាក់ក្នុងរទេះ")); </c>
-      </button>
-    </form>
-    <form method="POST" action="/cart/buynow" class="flex items-center gap-2">
-      <input type="hidden" name="product_id" value="<c> ESCAPED(id_s); </c>">
-      <button class="cat:bg-mauve cat:text-gray-50 hover:brightness-90 px-5 py-2.5 font-semibold">
-        <c> ESCAPED(tr("shop.buy_now", "ទិញឥឡូវនេះ")); </c>
-      </button>
-    </form>
+  <div class="border cat:border-gray-300 cat:bg-gray-50 p-3 flex flex-col gap-2">
+    <div class="flex flex-col sm:flex-row gap-2">
+      <form method="POST" action="/cart/add" class="flex items-stretch gap-2 flex-1 min-w-0">
+        <input type="hidden" name="product_id" value="<c> ESCAPED(id_s); </c>">
+        <input type="hidden" name="redirect" value="/product/<c> ESCAPED(id_s); </c>">
+        <input type="number" name="qty" value="1"
+               min="1" max="<c> sb_appendf(&content, "%d", stock_i); </c>"
+               aria-label="Quantity"
+               class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-20 px-[0.4rem]! text-center font-bold">
+        <button class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-blue bg-blue px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92] flex-1">
+          <c> ESCAPED(tr("shop.add_to_cart", "ដាក់ក្នុងរទេះ")); </c>
+        </button>
+      </form>
+      <form method="POST" action="/cart/buynow" class="flex flex-1 sm:flex-none">
+        <input type="hidden" name="product_id" value="<c> ESCAPED(id_s); </c>">
+        <button class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-mauve bg-mauve px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92] flex-1">
+          <c> ESCAPED(tr("shop.buy_now", "ទិញឥឡូវនេះ")); </c>
+        </button>
+      </form>
+    </div>
   </div>
   <c> } </c>
-  <a href="/" class="text-sm cat:text-blue hover:underline mt-1">
-    <c> ESCAPED(tr("shop.back_list", "« ត្រឡប់ទៅបញ្ជីផលិតផល")); </c>
-  </a>
 </section>
 
-<section id="user-stats" class="cat:bg-gray-100 border cat:border-gray-300 px-4 py-4 flex flex-col gap-3">
-  <h2 class="text-base font-semibold">
-    <c> ESCAPED(tr("shop.user_stats", "មតិអ្នកប្រើប្រាស់")); </c>
-  </h2>
+<section id="user-stats" class="border border-gray-300 bg-gray-100 p-4 sm:p-5 flex flex-col gap-4">
+  <div class="flex items-center gap-2">
+    <span class="inline-block h-[1.05rem] w-1 shrink-0 bg-blue"></span>
+    <h2 class="text-base font-extrabold">
+      <c> ESCAPED(tr("shop.user_stats", "មតិអ្នកប្រើប្រាស់")); </c>
+    </h2>
+  </div>
   <c> if (rating_count > 0) { </c>
-  <div class="flex items-baseline gap-2">
-    <span class="text-4xl font-bold cat:text-blue">★ <c> STR(avg_s); </c></span>
+  <div class="flex items-end gap-3">
+    <span class="tabular-nums tracking-[-0.01em] text-4xl font-extrabold cat:text-blue leading-none">★ <c> STR(avg_s); </c></span>
     <span class="text-sm cat:text-gray-500">
       <c> sb_appendf(&content, "%ld", rating_count); </c>
       <c> ESCAPED(tr("shop.ratings", "ចំណាត់ថ្នាក់")); </c>
     </span>
   </div>
-  <div class="flex flex-col gap-1.5">
+  <div class="flex flex-col gap-2">
     <c> for (int s = 5; s >= 1; --s) { </c>
     <div class="flex items-center gap-2 text-sm" data-star-bar="<c> sb_appendf(&content, "%d", s); </c>">
       <span class="w-10 text-right shrink-0"><c> sb_appendf(&content, "%d ★", s); </c></span>
-      <div class="flex-1 h-2.5 cat:bg-gray-300 rounded overflow-hidden">
+      <div class="flex-1 h-2 cat:bg-gray-300 overflow-hidden">
         <c> int spct = star_count[s] * 100 / (int) rating_count; </c>
-        <div class="h-2.5 cat:bg-blue rounded" style="width: <c> sb_appendf(&content, "%d", spct); </c>%"></div>
+        <div class="h-2 bg-linear-to-r from-blue to-mauve" style="width: <c> sb_appendf(&content, "%d", spct); </c>%"></div>
       </div>
       <span class="w-8 text-right cat:text-gray-500 shrink-0"><c> sb_appendf(&content, "%d", star_count[s]); </c></span>
     </div>
     <c> } </c>
   </div>
   <c> } </c>
-  <div class="text-sm cat:text-gray-500">
-    <c> sb_appendf(&content, "%ld", comment_count); </c>
-    <c> ESCAPED(tr("shop.comments", "មតិ")); </c> ·
-    <c> sb_appendf(&content, "%d", sold_i); </c>
-    <c> ESCAPED(tr("shop.sold_count", "បានលក់")); </c>
+  <div class="text-sm cat:text-gray-500 border-t cat:border-gray-300 pt-3 flex flex-wrap items-center gap-2">
+    <span><c> sb_appendf(&content, "%ld", comment_count); </c>
+      <c> ESCAPED(tr("shop.comments", "មតិ")); </c></span>
+    <span>·</span>
+    <span><c> sb_appendf(&content, "%d", sold_i); </c>
+      <c> ESCAPED(tr("shop.sold_count", "បានលក់")); </c></span>
   </div>
 </section>
 </div>
 
-<section id="product-reviews" class="cat:bg-gray-100 border cat:border-gray-300 px-4 py-4 flex flex-col gap-4">
-  <h2 class="text-base font-semibold">
-    <c> ESCAPED(tr("shop.reviews", "មតិយោបល់")); </c>
-    <span class="text-sm font-normal cat:text-gray-500">(<c> sb_appendf(&content, "%ld", comment_count); </c>)</span>
-  </h2>
+<section id="product-reviews" class="border border-gray-300 bg-gray-100 p-4 sm:p-6 flex flex-col gap-5">
+  <div class="flex items-center justify-between gap-3 flex-wrap border-b cat:border-gray-300 pb-3">
+    <div class="flex items-center gap-2">
+      <span class="inline-block h-[1.05rem] w-1 shrink-0 bg-blue"></span>
+      <h2 class="text-lg sm:text-xl font-extrabold">
+        <c> ESCAPED(tr("shop.reviews", "មតិយោបល់")); </c>
+        <span class="text-sm font-medium cat:text-gray-500">(<c> sb_appendf(&content, "%ld", comment_count); </c>)</span>
+      </h2>
+    </div>
+  </div>
 
   <c> if (viewer != NULL) { </c>
   <form method="POST" action="/product/<c> ESCAPED(id_s); </c>/review"
-        class="border cat:border-gray-300 cat:bg-blue/5 px-3 py-3 flex flex-col gap-2">
+        class="border cat:border-gray-300 cat:bg-gray-50 p-3 flex flex-col gap-3">
+    <div class="flex items-center gap-2 text-sm font-semibold cat:text-gray-700">
+      <span class="inline-flex shrink-0 items-center justify-center border border-blue/30 bg-blue/10 font-bold text-blue w-7 h-7 text-xs shrink-0">
+        <c> sb_append_first_glyph(&content, viewer->name && viewer->name[0] ? viewer->name : (viewer->id ? viewer->id : "")); </c>
+      </span>
+      <span class="truncate">
+        <c> ESCAPED(viewer->name && viewer->name[0] ? viewer->name : (viewer->id ? viewer->id : "")); </c>
+      </span>
+    </div>
     <textarea name="body" rows="3" maxlength="1000" required
               placeholder="<c> ESCAPED(tr("shop.write_comment", "សរសេរមតិរបស់អ្នក...")); </c>"
-              class="border cat:border-gray-300 cat:bg-gray-100 text-base px-2.5 py-2"></textarea>
-    <div class="flex items-center gap-2">
-      <select name="rating"
-              class="border cat:border-gray-300 cat:bg-gray-100 text-base px-2 py-2">
+              class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset min-h-20 resize-y w-full text-base"></textarea>
+    <div class="flex items-center gap-2 flex-wrap">
+      <select name="rating" class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset">
         <option value=""><c> ESCAPED(tr("shop.no_rating", "គ្មានចំណាត់ថ្នាក់")); </c></option>
         <c> for (int rr = 1; rr <= 5; ++rr) { </c>
         <option value="<c> sb_appendf(&content, "%d", rr); </c>">
@@ -186,95 +198,103 @@
         </option>
         <c> } </c>
       </select>
-      <button class="cat:bg-blue hover:brightness-90 px-4 py-2 text-base">
+      <button class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-blue bg-blue px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92]">
         <c> ESCAPED(tr("shop.post_comment", "ផ្សាយ")); </c>
       </button>
     </div>
   </form>
   <c> } else { </c>
   <a href="/login?next=/product/<c> ESCAPED(id_s); </c>"
-     class="self-start border cat:border-gray-300 cat:bg-blue/5 px-3 py-2 text-sm cat:text-blue hover:underline">
-    <c> ESCAPED(tr("shop.login_to_comment", "ចូលគណនីដើម្បីផ្សាយមតិ និង LIKE")); </c>
+     class="hover:bg-blue/10 border cat:border-blue/40 cat:bg-blue/5 px-3 py-3 flex items-center justify-between gap-3 text-sm font-semibold cat:text-blue">
+    <span><c> ESCAPED(tr("shop.login_to_comment", "ចូលគណនីដើម្បីផ្សាយមតិ និង LIKE")); </c></span>
+    <span aria-hidden="true">→</span>
   </a>
   <c> } </c>
 
   <c> if (comment_count == 0) { </c>
-  <div class="text-sm cat:text-gray-500">
+  <div class="border-dashed border border-dashed cat:border-gray-300 cat:bg-gray-50 p-6 text-sm cat:text-gray-500 text-center">
     <c> ESCAPED(tr("shop.no_comments", "មិនទាន់មានមតិនៅឡើយ")); </c>
   </div>
   <c> } </c>
   <c> for (size_t ri = 0; ri < root_count; ++ri) { </c>
   <c> Shop_Review *rv = &roots[ri]; </c>
   <article class="border-t cat:border-gray-300 pt-3" data-review-id="<c> ESCAPED(rv->id); </c>">
-    <div class="flex items-center gap-3 text-sm cat:text-gray-500 flex-wrap">
-      <span class="font-semibold text-base"><c> ESCAPED(rv->user); </c></span>
-      <span><c> ESCAPED(rv->when); </c></span>
-      <c> if (rv->rating > 0) { </c>
-      <span class="cat:text-blue font-semibold">
-        <c> STR(temp_sprintf("★ %.0f", rv->rating)); </c>
-      </span>
-      <c> } </c>
-    </div>
-    <div class="text-base whitespace-pre-line my-2">
-      <c> ESCAPED(rv->body); </c>
-    </div>
-    <div class="flex items-center gap-4">
-      <form method="POST" action="/review/<c> ESCAPED(rv->id); </c>/like">
-        <button class="text-sm border cat:border-gray-300 px-3 py-1
-                       <c> if (rv->liked) { </c>cat:bg-blue cat:text-gray-50<c> } else { </c>
-                       cat:text-gray-600 cat:hover:border-blue<c> } </c>">
-          ♥ <c> sb_appendf(&content, "%d", rv->likes); </c>
-        </button>
-      </form>
-      <c> if (viewer != NULL) { </c>
-      <details class="text-sm">
-        <summary class="cat:text-blue cursor-pointer">
-          <c> ESCAPED(tr("shop.reply", "ឆ្លើយតប")); </c>
-        </summary>
-        <form method="POST" action="/product/<c> ESCAPED(id_s); </c>/review"
-              class="flex flex-col gap-1 mt-1 max-w-2xl">
-          <input type="hidden" name="parent_id" value="<c> ESCAPED(rv->id); </c>">
-          <textarea name="body" rows="2" maxlength="1000" required
-                    placeholder="<c> ESCAPED(tr("shop.write_reply", "ឆ្លើយតប...")); </c>"
-                    class="border cat:border-gray-300 cat:bg-gray-100 text-base px-2.5 py-2"></textarea>
-          <button class="self-start cat:bg-blue cat:text-gray-50 hover:brightness-90 px-3 py-1.5 text-sm">
-            <c> ESCAPED(tr("shop.post_comment", "ផ្សាយ")); </c>
-          </button>
+    <div class="flex flex-col gap-2.5">
+      <div class="flex items-start gap-3">
+        <span class="inline-flex shrink-0 items-center justify-center border border-blue/30 bg-blue/10 font-bold text-blue w-9 h-9 text-sm shrink-0">
+          <c> sb_append_first_glyph(&content, rv->user); </c>
+        </span>
+        <div class="min-w-0 flex-1 flex flex-col gap-0.5">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-semibold text-base"><c> ESCAPED(rv->user); </c></span>
+            <c> if (rv->rating > 0) { </c>
+            <span class="inline-flex items-center gap-[0.35rem] border border-gray-300 bg-gray-100 px-2 py-1 text-xs font-bold leading-[1.2] text-gray-600 border-blue/35! bg-blue/10! text-blue!">
+              <c> STR(temp_sprintf("★ %.0f", rv->rating)); </c>
+            </span>
+            <c> } </c>
+          </div>
+          <span class="text-xs cat:text-gray-500"><c> ESCAPED(rv->when); </c></span>
+        </div>
+      </div>
+      <div class="text-base whitespace-pre-line leading-relaxed">
+        <c> ESCAPED(rv->body); </c>
+      </div>
+      <div class="flex items-center gap-3 flex-wrap">
+        <form method="POST" action="/review/<c> ESCAPED(rv->id); </c>/like">
+          <button class="inline-flex cursor-pointer items-center gap-[0.35rem] border border-gray-300 bg-gray-100 px-[0.65rem] py-[0.3rem] text-[0.8125rem] font-semibold leading-[1.2] text-gray-600 transition-[border-color,color,background-color] duration-150 hover:border-blue hover:text-blue data-[liked=1]:border-blue data-[liked=1]:bg-blue data-[liked=1]:text-gray-50" <c> if (rv->liked) { </c> data-liked="1" <c> } </c>>♥ <c> sb_appendf(&content, "%d", rv->likes); </c></button>
         </form>
-      </details>
+        <c> if (viewer != NULL) { </c>
+        <details class="text-sm">
+          <summary class="cat:text-blue font-semibold cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+            <c> ESCAPED(tr("shop.reply", "ឆ្លើយតប")); </c>
+          </summary>
+          <form method="POST" action="/product/<c> ESCAPED(id_s); </c>/review"
+                class="flex flex-col gap-2 pt-2 max-w-2xl">
+            <input type="hidden" name="parent_id" value="<c> ESCAPED(rv->id); </c>">
+            <textarea name="body" rows="2" maxlength="1000" required
+                      placeholder="<c> ESCAPED(tr("shop.write_reply", "ឆ្លើយតប...")); </c>"
+                      class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset min-h-20 resize-y w-full text-base"></textarea>
+            <button class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-blue bg-blue px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92] px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]! self-start">
+              <c> ESCAPED(tr("shop.post_comment", "ផ្សាយ")); </c>
+            </button>
+          </form>
+        </details>
+        <c> } </c>
+      </div>
+
+      <c> for (size_t rj = 0; rj < reply_count; ++rj) { </c>
+      <c> Shop_Review *rp = &replies[rj]; </c>
+      <c> if (strcmp(rp->parent, rv->id) == 0) { </c>
+      <article class="border-l-2 cat:border-blue/30 pl-3 pt-3 flex flex-col gap-2" data-review-id="<c> ESCAPED(rp->id); </c>">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="inline-flex shrink-0 items-center justify-center border border-blue/30 bg-blue/10 font-bold text-blue w-7 h-7 text-xs shrink-0">
+            <c> sb_append_first_glyph(&content, rp->user); </c>
+          </span>
+          <span class="font-semibold text-sm"><c> ESCAPED(rp->user); </c></span>
+          <span class="text-xs cat:text-gray-500"><c> ESCAPED(rp->when); </c></span>
+        </div>
+        <div class="text-base whitespace-pre-line leading-relaxed">
+          <c> ESCAPED(rp->body); </c>
+        </div>
+        <form method="POST" action="/review/<c> ESCAPED(rp->id); </c>/like">
+          <button class="inline-flex cursor-pointer items-center gap-[0.35rem] border border-gray-300 bg-gray-100 px-[0.65rem] py-[0.3rem] text-[0.8125rem] font-semibold leading-[1.2] text-gray-600 transition-[border-color,color,background-color] duration-150 hover:border-blue hover:text-blue data-[liked=1]:border-blue data-[liked=1]:bg-blue data-[liked=1]:text-gray-50" <c> if (rp->liked) { </c> data-liked="1" <c> } </c>>♥ <c> sb_appendf(&content, "%d", rp->likes); </c></button>
+        </form>
+      </article>
+      <c> } </c>
       <c> } </c>
     </div>
-
-    <c> for (size_t rj = 0; rj < reply_count; ++rj) { </c>
-    <c> Shop_Review *rp = &replies[rj]; </c>
-    <c> if (strcmp(rp->parent, rv->id) == 0) { </c>
-    <article class="border-l-2 cat:border-gray-300 pl-3 mt-3" data-review-id="<c> ESCAPED(rp->id); </c>">
-      <div class="flex items-center gap-3 text-sm cat:text-gray-500 flex-wrap">
-        <span class="font-semibold text-base"><c> ESCAPED(rp->user); </c></span>
-        <span><c> ESCAPED(rp->when); </c></span>
-      </div>
-      <div class="text-base whitespace-pre-line my-1">
-        <c> ESCAPED(rp->body); </c>
-      </div>
-      <form method="POST" action="/review/<c> ESCAPED(rp->id); </c>/like">
-        <button class="text-sm border cat:border-gray-300 px-3 py-1
-                       <c> if (rp->liked) { </c>cat:bg-blue cat:text-gray-50<c> } else { </c>
-                       cat:text-gray-600 cat:hover:border-blue<c> } </c>">
-          ♥ <c> sb_appendf(&content, "%d", rp->likes); </c>
-        </button>
-      </form>
-    </article>
-    <c> } </c>
-    <c> } </c>
   </article>
   <c> } </c>
 </section>
 
-<section id="product-related" class="flex flex-col gap-3">
-  <div class="cat:bg-gray-100 border cat:border-gray-300 px-4 py-4">
-    <h2 class="text-base font-semibold mb-3">
-      <c> ESCAPED(tr("shop.related", "ផលិតផលទាក់ទង")); </c>
-    </h2>
+<section id="product-related" class="flex flex-col gap-4 sm:gap-5">
+  <div class="border border-gray-300 bg-gray-100 p-4 sm:p-5 flex flex-col gap-4">
+    <div class="flex items-center gap-2">
+      <span class="inline-block h-[1.05rem] w-1 shrink-0 bg-blue"></span>
+      <h2 class="text-lg font-extrabold">
+        <c> ESCAPED(tr("shop.related", "ផលិតផលទាក់ទង")); </c>
+      </h2>
+    </div>
     <c> if (related_count == 0) { </c>
     <div class="text-sm cat:text-gray-500">
       <c> ESCAPED(tr("shop.no_related", "មិនមានផលិតផលទាក់ទង")); </c>
@@ -283,32 +303,39 @@
     <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
       <c> for (size_t ki = 0; ki < related_count; ++ki) { </c>
       <a href="/product/<c> ESCAPED(related[ki].id); </c>"
-         class="cat:bg-blue/10 border cat:border-gray-300 px-3 py-3 flex flex-col gap-2 cat:hover:border-blue">
+         class="transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-[3px] hover:border-blue hover:shadow-[0_12px_26px_rgba(0,0,0,0.08)] dark:hover:shadow-[0_12px_26px_rgba(0,0,0,0.38)] [&_img]:transition-transform [&_img]:duration-300 hover:[&_img]:scale-[1.04] motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:[&_img]:transition-none motion-reduce:hover:[&_img]:scale-100 cat:bg-gray-100 border cat:border-gray-300 flex flex-col overflow-hidden">
         <c> if (related[ki].image[0] != '\0') { </c>
-        <img src="<c> ESCAPED(related[ki].image); </c>"
-             alt="<c> ESCAPED(related[ki].name); </c>"
-             class="w-full h-44 object-cover">
+        <div class="bg-linear-to-br from-blue/15 to-mauve/15 overflow-hidden">
+          <img src="<c> ESCAPED(related[ki].image); </c>"
+               alt="<c> ESCAPED(related[ki].name); </c>"
+               loading="lazy" class="w-full h-36 sm:h-44 object-cover">
+        </div>
         <c> } else { </c>
-        <div class="w-full h-44 flex items-center justify-center cat:text-blue font-bold text-4xl">
+        <div class="bg-linear-to-br from-blue/15 to-mauve/15 w-full h-36 sm:h-44 flex items-center justify-center cat:text-blue font-extrabold text-4xl">
           <c> sb_append_first_glyph(&content, related[ki].name); </c>
         </div>
         <c> } </c>
-        <span class="text-base leading-snug line-clamp-2">
-          <c> ESCAPED(related[ki].name); </c>
-        </span>
-        <span class="text-lg font-semibold cat:text-blue">
-          <c> STR(shop_money_minor(related[ki].price_minor, related[ki].cur)); </c>
-        </span>
+        <div class="p-3 flex flex-col gap-1 flex-1">
+          <span class="font-semibold text-sm sm:text-base leading-snug line-clamp-2">
+            <c> ESCAPED(related[ki].name); </c>
+          </span>
+          <span class="tabular-nums tracking-[-0.01em] text-base sm:text-lg font-extrabold cat:text-blue">
+            <c> STR(shop_money_minor(related[ki].price_minor, related[ki].cur)); </c>
+          </span>
+        </div>
       </a>
       <c> } </c>
     </div>
     <c> } </c>
   </div>
 
-  <div class="cat:bg-gray-100 border cat:border-gray-300 px-4 py-4">
-    <h2 class="text-base font-semibold mb-3">
-      <c> ESCAPED(tr("shop.recommended", "ផលិតផលដែលគេទិញច្រើន")); </c>
-    </h2>
+  <div class="border border-gray-300 bg-gray-100 p-4 sm:p-5 flex flex-col gap-4">
+    <div class="flex items-center gap-2">
+      <span class="inline-block h-[1.05rem] w-1 shrink-0 bg-blue"></span>
+      <h2 class="text-lg font-extrabold">
+        <c> ESCAPED(tr("shop.recommended", "ផលិតផលដែលគេទិញច្រើន")); </c>
+      </h2>
+    </div>
     <c> if (rec_count == 0) { </c>
     <div class="text-sm cat:text-gray-500">
       <c> ESCAPED(tr("shop.no_recommended", "មិនទាន់មានទិន្នន័យ")); </c>
@@ -317,32 +344,37 @@
     <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
       <c> for (size_t ni = 0; ni < rec_count; ++ni) { </c>
       <a href="/product/<c> ESCAPED(recommend[ni].id); </c>"
-         class="cat:bg-blue/10 border cat:border-gray-300 px-3 py-3 flex flex-col gap-2 cat:hover:border-blue">
+         class="transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-[3px] hover:border-blue hover:shadow-[0_12px_26px_rgba(0,0,0,0.08)] dark:hover:shadow-[0_12px_26px_rgba(0,0,0,0.38)] [&_img]:transition-transform [&_img]:duration-300 hover:[&_img]:scale-[1.04] motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:[&_img]:transition-none motion-reduce:hover:[&_img]:scale-100 cat:bg-gray-100 border cat:border-gray-300 flex flex-col overflow-hidden">
         <c> if (recommend[ni].image[0] != '\0') { </c>
-        <img src="<c> ESCAPED(recommend[ni].image); </c>"
-             alt="<c> ESCAPED(recommend[ni].name); </c>"
-             class="w-full h-44 object-cover">
+        <div class="bg-linear-to-br from-blue/15 to-mauve/15 overflow-hidden">
+          <img src="<c> ESCAPED(recommend[ni].image); </c>"
+               alt="<c> ESCAPED(recommend[ni].name); </c>"
+               loading="lazy" class="w-full h-36 sm:h-44 object-cover">
+        </div>
         <c> } else { </c>
-        <div class="w-full h-44 flex items-center justify-center cat:text-blue font-bold text-4xl">
+        <div class="bg-linear-to-br from-blue/15 to-mauve/15 w-full h-36 sm:h-44 flex items-center justify-center cat:text-blue font-extrabold text-4xl">
           <c> sb_append_first_glyph(&content, recommend[ni].name); </c>
         </div>
         <c> } </c>
-        <span class="text-base leading-snug line-clamp-2">
-          <c> ESCAPED(recommend[ni].name); </c>
-        </span>
-        <span class="text-lg font-semibold cat:text-blue">
-          <c> STR(shop_money_minor(recommend[ni].price_minor, recommend[ni].cur)); </c>
-        </span>
-        <span class="text-sm cat:text-gray-500">
-          <c> sb_appendf(&content, "%d", recommend[ni].sold); </c>
-          <c> ESCAPED(tr("shop.sold_count", "បានលក់")); </c>
-        </span>
+        <div class="p-3 flex flex-col gap-1 flex-1">
+          <span class="font-semibold text-sm sm:text-base leading-snug line-clamp-2">
+            <c> ESCAPED(recommend[ni].name); </c>
+          </span>
+          <span class="tabular-nums tracking-[-0.01em] text-base sm:text-lg font-extrabold cat:text-blue">
+            <c> STR(shop_money_minor(recommend[ni].price_minor, recommend[ni].cur)); </c>
+          </span>
+          <span class="text-xs cat:text-gray-500">
+            <c> sb_appendf(&content, "%d", recommend[ni].sold); </c>
+            <c> ESCAPED(tr("shop.sold_count", "បានលក់")); </c>
+          </span>
+        </div>
       </a>
       <c> } </c>
     </div>
     <c> } </c>
   </div>
 </section>
+</div>
 
 <c> if (pic_count > 0) { </c>
 <script src="/js/ProductGallery.js" defer></script>

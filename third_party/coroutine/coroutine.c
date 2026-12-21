@@ -75,12 +75,12 @@ static size_t coroutine__stack_capacity(void)
 static void *coroutine__alloc_stack(size_t size)
 {
     int flags = MAP_PRIVATE | MAP_ANONYMOUS;
-#  ifdef MAP_STACK
+#ifdef MAP_STACK
     flags |= MAP_STACK;
-#  endif
-#  ifdef MAP_GROWSDOWN
+#endif
+#ifdef MAP_GROWSDOWN
     flags |= MAP_GROWSDOWN;
-#  endif
+#endif
     void *base = mmap(NULL, size, PROT_READ | PROT_WRITE, flags, -1, 0);
     return base == MAP_FAILED ? NULL : base;
 }
@@ -134,14 +134,14 @@ typedef struct {
 
 typedef struct {
     Context *items;
-    size_t count;
-    size_t capacity;
+    size_t   count;
+    size_t   capacity;
 } Contexts;
 
 typedef struct {
     size_t *items;
-    size_t count;
-    size_t capacity;
+    size_t  count;
+    size_t  capacity;
 } Indices;
 
 #if defined(COROUTINE_WINDOWS)
@@ -152,8 +152,8 @@ typedef struct pollfd Poll_FD;
 
 typedef struct {
     Poll_FD *items;
-    size_t    count;
-    size_t    capacity;
+    size_t   count;
+    size_t   capacity;
 } Polls;
 
 /* poll() is POSIX; Windows ships the same shape of call as WSAPoll(). */

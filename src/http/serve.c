@@ -744,6 +744,7 @@ void render_page_shell(Serve_Context *sc,
     sb_append_cstr(sb, i18n_html_lang());   // active language cookie
     sb_append_cstr(sb, "\"><head>");
     sb_append_cstr(sb, "<meta charset=\"utf-8\">");
+    sb_append_cstr(sb, "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
     sb_append_cstr(sb, "<title>");
     sb_append_sv(sb, title);
     sb_append_cstr(sb, "</title>");

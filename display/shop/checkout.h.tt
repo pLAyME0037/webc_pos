@@ -1,57 +1,132 @@
-<div class="grid md:grid-cols-2 gap-3">
-  <div class="cat:bg-gray-100 border cat:border-gray-300 self-start">
-    <div class="cat:bg-gray-700 px-3 py-2 text-base font-semibold">
-      <c> ESCAPED(tr("checkout.order_title", "ការបញ្ជាទិញរបស់អ្នក")); </c>
-    </div>
-    <c> for (size_t i = 0; i < cart->count; ++i) { const Shop_Cart_Item *it = &cart->items[i]; if (!it->valid) continue; </c>
-    <div class="px-3 py-2 border-b cat:border-gray-300 flex items-center gap-2 text-base">
-      <div class="flex-1 min-w-0">
-        <div class="cat:text-gray-700 truncate">
-          <c> ESCAPED(it->name); </c>
-        </div>
-        <div class="text-sm cat:text-gray-500">
-          <c> ESCAPED(it->sku); </c> × 
-          <c> sb_appendf(&content, "%d", it->qty); </c>
-        </div>
-      </div>
-      <div class="cat:text-gray-700">
-        <c> STR(shop_money_minor(it->price_minor * it->qty, it->cur)); </c>
-      </div>
-    </div>
-    <c> } </c>
-    <div class="px-3 py-2 flex items-center justify-between cat:bg-gray-300/50 border-t cat:border-gray-300 text-base">
-      <span class="font-semibold cat:text-gray-700">
-        <c> ESCAPED(tr("checkout.total", "សរុប")); </c>
+<div class="flex flex-col gap-4 sm:gap-5">
+  <div class="flex flex-col gap-3 border-b cat:border-gray-300 pb-3">
+    <div class="flex flex-wrap items-center gap-2 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-gray-500">
+      <a href="/cart" class="inline-flex items-center gap-[0.45rem] border border-gray-300 bg-gray-100 px-[0.55rem] py-[0.35rem] text-gray-600 no-underline transition-colors hover:border-blue hover:text-blue">
+        <span class="inline-flex h-[1.15rem] w-[1.15rem] items-center justify-center bg-gray-300 text-[0.65rem] tracking-normal text-gray-700">1</span>
+        <span><c> ESCAPED(tr("cart.title", "រទេះទំនិញ")); </c></span>
+      </a>
+      <span class="tracking-normal text-gray-400" aria-hidden="true">→</span>
+      <span class="inline-flex items-center gap-[0.45rem] border border-gray-300 bg-gray-100 px-[0.55rem] py-[0.35rem] text-gray-600 no-underline transition-colors hover:border-blue hover:text-blue border-blue! bg-blue! text-gray-50! [&>span:first-child]:bg-gray-50/25 [&>span:first-child]:text-gray-50">
+        <span class="inline-flex h-[1.15rem] w-[1.15rem] items-center justify-center bg-gray-300 text-[0.65rem] tracking-normal text-gray-700">2</span>
+        <span><c> ESCAPED(tr("checkout.page_title", "ការបង់ប្រាក់")); </c></span>
       </span>
-      <span class="font-semibold cat:text-gray-700">
-        <c> STR(shop_money_minor(cart->subtotal_minor, cart->cur)); </c>
-      </span>
+    </div>
+    <div class="flex flex-col gap-0.5">
+      <span class="text-[0.6875rem] font-bold uppercase tracking-[0.14em] cat:text-gray-500"><c> ESCAPED(shop_name()); </c></span>
+      <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
+        <c> ESCAPED(tr("checkout.page_title", "ការបង់ប្រាក់")); </c>
+      </h1>
     </div>
   </div>
-  <form method="POST" action="/checkout" data-checkout-form class="cat:bg-gray-100 border cat:border-gray-300 px-3 py-3 flex flex-col gap-2">
-    <c> if (err && err[0]) {</c>
-    <div data-checkout-error class="cat:bg-red/10 border-l-2 cat:border-red cat:text-red px-2 py-2 text-sm">
-      <c> ESCAPED(err); </c>
+
+  <div class="grid lg:grid-cols-5 gap-4 items-start">
+    <div class="lg:col-span-3 border border-gray-300 bg-gray-100 border-t-2! border-t-blue! flex flex-col">
+      <div class="px-3 sm:px-5 py-3 border-b cat:border-gray-300 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="inline-block h-[1.05rem] w-1 shrink-0 bg-blue"></span>
+          <h2 class="text-base font-extrabold">
+            <c> ESCAPED(tr("checkout.page_title", "ការបង់ប្រាក់")); </c>
+          </h2>
+        </div>
+        <span class="inline-flex items-center gap-[0.35rem] border border-gray-300 bg-gray-100 px-2 py-1 text-xs font-bold leading-[1.2] text-gray-600 border-blue/35! bg-blue/10! text-blue!">
+          <c> sb_appendf(&content, "%zu", cart->count); </c>
+        </span>
+      </div>
+      <form method="POST" action="/checkout" data-checkout-form
+            class="p-3 sm:p-5 flex flex-col gap-4">
+        <c> if (err && err[0]) {</c>
+        <div data-checkout-error class="border-l-[3px] border-red bg-red/10 px-3 py-2.5 text-sm font-medium leading-[1.4] text-red">
+          <c> ESCAPED(err); </c>
+        </div>
+        <c> } </c>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+            <span><c> ESCAPED(tr("checkout.label_name", "ឈ្មោះ")); </c></span>
+            <input name="name" required value="<c> ESCAPED(sv_cstr(name)); </c>"
+                   autocomplete="name" class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+          </label>
+          <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+            <span><c> ESCAPED(tr("checkout.label_phone", "លេខទូរស័ព្ទ")); </c></span>
+            <input name="phone" type="tel" required value="<c> ESCAPED(sv_cstr(phone)); </c>"
+                   autocomplete="tel" class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+          </label>
+        </div>
+        <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+          <span><c> ESCAPED(tr("checkout.label_address", "អាសយដ្ឋាន")); </c></span>
+          <input name="address" required value="<c> ESCAPED(sv_cstr(addr)); </c>"
+                 autocomplete="street-address" class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+        </label>
+        <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
+          <span><c> ESCAPED(tr("checkout.label_note", "មតិ (ស្រេចចិត្ត)")); </c></span>
+          <input name="note" value="<c> ESCAPED(sv_cstr(note)); </c>"
+                 class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full text-base">
+        </label>
+        <div class="border-t cat:border-gray-300 pt-4 flex flex-col gap-3">
+          <div class="flex items-end justify-between gap-3">
+            <span class="text-sm font-semibold cat:text-gray-600">
+              <c> ESCAPED(tr("checkout.total_due", "សរុបត្រូវបង់")); </c>
+            </span>
+            <span class="tabular-nums tracking-[-0.01em] text-2xl font-extrabold cat:text-blue">
+              <c> STR(shop_money_minor(cart->subtotal_minor, cart->cur)); </c>
+            </span>
+          </div>
+          <button class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-blue bg-blue px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92] px-[1.1rem]! py-[0.8rem]! text-base! w-full">
+            <c> ESCAPED(tr("checkout.submit", "បញ្ជាទិញ")); </c>
+            <span aria-hidden="true">→</span>
+          </button>
+        </div>
+      </form>
     </div>
-    <c> } </c>
-    <label class="text-sm cat:text-gray-600">
-      <c> ESCAPED(tr("checkout.label_name", "ឈ្មោះ")); </c>
-    </label>
-    <input name="name" required value="<c> ESCAPED(sv_cstr(name)); </c>" class="border cat:border-gray-300 cat:bg-gray-50 px-2 py-2 text-base">
-    <label class="text-sm cat:text-gray-600">
-      <c> ESCAPED(tr("checkout.label_phone", "លេខទូរស័ព្ទ")); </c>
-    </label>
-    <input name="phone" required value="<c> ESCAPED(sv_cstr(phone)); </c>" class="border cat:border-gray-300 cat:bg-gray-50 px-2 py-2 text-base">
-    <label class="text-sm cat:text-gray-600">
-      <c> ESCAPED(tr("checkout.label_address", "អាសយដ្ឋាន")); </c>
-    </label>
-    <input name="address" required value="<c> ESCAPED(sv_cstr(addr)); </c>" class="border cat:border-gray-300 cat:bg-gray-50 px-2 py-2 text-base">
-    <label class="text-sm cat:text-gray-600">
-      <c> ESCAPED(tr("checkout.label_note", "មតិ (ស្រេចចិត្ត)")); </c>
-    </label>
-    <input name="note" value="<c> ESCAPED(sv_cstr(note)); </c>" class="border cat:border-gray-300 cat:bg-gray-50 px-2 py-2 text-base">
-    <button class="cat:bg-blue hover:brightness-90 px-2 py-2 text-base">
-      <c> ESCAPED(tr("checkout.submit", "បញ្ជាទិញ")); </c>
-    </button>
-  </form>
+
+    <aside class="lg:col-span-2 border border-gray-300 bg-gray-100 p-4 flex flex-col gap-3 lg:sticky lg:top-32">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="inline-block h-[1.05rem] w-1 shrink-0 bg-blue"></span>
+          <h2 class="text-base font-extrabold truncate">
+            <c> ESCAPED(tr("checkout.order_title", "ការបញ្ជាទិញរបស់អ្នក")); </c>
+          </h2>
+        </div>
+      </div>
+      <div class="flex flex-col">
+        <c> for (size_t i = 0; i < cart->count; ++i) { const Shop_Cart_Item *it = &cart->items[i]; if (!it->valid) continue; </c>
+        <div class="py-2.5 border-t cat:border-gray-300 flex items-center gap-3">
+          <a href="/product/<c> ESCAPED(it->id); </c>"
+             class="bg-linear-to-br from-blue/15 to-mauve/15 border cat:border-gray-300 w-12 h-12 shrink-0 overflow-hidden flex items-center justify-center">
+            <c> if (it->image[0] != '\0') { </c>
+            <img src="<c> ESCAPED(it->image); </c>" alt="<c> ESCAPED(it->name); </c>"
+                 class="w-full h-full object-cover">
+            <c> } else { </c>
+            <span class="cat:text-blue font-extrabold text-lg">
+              <c> sb_append_first_glyph(&content, it->name); </c>
+            </span>
+            <c> } </c>
+          </a>
+          <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+            <div class="text-sm font-semibold cat:text-gray-700 truncate">
+              <c> ESCAPED(it->name); </c>
+            </div>
+            <div class="text-xs cat:text-gray-500 truncate">
+              <c> ESCAPED(it->sku); </c> ×
+              <c> sb_appendf(&content, "%d", it->qty); </c>
+            </div>
+          </div>
+          <div class="text-sm font-bold cat:text-gray-700 whitespace-nowrap tabular-nums tracking-[-0.01em]">
+            <c> STR(shop_money_minor(it->price_minor * it->qty, it->cur)); </c>
+          </div>
+        </div>
+        <c> } </c>
+      </div>
+      <div class="flex items-center justify-between gap-3 border-t cat:border-gray-300 pt-3">
+        <span class="text-sm font-semibold cat:text-gray-600">
+          <c> ESCAPED(tr("checkout.total", "សរុប")); </c>
+        </span>
+        <span class="tabular-nums tracking-[-0.01em] text-lg font-extrabold cat:text-blue">
+          <c> STR(shop_money_minor(cart->subtotal_minor, cart->cur)); </c>
+        </span>
+      </div>
+      <a href="/cart" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-300 bg-gray-100 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-700 hover:border-blue hover:text-blue px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]! w-full">
+        <c> ESCAPED(tr("cart.title", "រទេះទំនិញ")); </c>
+      </a>
+    </aside>
+  </div>
 </div>

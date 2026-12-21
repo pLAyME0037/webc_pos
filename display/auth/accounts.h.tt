@@ -1,102 +1,98 @@
-<!-- /accounts - multi-account switcher. Row state (current vs switchable)
-     is code state, so the shell and the row loop live in a template
-     (design rule: wiki/templates.md). Host: render_accounts() in
-     src/auth/auth.c passes the Acct_Row array. Width is auto - no max-w
-     clamp, only page padding. -->
-<div class="min-h-screen flex items-center justify-center bg-gray-100 dark:bg-gray-900 px-4 sm:px-6 lg:px-8 py-6">
-
-    <div>
-        <c>  </c>
+<!-- /accounts - signed-in account switcher. Host: render_accounts() in src/auth/auth.c. -->
+<div class="min-h-screen cat:bg-gray-50 flex flex-col">
+  <div class="h-[3px] bg-[linear-gradient(90deg,var(--ctp-blue),var(--ctp-mauve)_55%,var(--ctp-peach))]"></div>
+  <header class="border-b cat:border-gray-300 cat:bg-gray-100">
+    <div class="flex justify-center">
+      <div class="max-w-4xl w-full px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <a href="/" class="flex items-center gap-2 min-w-0">
+          <span class="bg-linear-to-br from-blue to-mauve text-gray-50 w-8 h-8 inline-flex items-center justify-center font-extrabold text-sm shrink-0">
+            <c> sb_append_first_glyph(sb, shop_name()); </c>
+          </span>
+          <span class="font-extrabold text-base sm:text-lg leading-none truncate">
+            <c> ESCAPED(shop_name()); </c>
+          </span>
+        </a>
+        <a href="/" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-300 bg-gray-100 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-700 hover:border-blue hover:text-blue px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!">
+          <c> ESCAPED(tr("auth.back", "ត្រឡប់ទៅហាង")); </c>
+        </a>
+      </div>
     </div>
-    <div class="w-full md:w-3/5 cat:bg-gray-100 border cat:border-gray-300">
-        <div class="bg-gray-700 text-gray-200 dark:bg-gray-800 dark:border-sky-300 px-3 py-2 flex items-center justify-between">
+  </header>
 
-            <div>
-                <button onclick="history.back()"
-                    aria-label="Back" title="Back"
-                    class="p-2 rounded-lg cat:text-gray-600 cat:hover:bg-gray-300 focus:outline-none focus:ring-2 cat:focus:ring-blue">
-                    <svg class="w-5 h-5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24">
-                        <path stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        d="M15 19l-7-7 7-7" />
-                    </svg>
-                </button>
+  <div class="flex-1 flex justify-center px-4 sm:px-6 py-6 sm:py-10">
+    <div class="w-full max-w-4xl flex flex-col gap-4">
+      <div class="flex flex-col gap-1">
+        <span class="text-[0.6875rem] font-bold uppercase tracking-[0.14em] cat:text-blue">
+          <c> ESCAPED(tr("auth.acct_sub", "ចូលហើយក្នុងកម្មវិធីនេះ")); </c>
+        </span>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
+          <c> ESCAPED(tr("auth.acct_title", "គណនី")); </c>
+        </h1>
+      </div>
+
+      <div class="border border-gray-300 bg-gray-100 border-t-2! border-t-blue! flex flex-col">
+        <ul class="flex flex-col divide-y cat:divide-gray-300">
+          <c>
+          for (size_t i = 0; i < naccts; ++i) {
+              const Acct_Row *a = &accts[i]; </c>
+          <li class="flex items-center gap-3 px-3 sm:px-5 py-3.5 flex-wrap">
+            <span class="inline-flex shrink-0 items-center justify-center border border-blue/30 bg-blue/10 font-bold text-blue w-11 h-11 text-base shrink-0">
+              <c>
+                  char ini[8] = {0};
+                  if (a->name[0]) {
+                      const unsigned char *np = (const unsigned char *)a->name;
+                      size_t nlen = 1;
+                      if ((np[0] & 0xE0) == 0xC0) nlen = 2;
+                      else if ((np[0] & 0xF0) == 0xE0) nlen = 3;
+                      else if ((np[0] & 0xF8) == 0xF0) nlen = 4;
+                      if (nlen >= sizeof(ini)) nlen = sizeof(ini) - 1;
+                      memcpy(ini, a->name, nlen);
+                  }
+                  ESCAPED(ini[0] ? ini : "?");
+              </c>
+            </span>
+            <div class="min-w-0 flex-1 flex flex-col gap-0.5">
+              <div class="text-base font-bold cat:text-gray-700 truncate">
+                <c> ESCAPED(a->name); </c>
+              </div>
+              <div class="text-sm cat:text-gray-500 truncate">
+                <c> ESCAPED(a->mail); </c>
+                <c> if (a->type[0]) {
+                  </c> &#183; <c>
+                  ESCAPED(a->type);
+                </c>
+                <c> } </c>
+              </div>
             </div>
-            <div>
-                <div class="text-gray-700 dark:text-gray-300 text-lg font-semibold">
-                    <c> ESCAPED(tr("auth.acct_title", "គណនី")); </c>
-                </div>
-                <div class="text-base text-gray-950 dark:text-gray-50">
-                    <c> ESCAPED(tr("auth.acct_sub", "ចូលហើយក្នុងកម្មវិធីនេះ")); </c>
-                </div>
-            </div>
-            <a href="/" class="text-base text-gray-950 dark:text-gray-50 hover:underline">
-                Store
-            </a>
-        </div>
-        <ul class="divide-y cat:divide-gray-300">
-            <c> 
-            for (size_t i = 0; i < naccts; ++i) {
-                const Acct_Row *a = &accts[i]; </c>
-            <li class="flex items-center gap-3 px-3 py-2.5">
-                <span class="h-9 w-9 rounded-full cat:bg-gray-400 cat:text-gray-600 inline-flex items-center justify-center text-base font-semibold shrink-0">
-                    <c>
-                        char ini[8] = {0};
-                        if (a->name[0]) {
-                            const unsigned char *np = (const unsigned char *)a->name;
-                            size_t nlen = 1;
-                            if ((np[0] & 0xE0) == 0xC0) nlen = 2;
-                            else if ((np[0] & 0xF0) == 0xE0) nlen = 3;
-                            else if ((np[0] & 0xF8) == 0xF0) nlen = 4;
-                            if (nlen >= sizeof(ini)) nlen = sizeof(ini) - 1;
-                            memcpy(ini, a->name, nlen);
-                        }
-                        ESCAPED(ini[0] ? ini : "?");
-                    </c>
-                </span>
-                <div class="min-w-0 flex-1">
-                    <div class="text-base cat:text-gray-700 truncate">
-                        <c> ESCAPED(a->name); </c>
-                    </div>
-                    <div class="text-base cat:text-gray-600 truncate">
-                        <c> ESCAPED(a->mail); </c>
-                        <c> if (a->type[0]) {
-                            </c> &#183; <c>
-                            ESCAPED(a->type);
-                        </c>
-                        <c> } </c>
-                    </div>
-                </div>
-                <c> if (a->is_me) { </c>
-                <span class="text-base cat:text-blue border cat:border-blue/40 px-2 py-1 whitespace-nowrap">
-                    <c> ESCAPED(tr("auth.acct_current", "ឥឡូវនេះ")); </c>
-                </span>
-                <c> } else { </c>
-                <form method="POST" action="/switch" class="flex items-center gap-1.5">
-                    <input type="hidden" name="sid" value="<c> ESCAPED(a->sid); </c>">
-                    <input type="hidden" name="next" value="/accounts">
-                    <button name="op" value="switch" class="text-base cat:bg-blue cat:text-gray-50 px-2 py-1">
-                        <c> ESCAPED(tr("auth.acct_switch", "ប្តូរ")); </c>
-                    </button>
-                    <button name="op" value="remove" class="text-base cat:text-red border cat:border-gray-300 px-2 py-1">
-                        <c> ESCAPED(tr("auth.acct_remove", "លុប")); </c>
-                    </button>
-                </form>
+            <c> if (a->is_me) { </c>
+            <span class="inline-flex items-center gap-[0.35rem] border border-gray-300 bg-gray-100 px-2 py-1 text-xs font-bold leading-[1.2] text-gray-600 border-green/35! bg-green/10! text-green!">
+              <span class="w-1.5 h-1.5 inline-block cat:bg-green shrink-0"></span>
+              <c> ESCAPED(tr("auth.acct_current", "ឥឡូវនេះ")); </c>
+            </span>
+            <c> } else { </c>
+            <form method="POST" action="/switch" class="flex items-center gap-1.5 flex-wrap">
+              <input type="hidden" name="sid" value="<c> ESCAPED(a->sid); </c>">
+              <input type="hidden" name="next" value="/accounts">
+              <button name="op" value="switch" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-blue bg-blue px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-50 hover:brightness-[0.92] px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!">
+                <c> ESCAPED(tr("auth.acct_switch", "ប្តូរ")); </c>
+              </button>
+              <button name="op" value="remove" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-300 bg-gray-100 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-700 hover:border-blue hover:text-blue px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]! cat:text-red">
+                <c> ESCAPED(tr("auth.acct_remove", "លុប")); </c>
+              </button>
+            </form>
             <c> } </c>
-            </li>
-        <c> } </c>
+          </li>
+          <c> } </c>
         </ul>
-        <div class="p-3 flex items-center justify-between text-base">
-            <a href="/login?next=/accounts" class="cat:text-blue hover:underline">
-                <c> ESCAPED(tr("auth.acct_add", "បន្ថែមគណនី")); </c>
-            </a>
-            <a href="/logout" class="cat:text-red hover:underline">
-                <c> ESCAPED(tr("shop.logout_link", "ចេញ")); </c>
-            </a>
+        <div class="px-3 sm:px-5 py-3.5 border-t cat:border-gray-300 flex items-center justify-between gap-2 flex-wrap">
+          <a href="/login?next=/accounts" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-gray-300 bg-gray-100 px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-700 hover:border-blue hover:text-blue px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]!">
+            <c> ESCAPED(tr("auth.acct_add", "បន្ថែមគណនី")); </c>
+          </a>
+          <a href="/logout" class="inline-flex items-center justify-center gap-[0.45rem] border font-semibold leading-[1.25] text-center no-underline whitespace-nowrap cursor-pointer transition-[filter,background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none motion-reduce:active:translate-y-0 border-transparent bg-transparent px-[0.9rem] py-[0.625rem] text-[0.9375rem] text-gray-600 hover:bg-gray-300 hover:text-gray-700 px-[0.65rem]! py-[0.42rem]! text-[0.8125rem]! cat:text-red">
+            <c> ESCAPED(tr("shop.logout_link", "ចេញ")); </c>
+          </a>
         </div>
+      </div>
     </div>
+  </div>
 </div>
