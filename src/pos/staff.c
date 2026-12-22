@@ -94,7 +94,7 @@ static bool update_staff_member(db_t *db, String_View *values, size_t count,
 
 static bool soft_delete_staff_member(db_t *db, String_View id) {
     static const char q[] = "UPDATE staff "
-                         "SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+                         "SET deleted_at = @NOW_UTC "
                          "WHERE id = ?;";
     return sql_exec(db, q, SQL_SV(id));
 }

@@ -189,11 +189,6 @@ static long long mysql_drv_stmt_changes(sql_stmt *stmt) {
     return n;
 }
 
-static long long mysql_stub_stmt_changes(sql_stmt *stmt) {
-    (void)stmt;
-    return -1;
-}
-
 // Naive `;` splitter - migration files are written so this is safe (no `;`
 // inside comments or string literals).
 static bool mysql_drv_exec_script(db_t *db, const char *script) {
@@ -591,6 +586,11 @@ static int my_stub_column_count(sql_stmt *stmt) {
 static bool my_stub_bind(sql_stmt *stmt, int index, sql_val value) {
     (void) stmt; (void) index; (void) value;
     return false;
+}
+
+static long long my_stub_stmt_changes(sql_stmt *stmt) {
+    (void)stmt;
+    return -1;
 }
 
 static bool my_stub_exec_script(db_t *db, const char *script) {

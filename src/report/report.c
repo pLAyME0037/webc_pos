@@ -6,6 +6,9 @@
 #include <time.h>
 #include "src/platform/platform.h"
 #include <unistd.h>
+#ifndef WEBC_WINDOWS
+#  include <sys/wait.h>
+#endif
 
 #include "src/layout/footer.h"
 #include "src/layout/header.h"
@@ -986,27 +989,92 @@ static bool soffice_run(const char *soffice, const char *profile_url,
                         const char *convert_to, const char *in_path,
                         char *log, size_t log_sz)
 {
-    char cmd[1400];
-    snprintf(cmd, sizeof cmd,
-             "timeout 25 '%s' --headless -env:UserInstallation=%s %s"
-             "--convert-to %s --outdir '%s' '%s' 2>&1",
-             soffice, profile_url,
-             infilter ? temp_sprintf("--infilter=\"%s\" ", infilter) : "",
-             convert_to, dir, in_path);
-    log[0] = 0;
-    FILE *p = popen(cmd, "r");
-    if (!p) {
-        nob_log(NOB_ERROR, "report_convert: popen failed");
+#ifdef WEBC_WINDOWS
+    (void) soffice;
+    (void) profile_url;
+    (void) dir;
+    (void) infilter;
+    (void) convert_to;
+    (void) in_path;
+    if (log && log_sz > 0) log[0] = '\0';
+    nob_log(NOB_ERROR, "report_convert: not implemented on Windows");
+    return false;
+#else
+    if (log && log_sz > 0) log[0] = '\0';
+    int pfd[2];
+    if (pipe(pfd) != 0) {
+        nob_log(NOB_ERROR, "report_convert: pipe failed: %s", strerror(errno));
         return false;
     }
-    size_t got = fread(log, 1, log_sz - 1, p);
-    log[got] = 0;
-    int rc = pclose(p);
-    if (rc != 0) {
-        nob_log(NOB_ERROR, "report_convert: rc=%d: %s", rc, log);
+
+    char user_install[512];
+    snprintf(user_install, sizeof user_install,
+             "-env:UserInstallation=%s", profile_url);
+    char infilter_arg[128];
+    if (infilter != NULL) {
+        snprintf(infilter_arg, sizeof infilter_arg, "--infilter=%s", infilter);
+    }
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        nob_log(NOB_ERROR, "report_convert: fork failed: %s", strerror(errno));
+        close(pfd[0]);
+        close(pfd[1]);
+        return false;
+    }
+    if (pid == 0) {
+        close(pfd[0]);
+        dup2(pfd[1], STDOUT_FILENO);
+        dup2(pfd[1], STDERR_FILENO);
+        close(pfd[1]);
+
+        char *args[12];
+        int argc = 0;
+        args[argc++] = "timeout";
+        args[argc++] = "25";
+        args[argc++] = (char *) soffice;
+        args[argc++] = "--headless";
+        args[argc++] = user_install;
+        if (infilter != NULL) {
+            args[argc++] = infilter_arg;
+        }
+        args[argc++] = "--convert-to";
+        args[argc++] = (char *) convert_to;
+        args[argc++] = "--outdir";
+        args[argc++] = (char *) dir;
+        args[argc++] = (char *) in_path;
+        args[argc++] = NULL;
+
+        execvp("timeout", args);
+        _exit(127);
+    }
+
+    close(pfd[1]);
+    size_t got = 0;
+    while (log && log_sz > 1 && got < log_sz - 1) {
+        ssize_t n = read(pfd[0], log + got, log_sz - 1 - got);
+        if (n > 0) {
+            got += (size_t) n;
+            continue;
+        }
+        if (n < 0 && errno == EINTR) continue;
+        break;
+    }
+    if (log && log_sz > 0) log[got] = '\0';
+    close(pfd[0]);
+
+    int status = 0;
+    pid_t w;
+    do {
+        w = waitpid(pid, &status, 0);
+    } while (w < 0 && errno == EINTR);
+    if (w < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        nob_log(NOB_ERROR, "report_convert: status=%d: %s", status,
+                log ? log : "");
         return false;
     }
     return true;
+#endif
 }
 
 static void sb_replace_str(String_Builder *out, const char *s,
@@ -1230,7 +1298,7 @@ static bool report_fodt_decorate(const char *path, const Report_Def *rep,
     sb_append_buf(&out, "", 1);
 
     bool ok = false;
-    FILE *f = fopen(path, "we");
+    FILE *f = fopen(path, "wb");
     if (f && out.count > 1
         && fwrite(out.items, 1, out.count - 1, f) == out.count - 1) ok = true;
     if (f) fclose(f);

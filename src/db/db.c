@@ -327,7 +327,7 @@ static void db_destroy(db_t *db) {
 // Open one more slot at the next index. False = open failed; the caller
 // decides what that means (first ever open -> latch, later grow -> degrade
 // to a transient connection).
-static bool pool_grow(void) {
+static int pool_grow(void) {
     int slot = -1;
     for (int i = 0; i < DB_POOL_SIZE; ++i) {
         if (db_pool[i].db == NULL) {
@@ -342,11 +342,10 @@ static bool pool_grow(void) {
                 slot);
         return -1;
     }
-    db->pool_slot = db_pool_count;
+    db->pool_slot = slot;
     db_pool[slot].db = db;
     db_pool[slot].in_use = false;
     if (slot >= db_pool_count) db_pool_count = slot + 1;
-    if (slot == 0 && db_pool_count == 1)
     if (db_pool_count == 1) {
         nob_log(NOB_INFO, "DB pool: first connection open (lazy)");
     }

@@ -92,7 +92,7 @@ void serve_pos_product_images_create(Serve_Context *sc) {
     Nob_String_View body_sv = sb_to_sv(sc->body);
     Form_Field kind_fld     = {0};
 
-    if (form_get(req_sv, body_sv, "kind", &kind_fld)
+    if (!form_get(req_sv, body_sv, "kind", &kind_fld)
         || !pim_kind_valid(kind_fld.value)) {
         serve_error(sc, 400);
         return;

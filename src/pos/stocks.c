@@ -53,17 +53,17 @@ static bool create_pos_stock(db_t *db, const char *id,
 }
 
 static bool parse_strict_i64(String_View sv, long long *out) {
-    if (sv.count == 0 || sv.count >= 32) return false;
-    char buf[32];
-    memcpy(buf, sv.data, sv.count);
-    buf[sv.count] = '\0';
-    char *end = NULL;
-    errno = 0;
-    long long v = strtoll(buf, &end, 10);
-    if (errno == ERANGE || end == buf || *end != '\0') return false;
-    *out = v;
-    return true;
-}
+     if (sv.count == 0 || sv.count >= 32) return false;
+     char buf[32];
+     memcpy(buf, sv.data, sv.count);
+     buf[sv.count] = '\0';
+     errno = 0;
+     char *end = NULL;
+     long long v = strtoll(buf, &end, 10);
+     if (errno == ERANGE || end == buf || *end != '\0') return false;
+     *out = v;
+     return true;
+ }
 
 // product_id IS updated here (master edit may move a stock to another
 // product); the products-page child edit form does not carry it, so

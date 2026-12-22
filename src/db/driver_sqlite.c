@@ -135,7 +135,7 @@ static bool sqlite_drv_bind(sql_stmt *stmt, int index, sql_val value) {
 }
 
 static long long sqlite_drv_stmt_changes(sql_stmt *stmt) {
-    if (!stmt, !stmt->db, !stmt->db->conn) return -1;
+    if (!stmt || !stmt->db || !stmt->db->conn) return -1;
     return sqlite3_changes(stmt->db->conn);
 }
 

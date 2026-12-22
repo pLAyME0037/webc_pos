@@ -245,7 +245,7 @@ static const char q_counts[] =
 
 static const char q_recent[] = Q_RECENT("");
 
-static const char q_recent_mine[] = Q_RECENT("AND o.staff_id = $1 ");
+static const char q_recent_mine[] = Q_RECENT("AND o.staff_id = ? ");
 
 // My open shift (counter workspace): the seeded cashier owns one.
 static const char q_shift[] = 

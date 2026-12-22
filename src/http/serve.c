@@ -304,8 +304,8 @@ static bool read_until_double_crlf(Conn *c, String_Builder *request) {
         // fewer than suffix.count bytes left failed sv_starts_with() but was
         // still advanced past, so rewind the frontier by suffix.count-1 to
         // re-check those tail positions against the newly appended bytes.
-        cur = 0;
         if (cur >= suffix.count - 1) cur = cur - (suffix.count - 1);
+        else cur = 0;
         for (; cur < request->count && !finish; cur += 1) {
             finish = sv_starts_with(sv_from_parts(request->items + cur, request->count - cur), suffix);
         }

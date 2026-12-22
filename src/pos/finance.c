@@ -290,11 +290,13 @@ void serve_pos_finance_lock(Serve_Context *sc) {
          "WHERE period_id = ? AND status = 'DRAFT';";
 
      if (!sql_prepare(db, q_draft, &st)) {
+         sql_txn_rollback(db);
          db_close(db);
          serve_error(sc, 500);
          return;
      }
      if (!sql_bind(&st, 1, SQL_SV(idv)) || sql_step(&st) != SQL_ROW) {
+         sql_txn_rollback(db);
          sql_finalize(&st);
          db_close(db);
          serve_error(sc, 500);
@@ -321,10 +323,10 @@ void serve_pos_finance_lock(Serve_Context *sc) {
      static const char q_lock[] = 
          "UPDATE fiscal_periods "
          "SET status = 'LOCKED', locked_by = ?, "
-         "locked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+         "locked_at = @NOW_UTC "
          "WHERE id = ? AND status = 'OPEN'"
          "AND NOT EXISTS (SELECT 1 FROM journal_entries "
-         "WHERE period_id = ? AND status = 'DRAFTs');";
+         "WHERE period_id = ? AND status = 'DRAFT');";
 
      if (!sql_prepare(db, q_lock, &st)) {
          sql_txn_rollback(db);

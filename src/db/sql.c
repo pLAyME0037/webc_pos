@@ -52,13 +52,7 @@ static void sql_drivers_seed_builtins(void) {
 
 bool sql_register_driver(const Sql_Driver *drv) {
     if (!drv || !drv->meta.name || !drv->meta.name[0]) return false;
-    if (!g_drivers_seeded) {
-        // Seed built-ins first when called externally before any open.
-        g_drivers_seeded = true;
-        g_drivers[g_driver_count++] = &drv_sqlite;
-        g_drivers[g_driver_count++] = &drv_mysql;
-        g_drivers[g_driver_count++] = &drv_postgres;
-    }
+    sql_drivers_seed_builtins();
     for (size_t i = 0; i < g_driver_count; ++i) {
         if (strcmp(g_drivers[i]->meta.name, drv->meta.name) == 0) {
             g_drivers[i] = drv;
@@ -172,6 +166,7 @@ char *sql_rewrite_query(const Sql_Driver *drv, const char *query) {
                 && strchr(query, '?') != NULL;
     bool need_at = strchr(query, '@') != NULL;
     if (!need_ph && !need_at) return NULL;
+    bool is_mysql = drv->meta.name && strcmp(drv->meta.name, "mysql") == 0;
 
     String_Builder sb = {0};
     int idx           = 0;
@@ -182,6 +177,11 @@ char *sql_rewrite_query(const Sql_Driver *drv, const char *query) {
         char c = query[i];
         if (in_sq) {
             sb_append_buf(&sb, &c, 1);
+            if (is_mysql && c == '\\' && query[i + 1] != '\0') {
+                sb_append_buf(&sb, &query[i + 1], 1);
+                i += 2;
+                continue;
+            }
             if (c == '\'') {
                 if (query[i + 1] == '\'') {
                     sb_append_buf(&sb, &query[i + 1], 1);

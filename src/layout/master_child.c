@@ -119,9 +119,18 @@ static bool md_cascade_subtree(db_t *db, const MD_Cascade *e, const char *root,
         if (n == cap) {
             size_t ncap = cap ? cap * 2 : 16;
             char **na = realloc(all, ncap * sizeof *na);
+            if (!na) {
+                ok = false;
+                break;
+            }
+            all = na;
             char **nl = realloc(link, ncap * sizeof *nl);
-            if (!na || !nl) { all = na; link = nl; ok = false; break; }
-            all = na; link = nl; cap = ncap;
+            if (!nl) {
+                ok = false;
+                break;
+            }
+            link = nl;
+            cap = ncap;
         }
         // sql_col_text points into the statement: copy before the next step.
         all[n] = temp_strdup(id);

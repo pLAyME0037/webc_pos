@@ -116,19 +116,11 @@ static void export_log_insert(db_t *db, const char *kind,
         if (body.data[i] == '\n') ++rows;
     if (rows) --rows; // drop the header line
 
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] =
-            "INSERT INTO export_logs (id, kind, file_name, file_sha256, "
-            "bytes, row_count, user_id) VALUES (?, ?, ?, ?, ?, ?, ?);",
-        [SQL_MYSQL] =
-            "INSERT INTO export_logs (id, kind, file_name, file_sha256, "
-            "bytes, row_count, user_id) VALUES (?, ?, ?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] =
-            "INSERT INTO export_logs (id, kind, file_name, file_sha256, "
-            "bytes, row_count, user_id) VALUES ($1, $2, $3, $4, $5, $6, $7);",
-    };
+    static const char q[] =  
+        "INSERT INTO export_logs (id, kind, file_name, file_sha256, "
+        "bytes, row_count, user_id) VALUES (?, ?, ?, ?, ?, ?, ?);";
     sql_stmt st = {0};
-    bool ok = sql_prepare(db, q[db->lang], &st)
+    bool ok = sql_prepare(db, q, &st)
               && sql_bind(&st, 1, SQL_SV(sv_from_cstr(id)))
               && sql_bind(&st, 2, SQL_SV(sv_from_cstr(kind)))
               && sql_bind(&st, 3, SQL_SV(sv_from_cstr(file_name)))
@@ -156,53 +148,23 @@ void serve_pos_stocks_export_csv(Serve_Context *sc) {
         "org_unit_id,sku,name,variant_id,quantity_milli,"
         "min_threshold_milli,max_threshold_milli,fifo_value_khr\r\n");
 
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] =
-            "SELECT s.org_unit_id, p.sku, p.name, COALESCE(v.sku, ''), "
-                   "s.quantity_milli, s.min_threshold_milli, "
-                   "s.max_threshold_milli, "
-                   "(SELECT COALESCE(SUM((l.qty_remaining_milli * "
-                    "l.unit_cost_khr + 500) / 1000), 0) "
-                    "FROM stock_cost_lots l "
-                    "WHERE l.org_unit_id = s.org_unit_id "
-                      "AND l.product_id = s.product_id) "
-            "FROM inventory_stocks s "
-            "JOIN products p ON p.id = s.product_id "
-            "LEFT JOIN product_variants v ON v.id = s.variant_id "
-            "WHERE s.deleted_at IS NULL "
-            "ORDER BY p.sku, s.variant_id;",
-        [SQL_MYSQL] =
-            "SELECT s.org_unit_id, p.sku, p.name, COALESCE(v.sku, ''), "
-                   "s.quantity_milli, s.min_threshold_milli, "
-                   "s.max_threshold_milli, "
-                   "(SELECT COALESCE(SUM((l.qty_remaining_milli * "
-                    "l.unit_cost_khr + 500) DIV 1000), 0) "
-                    "FROM stock_cost_lots l "
-                    "WHERE l.org_unit_id = s.org_unit_id "
-                      "AND l.product_id = s.product_id) "
-            "FROM inventory_stocks s "
-            "JOIN products p ON p.id = s.product_id "
-            "LEFT JOIN product_variants v ON v.id = s.variant_id "
-            "WHERE s.deleted_at IS NULL "
-            "ORDER BY p.sku, s.variant_id;",
-        [SQL_POSTGRES] =
-            "SELECT s.org_unit_id, p.sku, p.name, COALESCE(v.sku, ''), "
-                   "s.quantity_milli, s.min_threshold_milli, "
-                   "s.max_threshold_milli, "
-                   "(SELECT COALESCE(SUM((l.qty_remaining_milli * "
-                    "l.unit_cost_khr + 500) / 1000), 0) "
-                    "FROM stock_cost_lots l "
-                    "WHERE l.org_unit_id = s.org_unit_id "
-                      "AND l.product_id = s.product_id) "
-            "FROM inventory_stocks s "
-            "JOIN products p ON p.id = s.product_id "
-            "LEFT JOIN product_variants v ON v.id = s.variant_id "
-            "WHERE s.deleted_at IS NULL "
-            "ORDER BY p.sku, s.variant_id;",
-    };
+    static const char q[] =  
+        "SELECT s.org_unit_id, p.sku, p.name, COALESCE(v.sku, ''), "
+               "s.quantity_milli, s.min_threshold_milli, "
+               "s.max_threshold_milli, "
+               "(SELECT COALESCE(SUM((l.qty_remaining_milli * "
+                "l.unit_cost_khr + 500) / 1000), 0) "
+                "FROM stock_cost_lots l "
+                "WHERE l.org_unit_id = s.org_unit_id "
+                  "AND l.product_id = s.product_id) "
+        "FROM inventory_stocks s "
+        "JOIN products p ON p.id = s.product_id "
+        "LEFT JOIN product_variants v ON v.id = s.variant_id "
+        "WHERE s.deleted_at IS NULL "
+        "ORDER BY p.sku, s.variant_id;";
     sql_stmt st = {0};
     bool stepped_ok = false;
-    if (sql_prepare(db, q[db->lang], &st)) {
+    if (sql_prepare(db, q, &st)) {
         int rc;
         stepped_ok = true;
         while ((rc = sql_step(&st)) == SQL_ROW) {
@@ -669,16 +631,10 @@ static const char *csv_validate(db_t *db, String_View content,
         // sku -> product
         char prod[40] = {0};
         {
-            static const char *const pq[SQL_LANG_COUNT] = {
-                [SQL_SQLITE] = "SELECT id FROM products "
-                               "WHERE sku = ? AND deleted_at IS NULL;",
-                [SQL_MYSQL]  = "SELECT id FROM products "
-                               "WHERE sku = ? AND deleted_at IS NULL;",
-                [SQL_POSTGRES] = "SELECT id FROM products "
-                               "WHERE sku = $1 AND deleted_at IS NULL;",
-            };
+            static const char pq[] = "SELECT id FROM products "
+                               "WHERE sku = ? AND deleted_at IS NULL;";
             sql_stmt st = {0};
-            if (sql_prepare(db, pq[db->lang], &st)
+            if (sql_prepare(db, pq, &st)
                 && sql_bind(&st, 1, SQL_SV(sv_from_cstr(sku)))
                 && sql_step(&st) == SQL_ROW) {
                 const char *v = sql_col_text(&st, 0);
@@ -699,38 +655,17 @@ static const char *csv_validate(db_t *db, String_View content,
             bool variant_given = col_var != COL_NONE;
             if (variant_given) snprintf(variant, sizeof variant, "%s",
                                         fields[col_var]);
-            static const char *const with_var[SQL_LANG_COUNT] = {
-                [SQL_SQLITE] =
-                    "SELECT id, quantity_milli FROM inventory_stocks "
+            static const char with_var[] =  
+                "SELECT id, quantity_milli FROM inventory_stocks "
                     "WHERE org_unit_id = ? AND product_id = ? "
-                      "AND variant_id IS ? AND deleted_at IS NULL;",
-                [SQL_MYSQL] =
-                    "SELECT id, quantity_milli FROM inventory_stocks "
+                      "AND variant_id IS ? AND deleted_at IS NULL;";
+            static const char any_var[] =  
+                "SELECT id, quantity_milli FROM inventory_stocks "
                     "WHERE org_unit_id = ? AND product_id = ? "
-                      "AND variant_id <=> ? AND deleted_at IS NULL;",
-                [SQL_POSTGRES] =
-                    "SELECT id, quantity_milli FROM inventory_stocks "
-                    "WHERE org_unit_id = $1 AND product_id = $2 "
-                      "AND variant_id IS NOT DISTINCT FROM $3 "
-                      "AND deleted_at IS NULL;",
-            };
-            static const char *const any_var[SQL_LANG_COUNT] = {
-                [SQL_SQLITE] =
-                    "SELECT id, quantity_milli FROM inventory_stocks "
-                    "WHERE org_unit_id = ? AND product_id = ? "
-                      "AND deleted_at IS NULL;",
-                [SQL_MYSQL] =
-                    "SELECT id, quantity_milli FROM inventory_stocks "
-                    "WHERE org_unit_id = ? AND product_id = ? "
-                      "AND deleted_at IS NULL;",
-                [SQL_POSTGRES] =
-                    "SELECT id, quantity_milli FROM inventory_stocks "
-                    "WHERE org_unit_id = $1 AND product_id = $2 "
-                      "AND deleted_at IS NULL;",
-            };
+                      "AND deleted_at IS NULL;";
             sql_stmt st = {0};
-            const char *qs = variant_given ? with_var[db->lang]
-                                           : any_var[db->lang];
+            const char *qs = variant_given ? with_var
+                                           : any_var;
             bool bound = sql_prepare(db, qs, &st)
                 && sql_bind(&st, 1, SQL_SV(sv_from_cstr(org)))
                 && sql_bind(&st, 2, SQL_SV(sv_from_cstr(prod)));
@@ -882,25 +817,13 @@ void serve_pos_stocks_import(Serve_Context *sc) {
     sha256_hex(field.value.data, field.value.count, sha);
     prov_id(id, "stocks", sha, au->id);
 
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] =
-            "INSERT INTO import_batches (id, kind, file_name, file_sha256, "
+    static const char q[] =  
+        "INSERT INTO import_batches (id, kind, file_name, file_sha256, "
             "file_bytes, file_text, maker_org, total_rows, clean_rows, "
             "reject_rows, reject_report, maker_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        [SQL_MYSQL] =
-            "INSERT INTO import_batches (id, kind, file_name, file_sha256, "
-            "file_bytes, file_text, maker_org, total_rows, clean_rows, "
-            "reject_rows, reject_report, maker_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        [SQL_POSTGRES] =
-            "INSERT INTO import_batches (id, kind, file_name, file_sha256, "
-            "file_bytes, file_text, maker_org, total_rows, clean_rows, "
-            "reject_rows, reject_report, maker_id) "
-            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);",
-    };
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
     sql_stmt st = {0};
-    bool ok = sql_prepare(db, q[db->lang], &st)
+    bool ok = sql_prepare(db, q, &st)
         && sql_bind(&st, 1, SQL_SV(sv_from_cstr(id)))
         && sql_bind(&st, 2, SQL_SV(sv_from_cstr("stocks")))
         && sql_bind(&st, 3, field.filename.count
@@ -950,9 +873,8 @@ static bool batch_load(db_t *db, String_View id, Import_Batch *b) {
     memset(b, 0, sizeof *b);
     b->applied_rows = -1;
     b->unchanged_rows = -1;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] =
-            "SELECT b.id, b.kind, COALESCE(b.file_name,''), b.file_sha256, "
+    static const char q[] =  
+        "SELECT b.id, b.kind, COALESCE(b.file_name,''), b.file_sha256, "
                    "b.file_bytes, b.total_rows, b.clean_rows, b.reject_rows, "
                    "COALESCE(b.reject_report,''), b.status, b.maker_id, "
                    "u.name, b.made_at, COALESCE(b.checker_id,''), "
@@ -963,37 +885,10 @@ static bool batch_load(db_t *db, String_View id, Import_Batch *b) {
             "FROM import_batches b "
             "JOIN users u ON u.id = b.maker_id "
             "LEFT JOIN users c ON c.id = b.checker_id "
-            "WHERE b.id = ?;",
-        [SQL_MYSQL] =
-            "SELECT b.id, b.kind, COALESCE(b.file_name,''), b.file_sha256, "
-                   "b.file_bytes, b.total_rows, b.clean_rows, b.reject_rows, "
-                   "COALESCE(b.reject_report,''), b.status, b.maker_id, "
-                   "u.name, b.made_at, COALESCE(b.checker_id,''), "
-                   "COALESCE(c.name,''), COALESCE(b.checked_at,''), "
-                   "COALESCE(b.applied_at,''), COALESCE(b.applied_rows,-1), "
-                   "COALESCE(b.unchanged_rows,-1), COALESCE(b.file_text,''), "
-                   "COALESCE(b.maker_org,'') "
-            "FROM import_batches b "
-            "JOIN users u ON u.id = b.maker_id "
-            "LEFT JOIN users c ON c.id = b.checker_id "
-            "WHERE b.id = ?;",
-        [SQL_POSTGRES] =
-            "SELECT b.id, b.kind, COALESCE(b.file_name,''), b.file_sha256, "
-                   "b.file_bytes, b.total_rows, b.clean_rows, b.reject_rows, "
-                   "COALESCE(b.reject_report,''), b.status, b.maker_id, "
-                   "u.name, b.made_at, COALESCE(b.checker_id,''), "
-                   "COALESCE(c.name,''), COALESCE(b.checked_at,''), "
-                   "COALESCE(b.applied_at,''), COALESCE(b.applied_rows,-1), "
-                   "COALESCE(b.unchanged_rows,-1), COALESCE(b.file_text,''), "
-                   "COALESCE(b.maker_org,'') "
-            "FROM import_batches b "
-            "JOIN users u ON u.id = b.maker_id "
-            "LEFT JOIN users c ON c.id = b.checker_id "
-            "WHERE b.id = $1;",
-    };
+            "WHERE b.id = ?;";
     sql_stmt st = {0};
     bool found = false;
-    if (sql_prepare(db, q[db->lang], &st)
+    if (sql_prepare(db, q, &st)
         && sql_bind(&st, 1, SQL_SV(id))
         && sql_step(&st) == SQL_ROW) {
         found = true;
@@ -1272,23 +1167,13 @@ void serve_pos_stocks_import_apply(Serve_Context *sc) {
     }
 
     // 1. status flip FIRST, guarded atomically (SoD + pending in WHERE).
-    static const char *const upd[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] =
-            "UPDATE import_batches SET status = 'applied', checker_id = ?, "
+    static const char upd[] =  
+        "UPDATE import_batches SET status = 'applied', checker_id = ?, "
             "checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), "
             "applied_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
-            "WHERE id = ? AND status = 'pending' AND maker_id <> ?;",
-        [SQL_MYSQL] =
-            "UPDATE import_batches SET status = 'applied', checker_id = ?, "
-            "checked_at = UTC_TIMESTAMP(3), applied_at = UTC_TIMESTAMP(3) "
-            "WHERE id = ? AND status = 'pending' AND maker_id <> ?;",
-        [SQL_POSTGRES] =
-            "UPDATE import_batches SET status = 'applied', checker_id = $1, "
-            "checked_at = CURRENT_TIMESTAMP, applied_at = CURRENT_TIMESTAMP "
-            "WHERE id = $2 AND status = 'pending' AND maker_id <> $3;",
-    };
+            "WHERE id = ? AND status = 'pending' AND maker_id <> ?;";
     sql_stmt st = {0};
-    bool flipped = sql_prepare(db, upd[db->lang], &st)
+    bool flipped = sql_prepare(db, upd, &st)
         && sql_bind(&st, 1, SQL_SV(sv_from_cstr(au->id)))
         && sql_bind(&st, 2, SQL_SV(field.value))
         && sql_bind(&st, 3, SQL_SV(sv_from_cstr(au->id)))
@@ -1316,18 +1201,10 @@ void serve_pos_stocks_import_apply(Serve_Context *sc) {
     }
 
     // 3. stamp the counts (same transaction, we own the row now).
-    static const char *const cnt[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] =
-            "UPDATE import_batches SET applied_rows = ?, "
-            "unchanged_rows = ? WHERE id = ?;",
-        [SQL_MYSQL] =
-            "UPDATE import_batches SET applied_rows = ?, "
-            "unchanged_rows = ? WHERE id = ?;",
-        [SQL_POSTGRES] =
-            "UPDATE import_batches SET applied_rows = $1, "
-            "unchanged_rows = $2 WHERE id = $3;",
-    };
-    bool counted = sql_prepare(db, cnt[db->lang], &st)
+    static const char cnt[] =  
+        "UPDATE import_batches SET applied_rows = ?, "
+            "unchanged_rows = ? WHERE id = ?;";
+    bool counted = sql_prepare(db, cnt, &st)
         && sql_bind(&st, 1, SQL_I(applied))
         && sql_bind(&st, 2, SQL_I(unchanged))
         && sql_bind(&st, 3, SQL_SV(field.value))
@@ -1381,22 +1258,12 @@ void serve_pos_stocks_import_reject(Serve_Context *sc) {
     }
 
     const Auth_User *au = auth_current_user();
-    static const char *const upd[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] =
-            "UPDATE import_batches SET status = 'rejected', checker_id = ?, "
+    static const char upd[] =  
+        "UPDATE import_batches SET status = 'rejected', checker_id = ?, "
             "checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
-            "WHERE id = ? AND status = 'pending' AND maker_id <> ?;",
-        [SQL_MYSQL] =
-            "UPDATE import_batches SET status = 'rejected', checker_id = ?, "
-            "checked_at = UTC_TIMESTAMP(3) "
-            "WHERE id = ? AND status = 'pending' AND maker_id <> ?;",
-        [SQL_POSTGRES] =
-            "UPDATE import_batches SET status = 'rejected', checker_id = $1, "
-            "checked_at = CURRENT_TIMESTAMP "
-            "WHERE id = $2 AND status = 'pending' AND maker_id <> $3;",
-    };
+            "WHERE id = ? AND status = 'pending' AND maker_id <> ?;";
     sql_stmt st = {0};
-    bool ok = sql_prepare(db, upd[db->lang], &st)
+    bool ok = sql_prepare(db, upd, &st)
               && sql_bind(&st, 1, SQL_SV(sv_from_cstr(au->id)))
               && sql_bind(&st, 2, SQL_SV(field.value))
               && sql_bind(&st, 3, SQL_SV(sv_from_cstr(au->id)))
@@ -1577,26 +1444,14 @@ void serve_pos_stocks_provenance(Serve_Context *sc) {
     sb_append_cstr(sb, "<h2 class=\"text-lg font-semibold mb-2\">"
                        "Exports (append-only)</h2>");
 
-    static const char *const eq[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] =
-            "SELECT e.at, e.kind, COALESCE(e.file_name,''), e.bytes, "
+    static const char eq[] =  
+        "SELECT e.at, e.kind, COALESCE(e.file_name,''), e.bytes, "
                    "COALESCE(e.row_count, -1), e.file_sha256, u.name "
             "FROM export_logs e JOIN users u ON u.id = e.user_id "
-            "ORDER BY e.at DESC LIMIT 50;",
-        [SQL_MYSQL] =
-            "SELECT e.at, e.kind, COALESCE(e.file_name,''), e.bytes, "
-                   "COALESCE(e.row_count, -1), e.file_sha256, u.name "
-            "FROM export_logs e JOIN users u ON u.id = e.user_id "
-            "ORDER BY e.at DESC LIMIT 50;",
-        [SQL_POSTGRES] =
-            "SELECT e.at, e.kind, COALESCE(e.file_name,''), e.bytes, "
-                   "COALESCE(e.row_count, -1), e.file_sha256, u.name "
-            "FROM export_logs e JOIN users u ON u.id = e.user_id "
-            "ORDER BY e.at DESC LIMIT 50;",
-    };
+            "ORDER BY e.at DESC LIMIT 50;";
     sql_stmt st = {0};
     bool any = false;
-    if (sql_prepare(db, eq[db->lang], &st)) {
+    if (sql_prepare(db, eq, &st)) {
         sb_append_cstr(sb,
             "<table class=\"mb-4 text-sm border cat:border-gray-300 "
             "\"><thead><tr>"
@@ -1649,31 +1504,15 @@ void serve_pos_stocks_provenance(Serve_Context *sc) {
 
     sb_append_cstr(sb, "<h2 class=\"text-lg font-semibold mb-2\">"
                        "Import batches (maker &rarr; checker)</h2>");
-    static const char *const bq[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] =
-            "SELECT b.id, COALESCE(b.file_name,''), b.status, b.clean_rows, "
+    static const char bq[] =  
+        "SELECT b.id, COALESCE(b.file_name,''), b.status, b.clean_rows, "
                    "b.reject_rows, u.name, COALESCE(c.name,''), b.made_at "
             "FROM import_batches b "
             "JOIN users u ON u.id = b.maker_id "
             "LEFT JOIN users c ON c.id = b.checker_id "
-            "ORDER BY b.made_at DESC LIMIT 50;",
-        [SQL_MYSQL] =
-            "SELECT b.id, COALESCE(b.file_name,''), b.status, b.clean_rows, "
-                   "b.reject_rows, u.name, COALESCE(c.name,''), b.made_at "
-            "FROM import_batches b "
-            "JOIN users u ON u.id = b.maker_id "
-            "LEFT JOIN users c ON c.id = b.checker_id "
-            "ORDER BY b.made_at DESC LIMIT 50;",
-        [SQL_POSTGRES] =
-            "SELECT b.id, COALESCE(b.file_name,''), b.status, b.clean_rows, "
-                   "b.reject_rows, u.name, COALESCE(c.name,''), b.made_at "
-            "FROM import_batches b "
-            "JOIN users u ON u.id = b.maker_id "
-            "LEFT JOIN users c ON c.id = b.checker_id "
-            "ORDER BY b.made_at DESC LIMIT 50;",
-    };
+            "ORDER BY b.made_at DESC LIMIT 50;";
     any = false;
-    if (sql_prepare(db, bq[db->lang], &st)) {
+    if (sql_prepare(db, bq, &st)) {
         sb_append_cstr(sb,
             "<table class=\"mb-4 text-sm border cat:border-gray-300 "
             "\"><thead><tr>"
@@ -1711,7 +1550,9 @@ void serve_pos_stocks_provenance(Serve_Context *sc) {
                        at);
             sb_append_html_escaped(sb, bid);
             sb_append_cstr(sb, "\" class=\"underline\">");
-            sb_append_buf(sb, bid, 8);
+            size_t bid_len = strlen(bid);
+            if (bid_len > 8) bid_len = 8;
+            sb_append_buf(sb, bid, bid_len);
             sb_append_cstr(sb, "&hellip;</a></td>"
                                "<td class=\"px-2 py-1\">");
             sb_append_html_escaped(sb, fname);

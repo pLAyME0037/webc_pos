@@ -119,31 +119,6 @@ char *audit_snapshot(db_t *db, const char *table, const char *id) {
     return out;
 }
 
-char *audit_last_insert_id(db_t *db, const char *table) {
-    if (!db || !table || !table[0]) return NULL;
-    const char *q = NULL;
-    if (db->lang == SQL_SQLITE) {
-        q = temp_sprintf("SELECT id FROM %s "
-                         "WHERE rowid = last_insert_rowid();", table);
-    } else if (db->lang == SQL_MYSQL) {
-        // No auto-increment PK (TEXT uuid defaults), so MySQL cannot expose
-        // the new id through LAST_INSERT_ID(); the newest row is the best
-        // portable approximation inside the same transaction.
-        q = temp_sprintf("SELECT id FROM %s "
-                         "ORDER BY created_at DESC, id DESC LIMIT 1;", table);
-    } else {
-        return NULL;
-    }
-    sql_stmt stmt = {0};
-    char *out = NULL;
-    if (sql_prepare(db, q, &stmt) && sql_step(&stmt) == SQL_ROW) {
-        const char *id = sql_col_text(&stmt, 0);
-        if (id) out = temp_sprintf("%s", id);
-    }
-    sql_finalize(&stmt);
-    return out;
-}
-
 const char *audit_source_for_uri(String_View uri) {
     if (uri.count >= 5 && memcmp(uri.data, "/pos/", 5) == 0)     return "POS";
     if (uri.count == 4 && memcmp(uri.data, "/pos", 4) == 0)      return "POS";

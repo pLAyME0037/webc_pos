@@ -1036,6 +1036,9 @@ int main(int argc, char **argv) {
 
     append_pkg_config_optional(&link, "libmariadb", "--libs");
     append_pkg_config_optional(&link, "openssl", "--libs");
+#ifdef _WIN32
+    cmd_append(&link, "-lbcrypt");
+#endif
 
     const char *proj_dir = get_current_dir_temp();
     if (!generate_compile_commands(proj_dir, &cflags, &sources)) return 1;

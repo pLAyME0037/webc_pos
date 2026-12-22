@@ -285,10 +285,10 @@ void serve_pos_sale_post(Serve_Context *sc) {
         const char *cur = NULL;
         bool got        = false;
         char curbuf[8]  = {0};
-        if (sql_prepare(db, price_sql, &st)
-            && sql_bind(&st, 1, sql_null_if_empty(sv_from_cstr(posted[i].vid)))
-            && sql_bind(&st, 2, SQL_SV(sv_from_cstr(posted[i].pid)))
-            && sql_step(&st) == SQL_ROW) {
+        if (sql_prepare(db, price_sql, &st) && 
+            sql_bind(&st, 1, sql_null_if_empty(sv_from_cstr(posted[i].vid))) && 
+            sql_bind(&st, 2, SQL_SV(sv_from_cstr(posted[i].pid))) &&
+            sql_step(&st) == SQL_ROW) {
             const char *b  = sql_col_text(&st, 0);
             const char *c  = sql_col_text(&st, 1);
             const char *cu = sql_col_text(&st, 2);
@@ -301,7 +301,10 @@ void serve_pos_sale_post(Serve_Context *sc) {
             got = true;
         }
         sql_finalize(&st);
-        if (!got) { fail = "Unknown product in the sale."; break; }
+        if (!got) {
+            fail = "Unknown product in the sale.";
+            break;
+        }
         cur = curbuf;
         if (!cur_set) {
             snprintf(res[i].cur, sizeof res[i].cur, "%s",
@@ -319,8 +322,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
         res[i].qty_milli        = posted[i].qty_milli;
         res[i].unit_price_minor = base + delta;
         res[i].unit_cost_minor  = cost;
-        res[i].line_minor = (res[i].unit_price_minor * res[i].qty_milli + 500)
-                            / 1000;
+        res[i].line_minor = (res[i].unit_price_minor*res[i].qty_milli + 500)/1000;
         subtotal += res[i].line_minor;
     }
     const long long fx_x100 = usd ? SALE_FX_USD_X100 : 100;
@@ -402,7 +404,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
 
         for (size_t i = 0; i < n && !fail; ++i) {
             // Legacy COGS from products.cost_price_minor: the figure used
-            // when the org's cost lots do not fully cover the line.
+            // when the org's cost lots do not fully cover the line.serve
             long long legacy_cogs_khr = minor_to_khr(
                 (res[i].unit_cost_minor*res[i].qty_milli + 500)/1000, usd);
 
@@ -558,42 +560,43 @@ void serve_pos_sale_post(Serve_Context *sc) {
     char pay_id[37] = {0};
     // Cash payment for the total (so sales reports + finance see it).
     if (!fail) {
-        if (!webc_uuid(pay_id)) fail = "Could not record the payment.";
-
-        static const char pay_sql[] =
-            "INSERT INTO payments (id, order_id, shift_id, "
-            "received_by_staff_id, payment_method_dict_id, payment_type, "
-            "currency_code, fx_rate_x100, tendered_minor, change_minor, "
-            "change_currency, applied_minor, base_amount_khr, "
-            "payment_status) "
-            "VALUES (?, ?, NULL, ?, 'CASH', 'PAYMENT', ?, ?, ?, 0, ?, ?, ?, "
-            "'COMPLETED');";
-        
-        sql_stmt st = {0};
-        if (sql_prepare(db, pay_sql, &st)
-            && sql_bind(&st, 1, SQL_SV(sv_from_cstr(order_id)))
-            && sql_bind(&st, 2, SQL_SV(sv_from_cstr(au->staff_id)))
-            && sql_bind(&st, 3, SQL_SV(sv_from_cstr(res[0].cur)))
-            && sql_bind(&st, 4, SQL_I(fx_x100))
-            && sql_bind(&st, 5, SQL_I(subtotal))
-            && sql_bind(&st, 6, SQL_SV(sv_from_cstr(res[0].cur)))
-            && sql_bind(&st, 7, SQL_I(subtotal))
-            && sql_bind(&st, 8, SQL_I(minor_to_khr(subtotal, usd)))
-            && sql_final_step(&st)) {
-            // paid
-        } else {
+        if (!webc_uuid(pay_id)) {
             fail = "Could not record the payment.";
+        } else {
+            static const char pay_sql[] =
+                "INSERT INTO payments (id, order_id, shift_id, "
+                "received_by_staff_id, payment_method_dict_id, payment_type, "
+                "currency_code, fx_rate_x100, tendered_minor, change_minor, "
+                "change_currency, applied_minor, base_amount_khr, "
+                "payment_status) "
+                "VALUES (?, ?, NULL, ?, 'CASH', 'PAYMENT', ?, ?, ?, 0, ?, ?, ?, "
+                "'COMPLETED');";
+            sql_stmt st = {0};
+            if (sql_prepare(db, pay_sql, &st)
+                && sql_bind(&st, 1, SQL_SV(sv_from_cstr(pay_id)))
+                && sql_bind(&st, 2, SQL_SV(sv_from_cstr(order_id)))
+                && sql_bind(&st, 3, SQL_SV(sv_from_cstr(au->staff_id)))
+                && sql_bind(&st, 4, SQL_SV(sv_from_cstr(res[0].cur)))
+                && sql_bind(&st, 5, SQL_I(fx_x100))
+                && sql_bind(&st, 6, SQL_I(subtotal))
+                && sql_bind(&st, 7, SQL_SV(sv_from_cstr(res[0].cur)))
+                && sql_bind(&st, 8, SQL_I(subtotal))
+                && sql_bind(&st, 9, SQL_I(minor_to_khr(subtotal, usd)))
+                && sql_final_step(&st)) {
+                // paid
+            } else {
+                fail = "Could not record the payment.";
+            }
+            sql_finalize(&st);
         }
-        sql_finalize(&st);
     }
-
     // System blame: the whole till transaction is one composite admin write.
     // Audit inside the txn so a failed audit row rolls the sale back.
     if (!fail) {
         const char *newv = temp_sprintf(
             "{\"order_number\":\"%s\",\"total_minor\":%lld}",
             order_number, subtotal);
-        if (!audit_log(db, sc, "orders", pay_id, "INSERT", NULL, newv, NULL)) {
+        if (!audit_log(db, sc, "orders", order_id, "INSERT", NULL, newv, NULL)) {
             fail = "Could not write the audit row.";
         }
     }
@@ -601,7 +604,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
         const char *newv = temp_sprintf(
             "{\"order_id\":\"%s\",\"applied_minor\":%lld}",
             order_id, subtotal);
-        if (!audit_log(db, sc, "payments", order_id, "INSERT", NULL, newv, NULL)) {
+        if (!audit_log(db, sc, "payments", pay_id, "INSERT", NULL, newv, NULL)) {
             fail = "Could not write the audit row.";
         }
     }
@@ -649,6 +652,9 @@ void serve_pos_sale_post(Serve_Context *sc) {
     else      sql_txn_commit(db);
     db_close(db);
 
-    if (fail) { render_sale(sc, true, fail); return; }
+    if (fail) {
+        render_sale(sc, true, fail);
+        return;
+    }
     http_render_redirect(sc, 303, "/pos/orders");
 }

@@ -3,9 +3,19 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "build/webc_features.h"
 #include "third_party/nob/nob.h"
 #include "id.h"
 #include "utils.h"
+
+#if WEBC_HAVE_OPENSSL
+#  include <openssl/rand.h>
+#elif defined(_WIN32)
+#  include <windows.h>
+#  include <bcrypt.h>
+#elif defined(__APPLE__) || defined(__FreeBSD__)
+#  include <stdlib.h>
+#endif
 
 static int hex_to_int(char c) {
     if ('0' <= c && c <= '9') return c - '0';
@@ -299,22 +309,24 @@ bool route_id_parse(String_View seg, Route_Id *out) {
 
 bool webc_uuid(char out[37]) {
     unsigned char b[16];
-    size_t got = 0;
+    bool ok = false;
+#if WEBC_HAVE_OPENSSL
+    ok = (RAND_bytes(b, (int) sizeof(b)) == 1);
+#elif defined(_WIN32)
+    ok = (BCryptGenRandom(NULL, b, (ULONG) sizeof(b),
+                          BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0);
+#elif defined(__APPLE__) || defined(__FreeBSD__)
+    arc4random_buf(b, sizeof(b));
+    ok = true;
+#else
     FILE *f = fopen("/dev/urandom", "rb");
     if (f) {
-        got = fread(b, 1, sizeof(b), f);
+        size_t got = fread(b, 1, sizeof(b), f);
         fclose(f);
+        ok = (got == sizeof(b));
     }
-    if (got != sizeof(b)) {
-        // Demo-grade fallback: time mixed with a process-local counter.
-        static unsigned ctr = 0;
-        unsigned long long t = (unsigned long long) time(NULL)
-            ^ ((unsigned long long) clock() << 16) ^ (++ctr * 0x9E3779B97F4A7C15ULL);
-        for (int i = 0; i < 16; ++i) {
-            t = t * 6364136223846793005ULL + 1442695040888963407ULL;
-            b[i] = (unsigned char) (t >> 56);
-        }
-    }
+#endif
+    if (!ok)  return false;
     b[6] = (unsigned char) ((b[6] & 0x0F) | 0x40);  // version 4
     b[8] = (unsigned char) ((b[8] & 0x3F) | 0x80);  // variant 10
     static const char hex[] = "0123456789abcdef";

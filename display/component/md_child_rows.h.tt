@@ -13,7 +13,7 @@
         <c>
         if (ccol->subcols != NULL && ccol->subcol_count > 0) {
             STR(md_cell_render(ccol,
-                rows->items[rc].children[ti].items[ci].values,
+                rows->items[rc].children[ti].items[ci].disp,
                 md_col_slot(config->children[ti].cols.items, cci)));
         } else {
             ESCAPED(rows->items[rc].children[ti].items[ci].disp[md_col_slot(config->children[ti].cols.items, cci)]);

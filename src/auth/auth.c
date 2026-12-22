@@ -1336,26 +1336,29 @@ void serve_auth_account_delete(Serve_Context *sc) {
             "DELETE FROM user_sessions WHERE user_id = ?;";
         if (!sql_txn_begin(db)) {
             err = tr("account.err_sys", "[missing] account.err_sys");
-        }
-        sql_stmt st1 = {0};
-        deleted = sql_prepare(db, del_user, &st1)
-            && sql_bind(&st1, 1, SQL_SV(sv_from_cstr(uid)))
-            && sql_final_step(&st1);
-        sql_finalize(&st1);
-        if (deleted) {
-            sql_stmt st2 = {0};
-            deleted = sql_prepare(db, del_sess, &st2)
-                      && sql_bind(&st2, 1, SQL_SV(sv_from_cstr(uid)))
-                      && sql_final_step(&st2);
-            sql_finalize(&st2);
-        }
-        if (deleted) {
-            account_log(db, sc, uid, "users", "DELETE",
-                    "{\"self_service\":true}", "WARN");
         } else {
-            if (!sql_txn_commit(db)) {
+            sql_stmt st1 = {0};
+            deleted = sql_prepare(db, del_user, &st1)
+                && sql_bind(&st1, 1, SQL_SV(sv_from_cstr(uid)))
+                && sql_final_step(&st1);
+            sql_finalize(&st1);
+            if (deleted) {
+                sql_stmt st2 = {0};
+                deleted = sql_prepare(db, del_sess, &st2)
+                          && sql_bind(&st2, 1, SQL_SV(sv_from_cstr(uid)))
+                          && sql_final_step(&st2);
+                sql_finalize(&st2);
+            }
+            if (deleted) {
+                account_log(db, sc, uid, "users", "DELETE",
+                            "{\"self_service\":true}", "WARN");
+                if (!sql_txn_commit(db)) {
+                    sql_txn_rollback(db);
+                    deleted = false;
+                    err = tr("account.err_sys", "មិនអាចរក្សាទុកបានទេ");
+                }
+            } else {
                 sql_txn_rollback(db);
-                deleted = false;
                 err = tr("account.err_sys", "មិនអាចរក្សាទុកបានទេ");
             }
         }
