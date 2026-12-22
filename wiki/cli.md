@@ -4,7 +4,7 @@ The command-line contract. Everything here was verified against
 `build/bin/webc`, not read from the source alone.
 
 ```
-Usage: ./build/bin/webc [command] [command-arguments]
+Usage: ./build/bin/webc [global-options] [command] [command-arguments]
 
 Commands:
   ./build/bin/webc serve [port]
@@ -13,11 +13,23 @@ Commands:
   ./build/bin/webc dev [port]
       Run the server with auto rebuild + reload on source change
 
+  ./build/bin/webc seed
+      Seed baseline + demo data (users, products, geo) into the configured database
+
   ./build/bin/webc help [command]
       Show help messages for commands
 
   ./build/bin/webc version
       Show current version
+
+Global options (accepted before or after the command):
+  --debug[=topic,...]   Enable a whole-system debug session
+  -d[=topic,...]        Short form of --debug
+  --debug-session[=...] Alias of --debug
+  --no-debug            Disable debug from the environment
+Debug topics: all, session, http, sql, tr, template, build
+Environment: WEBC_DEBUG=1 or WEBC_DEBUG=<topics> enables the same
+session and is propagated to `dev` rebuilds (tt reads TT_DEBUG).
 
 The default command is `help`.
 ```
@@ -61,7 +73,7 @@ interfaces you edit and rebuild, or put a reverse proxy in front.
 Watch sources, rebuild, restart. Prints on start:
 
 ```
-dev: watching display/ core/ src/ css/ webc.c nob.c ...
+dev: watching display/ src/ css/ third_party/ webc.c nob.c ...
 dev: http://127.0.0.1:8080/ (Ctrl+C to stop)
 dev: server up (pid 12345)
 ```
@@ -120,11 +132,62 @@ is also sent as the `Last-Modified` response header.
 | Flag | Behaviour |
 |---|---|
 | `--help`, `-h` | equivalent to `help` (rewritten before dispatch) |
+| `--debug`, `-d`, `--debug-session` | enable all debug topics |
+| `--debug=topics`, `-d=topics`, `-dtopics`, `--debug-session=topics` | enable the listed topics |
+| `--no-debug`, `--no-debug-session` | disable a session inherited from the environment |
 | anything else | must match a command name **exactly** |
+
+Debug switches are global: they are stripped from anywhere in `argv` before
+command dispatch, so `webc --debug serve 8080` and
+`webc serve 8080 --debug=session,http` are equivalent. Explicit switches win
+over environment values, in argument order.
 
 Note the asymmetry: `help` matches by prefix, but the *dispatcher* does not —
 `webc ser` is `ERROR: unknown command `ser``, exit 1. Prefix matching is a
 feature of `help`, not of the command parser.
+
+## Debug sessions
+
+Both `webc` and `tt` accept the same global debug switches (tt parses them
+directly in its `main`; the shared parser lives in `src/core/debug.h`). A
+debug session is intended for developers and AI agents tracing a request
+through the whole stack without a debugger.
+
+| Topic | Output (stderr) |
+|---|---|
+| `session` | resolved command, debug topics and DB DSN/default dialect at startup |
+| `http` | request line, routed response byte count, status/content-type; redirects |
+| `sql` | each prepared statement (dialect tag, whitespace collapsed, truncated to ~220 bytes) |
+| `tr` | active/default language and loaded row counts; missing translation keys |
+| `template` | `tt` per-chunk source position and generated line, C-island counts, summary |
+| `build` | `webc dev` spawn/exit of `nob` plus `tt` session/summary lines |
+| `all` (bare `--debug`) | every topic above |
+
+Output always goes to **stderr**; `webc version`/`tt` stdout contracts stay
+intact (tt stdout is still only the generated header). Topics can be
+comma/space separated and accept aliases such as `db`, `i18n`, `tt`, `dev`.
+Unknown topic names fall back to `all` rather than silently disabling the
+session.
+
+Environment:
+
+| Variable | Program | Effect |
+|---|---|---|
+| `WEBC_DEBUG`, `WEBC_DEBUG_SESSION` | webc | same value syntax as `--debug=...`; `1`/`on`/`true`/`all` or empty = all topics |
+| `TT_DEBUG`, `TT_DEBUG_SESSION` | tt | same; `WEBC_DEBUG*` are also read as a fallback for tt |
+
+`webc` propagates its resolved session into `WEBC_DEBUG` and `TT_DEBUG`
+before dispatch, so `webc dev --debug=session,build,http` runs `nob`, `tt` and
+the relaunched `webc serve` with the same topic set. `--no-debug` clears all
+four aliases so a child cannot inherit an unexpected session.
+
+Missing translations: `tr(key, diagnostic)` keeps the active -> default -> C
+fallback chain and rendered HTML unchanged. On a miss it writes one `WARN
+i18n: missing translation key` line per key per process to stderr, naming the
+key, the fallback literal in use, and the files where rows belong
+(`seeds/baseline.sqlite3.sql`, `seeds/baseline.mysql.sql`,
+`seeds/baseline.postgres.sql`, with the schema in
+`migrations/0001_schema.sql`).
 
 ## Exit codes
 
@@ -149,6 +212,8 @@ Set before dispatch, so they affect every command including `help`:
 | `WEBC_CONNECTION_STRING` | Raw DSN, read only when `WEBC_DB` is unset. |
 | `WEBC_TRACE_MIGRATION_QUERIES` | Present → print each migration's SQL. Value is irrelevant; only presence matters. |
 | `WEBC_TLS_CERT` / `WEBC_TLS_KEY` | PEM paths; must be set together. Only honoured by a build with OpenSSL: on a build without it (feature gateway) `serve` refuses to start rather than downgrade to plaintext. |
+| `WEBC_DEBUG` / `WEBC_DEBUG_SESSION` | Debug session spec (see [Debug sessions](#debug-sessions)); `--debug`/`--no-debug` override it. |
+| `TT_DEBUG` / `TT_DEBUG_SESSION` | Debug spec read by `tt`; webc's `dev` subprocess passes it through. |
 
 This checkout ships `WEBC_DEFAULT_DSN = "~/sqlite3/webc_c/db"` (a leading
 `~/` expands to `$HOME`). Between env and that constant sits nothing else:
@@ -179,33 +244,6 @@ No `strtol`, no range check. Consequences:
 
 None of these error. Because `serve_run` binds whatever value it computed,
 you can start a server on a port you did not ask for and not be told.
-
-### `dev` watches two paths that no longer exist
-
-The roots array (`webc.c:66`) is:
-
-```c
-"display", "core", "src", "css", "js", "resource", "src/webc.c", "nob.c"
-```
-
-- **`core`** — deleted; `src/core/` is the real location now.
-- **`nob.c`** — deleted; the build driver is `./nob.c` at the project
-/018   INSERT OR REPLACE INTO users (id, name, username, phone, password_hash, user_type_dict_id,  customer_id) VALUES (?, ?, ?, ?, '', 'CUSTOMER', ?)
-  root.
-
-Missing entries are silently skipped (`get_file_type` returns neither
-directory nor regular file), so `dev` still works — **but editing `nob.c` does
-not trigger a rebuild.** Changes to the build rules require restarting `dev`
-by hand.
-
-Related staleness: `dev_visit_file` excludes
-`module/sqlite-amalgamation-3540100/`, but the vendored directory is now
-`third_party/sqlite-amalgamation-3540100/`. The exclusion no longer matches
-anything, so touching vendored SQLite **would** retrigger a rebuild. The
-`css/output.css` exclusion still works.
-
-The startup message (`dev: watching display/ core/ src/ css/ webc.c nob.c ...`)
-is a separate hardcoded string and does not reflect the array either.
 
 ### The database may be refused at first use
 
@@ -238,6 +276,9 @@ design decision behind the refusal itself is D9 in
 ./build/bin/webc help se                     # prefix help
 WEBC_DB=/tmp/x.db ./build/bin/webc serve     # private database
 WEBC_TRACE_MIGRATION_QUERIES=1 ./build/bin/webc serve   # watch migrations
+./build/bin/webc serve --debug=session,http,sql,tr       # whole-system trace
+./build/bin/webc dev --debug=template,build,http         # trace rebuild+requests
+./build/bin/tt --debug=template ./display/user.h.tt > /tmp/user.h
 WEBC_TLS_CERT=c.pem WEBC_TLS_KEY=k.pem ./build/bin/webc serve   # https
 # no certs yet? make a throwaway pair first:
 openssl req -x509 -newkey rsa:2048 -keyout k.pem -out c.pem -days 365 -nodes -subj /CN=localhost

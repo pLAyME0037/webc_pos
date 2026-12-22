@@ -63,6 +63,11 @@ static bool pg_drv_bind(sql_stmt *stmt, int index, sql_val value) {
     return false;
 }
 
+static long long pg_drv_stmt_changes(sql_stmt *stmt) {
+    (void) stmt;
+    return -1;
+}
+
 static bool pg_drv_exec_script(db_t *db, const char *script) {
     (void) db;
     (void) script;
@@ -114,6 +119,7 @@ const Sql_Driver drv_postgres = {
     .column_count = pg_drv_column_count,
     .column_name  = pg_drv_column_name,
     .bind         = pg_drv_bind,
+    .stmt_changes = pg_drv_stmt_changes,
     .exec_script  = pg_drv_exec_script,
     .txn_begin    = pg_drv_txn_begin,
     .txn_commit   = pg_drv_txn_commit,

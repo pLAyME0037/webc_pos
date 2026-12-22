@@ -61,7 +61,7 @@ void page_info_parse(Page_Info *out, String_View query,
     if (per_key != NULL && per_key[0] != '\0') {
         out->per_key = per_key;
     } else {
-        out->per_key = "per_key";
+        out->per_key = "per_page";
     }
     out->page = 1;
     out->per_page = PAGE_DEFAULT_PER_PAGE;
@@ -148,7 +148,7 @@ void page_href(String_Builder *sb, const char *base, String_View query,
                const Page_Info *info, size_t page, size_t per_page)
 {
     const char *page_key = "page";
-    const char *per_key = "per_key";
+    const char *per_key  = "per_page";
 
     if (info != NULL) {
         if (info->page_key != NULL && info->page_key[0] != '\0') {

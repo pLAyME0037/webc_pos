@@ -60,6 +60,9 @@ else
     HTTPS_PID=$!
 fi
 
+# Compiler diagnostics + debug-session suite: runs its own private server and
+# only reads the built tt/webc binaries, so it is independent of $PORT/$DB.
+python3 test/diag_test.py || rc=$?
 python3 test/http_test.py "$HOST" "$PORT" "$TMP" || rc=$?
 # Phase 2: composite-column pages share this server + DB (needs http_test's
 # rows to be in place first, and cleans up its own rows as it goes).

@@ -39,37 +39,44 @@ checked by the compiler like any other code.
 
 ## The compiler — `src/tt.c`
 
-The whole compiler is 38 lines and works by alternating `sv_chop_by_sv`:
+`tt` scans the template once, alternating HTML and C-island tokens until the
+next `<c>` / `</c>` tag. It starts in HTML mode, so text before the first
+`<c>` is literal HTML. Each token flips the mode.
+
+`compile_byte_array` writes literal HTML as one hex-escaped `OUT(...)` call
+with an explicit length, so the HTML never has to be scanned or re-parsed at
+runtime and embedded NULs are impossible. Bytes are cast to `unsigned char`
+before formatting, so UTF-8 emits `\xe2` rather than a signed-char
+`\xffffffe2`.
+
+### Source mapping for compiler errors
+
+Every generated header wraps its body with:
 
 ```c
-#define OPEN_C_TAG "<c>"
-#define CLOSE_C_TAG "</c>"
-
-    int c_code_mode = 0;
-    while (tmplat.count) {
-        String_View tag;
-        if (c_code_mode) { tag = sv_from_cstr(CLOSE_C_TAG); }
-        else { tag = sv_from_cstr(OPEN_C_TAG); }
-        String_View token = sv_chop_by_sv(&tmplat, &tag);
-        if (c_code_mode) compile_c_code(token);
-        else compile_byte_array(token);
-        c_code_mode = !c_code_mode;
-    }
+#include "src/core/tpl_emit.h"
+...body...
+#include "src/core/tpl_ungate.h"
 ```
 
-It starts in HTML mode, so the first token (text before the first `<c>`) is
-treated as literal HTML. Each token flips the mode.
+These guardless headers push, define and pop the emit macros (`OUT`, `STR`,
+`INT`, `ESCAPED`, `CLS`, `NAV_ACTIVE`, `CURRENT_PATH`) around each template,
+so hosts only `#include` the generated file and never hand-roll a macro
+gate. See `src/core/tpl_emit.h` / `tpl_ungate.h` for nesting semantics.
 
-`compile_byte_array` writes the literal as a hex-escaped `OUT(...)` call:
+Around each C island, `tt` emits a `#line <orig_line> "<orig_path>"` directive
+and pads the island's first line with `orig_col - 1` spaces (GCC/Clang count
+columns in bytes for `#line`-mapped source). After the island it emits a
+`#line <generated_line> "<generated_path>"` reset, so compiler diagnostics in
+template C code point at the original `display/.../*.h.tt:line:col`, while
+errors in generated `OUT(...)` lines still point at the generated header.
+Multi-line islands keep the original line structure and subsequent lines
+need no padding.
 
-```c
-printf("OUT(\"");
-for (uint64_t i = 0; i < s.count; ++i) printf("\\x%02x", s.data[i]);
-printf("\", %lu);\n", s.count);
-```
-
-Byte-for-byte, with an explicit length — so the HTML never has to be scanned
-or re-parsed at runtime, and embedded NULs are impossible.
+`tt` accepts debug switches (`--debug[=topics]`, `-d[=topics]`,
+`--debug-session[=topics]`, `--no-debug`, and `TT_DEBUG`/`WEBC_DEBUG` env
+vars). Debug traces go to **stderr only**, leaving stdout a valid generated
+header. See [cli.md](cli.md#debug-sessions) for topics and webc integration.
 
 ## Output naming
 
@@ -87,19 +94,16 @@ target file.
 
 ## How it is consumed
 
-The generated header is included **inside a function body**, after the caller
-has defined the macros that give it meaning. This is `src/version/version.c`
-in full:
+The generated header is included **inside a function body**. The generated
+header itself opens and closes the emit macros through `tpl_emit.h` /
+`tpl_ungate.h`, so the host only provides a local `sb` (a `String_Builder *`)
+and includes the file:
 
 ```c
 void render_version_page(Serve_Context *sc) {
     String_Builder *sb = &sc->body;
     render_page_header(sb, "Version", "/version");
-#define OUT(buf, size) sb_append_buf(sb, buf, size);
-#define STR(x) sb_append_cstr(sb, (x) ? (x) : "");
 #include "build/h_to_html/version.h"
-#undef STR
-#undef OUT
     render_page_footer(sb);
 }
 ```
@@ -110,7 +114,8 @@ to local variables.
 
 ### The macro vocabulary
 
-Defined by `src/core/webc_template.h`:
+Defined for every template by `src/core/tpl_emit.h` (hosts that also define
+globals in `src/core/webc_template.h` keep their versions via push/pop):
 
 | Macro | Expands to | Use |
 |---|---|---|
@@ -124,9 +129,9 @@ Defined by `src/core/webc_template.h`:
 | `PAGE_BEGIN(sc, title, route)` | declares `sb`, `page_title`, `current_path`; calls `render_page_header()` | page open |
 | `PAGE_END(sc)` | `render_page_footer(&(sc)->body)` | page close |
 
-`src/layout/header.c` and `footer.c` redefine `OUT`/`STR`/`CLS`/`NAV_ACTIVE`
-locally before including their own generated shell templates, then `#undef`
-them — same mechanism, different binding.
+Templates that need extra macros (`CELL`, `PAGE_TITLE`, ...) still define
+those locally before including their generated shell fragment; the standard
+seven emit macros come from `tpl_emit.h` and are restored on ungate.
 
 > **`ESCAPED` is the one that matters for safety.** `STR` appends bytes as
 > they are. Anything derived from the database or the request that lands in
@@ -150,15 +155,10 @@ them — same mechanism, different binding.
 </div>
 ```
 
-`build/h_to_html/version.h` after `tt`:
-
-```c
-OUT("\x3c\x64\x69\x76\x3e\x0a\x20\x20\x20\x20\x3c\x68\x32...0a", 417);   // ← HTML
-STR(WEBC_BUILD_TIME);                                                    // ← the island
-OUT("\x3c\x2f\x70\x3e\x0a...", 3);                                       // ← HTML
-```
-
-which, once `render_version_page` compiles, is just three calls in order.
+`build/h_to_html/version.h` after `tt` is the `tpl_emit.h` include, the
+hex-escaped `OUT(...)` HTML chunks, `#line` directives plus column padding
+around each island, and the `tpl_ungate.h` include. Once
+`render_version_page` compiles it is just the `OUT`/`STR` calls in order.
 
 A richer island — a loop, from `display/user.h.tt`:
 
@@ -251,22 +251,10 @@ pad the viewport instead), so `max-w-*` belongs only to the storefront shell.
    link time with *multiple definition of `render_page_header`*. Include the
    `.h`. (This exact regression is in [decisions.md](decisions.md) D6.)
 
-## Known wart
+## Resolved wart: signed-char hex escapes
 
-`compile_byte_array` prints `s.data[i]` — a **signed** `char` — with `%02x`.
-Any byte ≥ `0x80` therefore prints as eight hex digits (`\xffffffe2` instead
-of `\xe2`), which is out of range for a `char` escape.
-
-- The resulting bytes are **correct**: GCC truncates, and the em dash in
-  `version.h` compiles to `e2 80 94` as verified with `od`.
-- The real build emits **zero warnings** (verified on a full rebuild).
-- An isolated translation unit that includes only a generated header *does*
-  produce `hex escape sequence out of range`, because the project's normal
-  include context differs.
-- 9 such escapes exist today, across `version.h`, `layout/footer.h` and
-  `component/master_child.h`.
-
-The fix would be one character — `printf("\\x%02x", (unsigned char)s.data[i])`
-— and it is logged in [dev-log.md](dev-log.md) rather than silently changed,
-because it is cosmetic today and a silent change to template output deserves
-its own test run.
+`compile_byte_array` used to print `s.data[i]` — a **signed** `char` — with
+`%02x`, emitting `\xffffffe2` for UTF-8 bytes. It now casts to
+`(unsigned char)`, so every byte is a two-digit `\xNN` escape and isolated
+translation units including a generated header compile warning-free. The
+old workaround note in [dev-log.md](dev-log.md) is historical.

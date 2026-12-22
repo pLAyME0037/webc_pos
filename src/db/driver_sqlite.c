@@ -83,12 +83,9 @@ static bool sqlite_drv_prepare(db_t *db, const char *query, sql_stmt *out) {
 
 static Sql_Step sqlite_drv_step(sql_stmt *stmt) {
     switch (sqlite3_step((sqlite3_stmt *) stmt->stmt)) {
-    case SQLITE_ROW:
-        return SQL_ROW;
-    case SQLITE_DONE:
-        return SQL_DONE;
-    default:
-        return SQL_ERROR;  // message read via sqlite_drv_errmsg()
+    case SQLITE_ROW: return SQL_ROW;
+    case SQLITE_DONE: return SQL_DONE;
+    default: return SQL_ERROR;  // message read via sqlite_drv_errmsg()
     }
 }
 
@@ -137,12 +134,15 @@ static bool sqlite_drv_bind(sql_stmt *stmt, int index, sql_val value) {
     return rc == SQLITE_OK;
 }
 
+static long long sqlite_drv_stmt_changes(sql_stmt *stmt) {
+    if (!stmt, !stmt->db, !stmt->db->conn) return -1;
+    return sqlite3_changes(stmt->db->conn);
+}
+
 static bool sqlite_drv_exec_script(db_t *db, const char *script) {
     char *err = NULL;
-    if (sqlite3_exec((sqlite3 *) db->conn, script, NULL, NULL, &err)
-        != SQLITE_OK) {
-        snprintf(db->err, sizeof(db->err), "%s",
-                 err ? err : "sqlite3_exec failed");
+    if (sqlite3_exec((sqlite3 *) db->conn, script, NULL, NULL, &err) != SQLITE_OK) {
+        snprintf(db->err, sizeof(db->err), "%s", err ? err : "sqlite3_exec failed");
         sqlite3_free(err);
         return false;
     }
@@ -422,6 +422,7 @@ const Sql_Driver drv_sqlite = {
     .column_count   = sqlite_drv_column_count,
     .column_name    = sqlite_drv_column_name,
     .bind           = sqlite_drv_bind,
+    .stmt_changes   = sqlite_drv_stmt_changes,
     .exec_script    = sqlite_drv_exec_script,
     .txn_begin      = sqlite_drv_txn_begin,
     .txn_commit     = sqlite_drv_txn_commit,

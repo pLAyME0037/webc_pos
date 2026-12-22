@@ -6,6 +6,7 @@
 
 #include "src/http/utils.h"
 #include "src/db/db.h"
+#include "src/core/debug.h"
 
 // Phase 12 language cookie: one year, Path=/, not HttpOnly (nothing secret
 // lives in it and the top-bar <select> is a plain GET form anyway).
@@ -40,6 +41,43 @@ typedef struct {
 } I18n_State;
 
 static I18n_State g_i18n = {0};
+
+// Missing keys are reported once per process (a page can call the same
+// missing key dozens of times, and the server is long-lived).
+#define I18N_MISSING_MAX 256
+#define I18N_MISSING_KEY_CAP 96
+static char   g_missing_keys[I18N_MISSING_MAX][I18N_MISSING_KEY_CAP];
+static size_t g_missing_key_count = 0;
+
+static void i18n_report_missing(const char *key, const char *diagnostic) {
+    if (!key || !key[0]) return;
+    for (size_t i = 0; i < g_missing_key_count; ++i) {
+        if (strcmp(g_missing_keys[i], key) == 0) return;
+    }
+    if (g_missing_key_count >= I18N_MISSING_MAX) {
+        static bool capped_notice_shown = false;
+        if (!capped_notice_shown) {
+            capped_notice_shown = true;
+            fprintf(stderr,
+                    "WARN i18n: miss list reached %d keys; suppressing "
+                    "further missing-translation reports for this process.\n",
+                    I18N_MISSING_MAX);
+            fflush(stderr);
+        }
+        return;
+    }
+    snprintf(g_missing_keys[g_missing_key_count],
+             sizeof(g_missing_keys[g_missing_key_count]), "%s", key);
+    g_missing_key_count += 1;
+    fprintf(stderr,
+            "WARN i18n: missing translation key `%s`; using fallback "
+            "\"%s\". Add rows for this key to the translations table "
+            "(migrations/0001_schema.sql) in seeds/baseline.sqlite3.sql, "
+            "seeds/baseline.mysql.sql and seeds/baseline.postgres.sql "
+            "for every seeded language.\n",
+            key, diagnostic ? diagnostic : "");
+    fflush(stderr);
+}
 
 void i18n_begin(Serve_Context *sc) {
     // Row pointers reference the previous request's temp-arena strings:
@@ -148,6 +186,11 @@ static void i18n_resolve(void) {
     if (strcmp(g_i18n.active, g_i18n.def) != 0) {
         g_i18n.ndrows = load_rows(db, g_i18n.langs[0].id, g_i18n.drows);
     }
+    if (webc_debug_enabled(WEBC_DEBUG_TOPIC_TR)) {
+        webc_debug_log("i18n active=%s default=%s languages=%zu rows=%zu fallback_rows=%zu",
+                       g_i18n.active, g_i18n.def, g_i18n.nlangs,
+                       g_i18n.nrows, g_i18n.ndrows);
+    }
     db_close(db);
 }
 
@@ -176,6 +219,7 @@ const char *tr(const char *key, const char *diagnostic) {
         if (g_i18n.drows[i].val[0]) return g_i18n.drows[i].val;
         break;
     }
+    i18n_report_missing(key, diagnostic);
     return diagnostic;
 }
 

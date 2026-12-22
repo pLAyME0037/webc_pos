@@ -10,17 +10,8 @@
 #include "dashboard.h"
 #include "src/db/db.h"
 
-// Phase 14 role workspaces: the loader behind /dashboard. sqlite and mysql
-// share every query text below (positional ? placeholders, portable
-// substr/CASE/COALESCE); only the postgres stub needs $1..$n.
-#define Q_DIA(sqm, pg) [SQL_SQLITE] = sqm, [SQL_MYSQL] = sqm, [SQL_POSTGRES] = pg
-
-#define DAY_SECS 86400
-#define BAR_H    72
-// Fixed POS rate: 4,000.00 KHR per 1 USD -> fx_rate_x100 = 400000
-// (src/pos/sale.c:42; exchange_rates seeds the same number). The chart
-// converts riel spending into house $ units with it so both bar series
-// share one scale.
+#define DAY_SECS         86400
+#define BAR_H            72
 #define POS_USD_KHR_X100 400000
 // Growth sparkline geometry: 100x28 user units, mid = flat growth,
 // +/-100% maps to +/-12 units from the midline.
@@ -161,34 +152,21 @@ static const char *deliv_tone(const char *status) {
 // Daily rollup for the last 14 days (7-day window vs prior 7 + today +
 // mine). One GROUP BY instead of a wall of CASE aggregates; the loader
 // buckets the (at most 14) rows by date string.
-static const char *const q_days[SQL_LANG_COUNT] = {
-    Q_DIA(
-        "SELECT substr(created_at, 1, 10), "
-               "COALESCE(SUM(CASE WHEN currency_code = 'USD' "
-               "THEN total_amount_minor / 100.0 "
-               "ELSE total_amount_minor END), 0), COUNT(*), "
-               "COALESCE(SUM(CASE WHEN staff_id = ? "
-                    "THEN total_amount_minor / 100.0 "
-                    "ELSE total_amount_minor END), 0), "
-               "SUM(CASE WHEN staff_id = ? THEN 1 ELSE 0 END) "
-        "FROM orders "
-        "WHERE deleted_at IS NULL "
-          "AND substr(created_at, 1, 10) >= ? "
-        "GROUP BY 1 ORDER BY 1;",
-        "SELECT substr(created_at, 1, 10), "
-               "COALESCE(SUM(CASE WHEN currency_code = 'USD' "
-               "THEN total_amount_minor / 100.0 "
-               "ELSE total_amount_minor END), 0), COUNT(*), "
-               "COALESCE(SUM(CASE WHEN staff_id = $1 "
-                    "THEN total_amount_minor / 100.0 "
-                    "ELSE total_amount_minor END), 0), "
-               "SUM(CASE WHEN staff_id = $2 THEN 1 ELSE 0 END) "
-        "FROM orders "
-        "WHERE deleted_at IS NULL "
-          "AND substr(created_at, 1, 10) >= $3 "
-        "GROUP BY 1 ORDER BY 1;"
-    ),
-};
+static const char q_days[] = 
+    "SELECT substr(created_at, 1, 10), "
+       "COALESCE(SUM(CASE WHEN currency_code = 'USD' "
+       "THEN total_amount_minor / 100.0 "
+       "ELSE total_amount_minor END), 0), COUNT(*), "
+       "COALESCE(SUM(CASE WHEN staff_id = ? THEN "
+          "CASE WHEN currency_code = 'USD' THEN "
+          "total_amount_minor / 100.0 "
+          "ELSE total_amount_minor END "
+          "ELSE 0 END), 0), "
+       "SUM(CASE WHEN staff_id = ? THEN 1 ELSE 0 END) "
+    "FROM orders "
+    "WHERE deleted_at IS NULL "
+       "AND substr(created_at, 1, 10) >= ? "
+    "GROUP BY 1 ORDER BY 1;";
 
 // 7-day revenue vs spending chart (manager + Finance/Owner): order
 // totals in house $ units (same formula as q_days), sales COGS frozen
@@ -196,46 +174,25 @@ static const char *const q_days[SQL_LANG_COUNT] = {
 // date. Three queries merged in C over one 14-day window - the second
 // week feeds the "vs prior 7 days" growth chip and the first
 // day-over-day sparkline point.
-static const char *const q_chart_rev[SQL_LANG_COUNT] = {
-    Q_DIA(
-        "SELECT substr(created_at, 1, 10), "
-               "COALESCE(SUM(CASE WHEN currency_code = 'USD' "
-               "THEN total_amount_minor / 100.0 "
-               "ELSE total_amount_minor END), 0) "
-        "FROM orders "
-        "WHERE deleted_at IS NULL "
-          "AND substr(created_at, 1, 10) >= ? "
-        "GROUP BY 1;",
-        "SELECT substr(created_at, 1, 10), "
-               "COALESCE(SUM(CASE WHEN currency_code = 'USD' "
-               "THEN total_amount_minor / 100.0 "
-               "ELSE total_amount_minor END), 0) "
-        "FROM orders "
-        "WHERE deleted_at IS NULL "
-          "AND substr(created_at, 1, 10) >= $1 "
-        "GROUP BY 1;"
-    ),
-};
+static const char q_chart_rev[] =
+    "SELECT substr(created_at, 1, 10), "
+           "COALESCE(SUM(CASE WHEN currency_code = 'USD' "
+           "THEN total_amount_minor / 100.0 "
+           "ELSE total_amount_minor END), 0) "
+    "FROM orders "
+    "WHERE deleted_at IS NULL "
+      "AND substr(created_at, 1, 10) >= ? "
+    "GROUP BY 1;";
 
-static const char *const q_chart_cogs[SQL_LANG_COUNT] = {
-    Q_DIA(
+static const char q_chart_cogs[] =
         "SELECT substr(o.created_at, 1, 10), "
                "COALESCE(SUM(oi.cogs_khr), 0) "
         "FROM order_items oi JOIN orders o ON o.id = oi.order_id "
         "WHERE o.deleted_at IS NULL AND oi.deleted_at IS NULL "
           "AND substr(o.created_at, 1, 10) >= ? "
-        "GROUP BY 1;",
-        "SELECT substr(o.created_at, 1, 10), "
-               "COALESCE(SUM(oi.cogs_khr), 0) "
-        "FROM order_items oi JOIN orders o ON o.id = oi.order_id "
-        "WHERE o.deleted_at IS NULL AND oi.deleted_at IS NULL "
-          "AND substr(o.created_at, 1, 10) >= $1 "
-        "GROUP BY 1;"
-    ),
-};
+        "GROUP BY 1;";
 
-static const char *const q_chart_exp[SQL_LANG_COUNT] = {
-    Q_DIA(
+static const char q_chart_exp[] = 
         "SELECT substr(e.entry_date, 1, 10), "
                "COALESCE(SUM(CASE WHEN l.entry_type = 'DEBIT' "
                "THEN l.base_amount_khr ELSE -l.base_amount_khr END), 0) "
@@ -244,24 +201,13 @@ static const char *const q_chart_exp[SQL_LANG_COUNT] = {
         "JOIN chart_of_accounts a ON a.id = l.account_id "
         "WHERE e.status = 'POSTED' AND a.account_type = 'EXPENSE' "
           "AND substr(e.entry_date, 1, 10) >= ? "
-        "GROUP BY 1;",
-        "SELECT substr(e.entry_date, 1, 10), "
-               "COALESCE(SUM(l.base_amount_khr), 0) "
-        "FROM journal_lines l "
-        "JOIN journal_entries e ON e.id = l.journal_entry_id "
-        "JOIN chart_of_accounts a ON a.id = l.account_id "
-        "WHERE e.status = 'POSTED' AND a.account_type = 'EXPENSE' "
-          "AND substr(e.entry_date, 1, 10) >= $1 "
-        "GROUP BY 1;"
-    ),
-};
+        "GROUP BY 1;";
 
 // Live ops counters for the attention line + queue: low stock, out of
 // stock, open shifts, stale open shifts, pending orders, unapproved
 // shifts, pending deliveries, unseen alerts, DRAFT journal entries. One
 // row of scalar subqueries (the queue reads all nine).
-static const char *const q_counts[SQL_LANG_COUNT] = {
-    Q_DIA(
+static const char q_counts[] =
         "SELECT "
         "(SELECT COUNT(*) FROM inventory_stocks "
           "WHERE deleted_at IS NULL AND quantity_milli <= min_threshold_milli), "
@@ -279,27 +225,7 @@ static const char *const q_counts[SQL_LANG_COUNT] = {
           "WHERE deleted_at IS NULL AND delivery_status = 'pending'), "
         "(SELECT COUNT(*) FROM system_alerts "
           "WHERE deleted_at IS NULL AND is_seen = 0), "
-        "(SELECT COUNT(*) FROM journal_entries WHERE status = 'DRAFT');",
-        "SELECT "
-        "(SELECT COUNT(*) FROM inventory_stocks "
-          "WHERE deleted_at IS NULL AND quantity_milli <= min_threshold_milli), "
-        "(SELECT COUNT(*) FROM inventory_stocks "
-          "WHERE deleted_at IS NULL AND quantity_milli <= 0), "
-        "(SELECT COUNT(*) FROM pos_shifts "
-          "WHERE closed_at IS NULL), "
-        "(SELECT COUNT(*) FROM pos_shifts "
-          "WHERE closed_at IS NULL "
-           "AND substr(opened_at, 1, 10) < $1), "
-        "(SELECT COUNT(*) FROM orders "
-          "WHERE deleted_at IS NULL AND order_status_dict_id = 'PENDING'), "
-        "(SELECT COUNT(*) FROM pos_shifts WHERE status = 'SUBMITTED'), "
-        "(SELECT COUNT(*) FROM deliveries "
-          "WHERE deleted_at IS NULL AND delivery_status = 'pending'), "
-        "(SELECT COUNT(*) FROM system_alerts "
-          "WHERE deleted_at IS NULL AND is_seen = 0), "
-        "(SELECT COUNT(*) FROM journal_entries WHERE status = 'DRAFT');"
-    ),
-};
+        "(SELECT COUNT(*) FROM journal_entries WHERE status = 'DRAFT');";
 
 // Recent orders (store-wide; the counter variant filters to my staff row).
 // Status rides the dictionary label, the raw dict id picks the tone.
@@ -317,49 +243,29 @@ static const char *const q_counts[SQL_LANG_COUNT] = {
     "WHERE o.deleted_at IS NULL " WHERE \
     "ORDER BY o.created_at DESC LIMIT 8;"
 
-static const char *const q_recent[SQL_LANG_COUNT] = {
-    Q_DIA(Q_RECENT(""), Q_RECENT("")),
-};
+static const char q_recent[] = Q_RECENT("");
 
-static const char *const q_recent_mine[SQL_LANG_COUNT] = {
-    Q_DIA(Q_RECENT("AND o.staff_id = ? "),
-          Q_RECENT("AND o.staff_id = $1 ")),
-};
+static const char q_recent_mine[] = Q_RECENT("AND o.staff_id = $1 ");
 
 // My open shift (counter workspace): the seeded cashier owns one.
-static const char *const q_shift[SQL_LANG_COUNT] = {
-    Q_DIA(
+static const char q_shift[] = 
         "SELECT s.opened_at, s.opening_khr, COALESCE(o.ou_name, '') "
         "FROM pos_shifts s "
         "LEFT JOIN org_units o ON o.id = s.org_unit_id "
                              "AND o.deleted_at IS NULL "
         "WHERE s.staff_id = ? AND s.closed_at IS NULL "
-        "ORDER BY s.opened_at DESC LIMIT 1;",
-        "SELECT s.opened_at, s.opening_khr, COALESCE(o.ou_name, '') "
-        "FROM pos_shifts s "
-        "LEFT JOIN org_units o ON o.id = s.org_unit_id "
-                             "AND o.deleted_at IS NULL "
-        "WHERE s.staff_id = $1 AND s.closed_at IS NULL "
-        "ORDER BY s.opened_at DESC LIMIT 1;"
-    ),
-};
+        "ORDER BY s.opened_at DESC LIMIT 1;";
 
-static const char *const q_open_shifts[SQL_LANG_COUNT] = {
-    Q_DIA(
+static const char q_open_shifts[] =
         "SELECT COUNT(*) FROM pos_shifts "
-        "WHERE closed_at IS NULL;",
-        "SELECT COUNT(*) FROM pos_shifts "
-        "WHERE closed_at IS NULL;"
-    ),
-};
+        "WHERE closed_at IS NULL;";
 
-// ---- Finance/Owner workspace (kind 4, wiki/finance.md 4.4) ---------------
+// ---- Finance/Owner workspace ---------------------------------------------
 
 // Cash position: signed balance of each drawer account in its OWN
 // currency (amount_minor), POSTED lines only - COA_1010 riel,
 // COA_1011 USD cents.
-static const char *const q_cash[SQL_LANG_COUNT] = {
-    Q_DIA(
+static const char q_cash[] =
         "SELECT l.account_id, l.currency_code, "
                "SUM(CASE WHEN l.entry_type = 'DEBIT' "
                    "THEN l.amount_minor ELSE -l.amount_minor END) "
@@ -367,75 +273,38 @@ static const char *const q_cash[SQL_LANG_COUNT] = {
         "JOIN journal_entries e ON e.id = l.journal_entry_id "
         "WHERE e.status = 'POSTED' "
           "AND l.account_id IN ('COA_1010', 'COA_1011') "
-        "GROUP BY l.account_id, l.currency_code;",
-        "SELECT l.account_id, l.currency_code, "
-               "SUM(CASE WHEN l.entry_type = 'DEBIT' "
-                   "THEN l.amount_minor ELSE -l.amount_minor END) "
-        "FROM journal_lines l "
-        "JOIN journal_entries e ON e.id = l.journal_entry_id "
-        "WHERE e.status = 'POSTED' "
-          "AND l.account_id IN ('COA_1010', 'COA_1011') "
-        "GROUP BY l.account_id, l.currency_code;"
-    ),
-};
+        "GROUP BY l.account_id, l.currency_code;";
 
 // Balanced chip: the signed KHR sum over every POSTED line - 0 means
 // debits == credits across the whole ledger.
-static const char *const q_balance[SQL_LANG_COUNT] = {
-    Q_DIA(
+static const char q_balance[] =
         "SELECT COALESCE(SUM(CASE WHEN l.entry_type = 'DEBIT' "
                    "THEN l.base_amount_khr ELSE -l.base_amount_khr END), 0) "
         "FROM journal_lines l "
         "JOIN journal_entries e ON e.id = l.journal_entry_id "
-        "WHERE e.status = 'POSTED';",
-        "SELECT COALESCE(SUM(CASE WHEN l.entry_type = 'DEBIT' "
-                   "THEN l.base_amount_khr ELSE -l.base_amount_khr END), 0) "
-        "FROM journal_lines l "
-        "JOIN journal_entries e ON e.id = l.journal_entry_id "
-        "WHERE e.status = 'POSTED';"
-    ),
-};
+        "WHERE e.status = 'POSTED';";
 
 // AP/AR falling due inside the next 7 days (today..today+7 inclusive),
 // open money only - the same base-KHR arithmetic the aging reports use.
-static const char *const q_ar_due[SQL_LANG_COUNT] = {
-    Q_DIA(
+static const char q_ar_due[] =
         "SELECT COALESCE(SUM(base_total_khr - collected_khr), 0) "
         "FROM ar_invoices "
         "WHERE status IN ('OPEN', 'PARTIAL') "
-          "AND due_date >= ? AND due_date <= ?;",
-        "SELECT COALESCE(SUM(base_total_khr - collected_khr), 0) "
-        "FROM ar_invoices "
-        "WHERE status IN ('OPEN', 'PARTIAL') "
-          "AND due_date >= $1 AND due_date <= $2;"
-    ),
-};
+          "AND due_date >= ? AND due_date <= ?;";
 
-static const char *const q_ap_due[SQL_LANG_COUNT] = {
-    Q_DIA(
+static const char q_ap_due[] = 
         "SELECT COALESCE(SUM(base_total_khr - paid_khr), 0) "
         "FROM vendor_bills "
         "WHERE status IN ('APPROVED', 'PARTIAL') "
-          "AND due_date >= ? AND due_date <= ?;",
-        "SELECT COALESCE(SUM(base_total_khr - paid_khr), 0) "
-        "FROM vendor_bills "
-        "WHERE status IN ('APPROVED', 'PARTIAL') "
-          "AND due_date >= $1 AND due_date <= $2;"
-    ),
-};
+          "AND due_date >= ? AND due_date <= ?;";
 
 // Current fiscal period (id feeds the burn query, status the chip).
-static const char *const q_period[SQL_LANG_COUNT] = {
-    Q_DIA(
-        "SELECT id, status FROM fiscal_periods WHERE period_code = ?;",
-        "SELECT id, status FROM fiscal_periods WHERE period_code = $1;"
-    ),
-};
+static const char q_period[] =
+        "SELECT id, status FROM fiscal_periods WHERE period_code = ?;";
 
 // Budget burn: the current period's caps vs POSTED expense debits booked
 // into it. No seeded budgets -> cap 0, the template says "no budget".
-static const char *const q_burn[SQL_LANG_COUNT] = {
-    Q_DIA(
+static const char q_burn[] =
         "SELECT COALESCE((SELECT SUM(b.cap_khr) FROM budgets b "
                          "WHERE b.period_id = ?), 0), "
                "COALESCE((SELECT SUM(l.base_amount_khr) "
@@ -445,56 +314,26 @@ static const char *const q_burn[SQL_LANG_COUNT] = {
                          "JOIN chart_of_accounts a ON a.id = l.account_id "
                          "WHERE e.period_id = ? AND e.status = 'POSTED' "
                            "AND a.account_type = 'EXPENSE' "
-                           "AND l.entry_type = 'DEBIT'), 0);",
-        "SELECT COALESCE((SELECT SUM(b.cap_khr) FROM budgets b "
-                         "WHERE b.period_id = $1), 0), "
-               "COALESCE((SELECT SUM(l.base_amount_khr) "
-                         "FROM journal_lines l "
-                         "JOIN journal_entries e "
-                              "ON e.id = l.journal_entry_id "
-                         "JOIN chart_of_accounts a ON a.id = l.account_id "
-                         "WHERE e.period_id = $2 AND e.status = 'POSTED' "
-                           "AND a.account_type = 'EXPENSE' "
-                           "AND l.entry_type = 'DEBIT'), 0);"
-    ),
-};
+                           "AND l.entry_type = 'DEBIT'), 0);";
 
 // Manager stock widgets (links into the 4.1 reports): live FIFO lot
 // value in riel, and this month's explicit SHRINKAGE cost.
-static const char *const q_fifo[SQL_LANG_COUNT] = {
-    Q_DIA(
-        "SELECT COALESCE(SUM(qty_remaining_milli * unit_cost_khr), 0) "
-        "FROM stock_cost_lots WHERE qty_remaining_milli > 0;",
-        "SELECT COALESCE(SUM(qty_remaining_milli * unit_cost_khr), 0) "
-        "FROM stock_cost_lots WHERE qty_remaining_milli > 0;"
-    ),
-};
+static const char q_fifo[] =
+        "SELECT COALESCE((SUM(qty_remaining_milli*unit_cost_khr + 500) @DIV 1000), 0) "
+        "FROM stock_cost_lots WHERE qty_remaining_milli > 0;";
 
-static const char *const q_shrink[SQL_LANG_COUNT] = {
-    Q_DIA(
+static const char q_shrink[] =
         "SELECT COALESCE(SUM(total_cost_khr), 0) FROM stock_ledger "
-        "WHERE reference_type = 'SHRINKAGE' AND created_at >= ?;",
-        "SELECT COALESCE(SUM(total_cost_khr), 0) FROM stock_ledger "
-        "WHERE reference_type = 'SHRINKAGE' AND created_at >= $1;"
-    ),
-};
+        "WHERE reference_type = 'SHRINKAGE' AND created_at >= ?;";
 
 // Driver run: status counts + the assignment queue (pending first).
-static const char *const q_del_counts[SQL_LANG_COUNT] = {
-    Q_DIA(
+static const char q_del_counts[] =
         "SELECT delivery_status, COUNT(*) FROM deliveries "
         "WHERE driver_staff_id = ? AND deleted_at IS NULL "
           "AND delivery_status <> 'cancelled' "
-        "GROUP BY delivery_status;",
-        "SELECT delivery_status, COUNT(*) FROM deliveries "
-        "WHERE driver_staff_id = $1 AND deleted_at IS NULL "
-          "AND delivery_status <> 'cancelled' "
-        "GROUP BY delivery_status;"
-    ),
-};
+        "GROUP BY delivery_status;";
 
-static const char *const q_del_list[SQL_LANG_COUNT] = {
-    Q_DIA(
+static const char q_del_list[] =
         "SELECT d.delivery_status, d.recipient_name, d.recipient_phone, "
                "d.delivery_address, COALESCE(o.order_number, '') "
         "FROM deliveries d "
@@ -504,19 +343,7 @@ static const char *const q_del_list[SQL_LANG_COUNT] = {
         "ORDER BY CASE d.delivery_status "
                  "WHEN 'pending' THEN 0 WHEN 'in_transit' THEN 1 ELSE 2 END, "
                  "COALESCE(d.dispatched_at, '') DESC "
-        "LIMIT 12;",
-        "SELECT d.delivery_status, d.recipient_name, d.recipient_phone, "
-               "d.delivery_address, COALESCE(o.order_number, '') "
-        "FROM deliveries d "
-        "LEFT JOIN orders o ON o.id = d.order_id "
-        "WHERE d.driver_staff_id = $1 AND d.deleted_at IS NULL "
-          "AND d.delivery_status <> 'cancelled' "
-        "ORDER BY CASE d.delivery_status "
-                 "WHEN 'pending' THEN 0 WHEN 'in_transit' THEN 1 ELSE 2 END, "
-                 "COALESCE(d.dispatched_at, '') DESC "
-        "LIMIT 12;"
-    ),
-};
+        "LIMIT 12;";
 
 // ---------------------------------------------------------------------------
 // Loader
@@ -580,13 +407,13 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
     long submitted = 0, pend_deliv = 0, unread = 0, drafts = 0;
     if (ws->kind != 2) {
         sql_stmt stmt = {0};
-        if (sql_prepare(db, q_counts[db->lang], &stmt)
+        if (sql_prepare(db, q_counts, &stmt)
             && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(today)))) {
             if (sql_step(&stmt) == SQL_ROW) {
-                low    = sql_col_int64(&stmt, 0);
-                out0   = sql_col_int64(&stmt, 1);
-                stale  = sql_col_int64(&stmt, 3);
-                pending = sql_col_int64(&stmt, 4);
+                low        = sql_col_int64(&stmt, 0);
+                out0       = sql_col_int64(&stmt, 1);
+                stale      = sql_col_int64(&stmt, 3);
+                pending    = sql_col_int64(&stmt, 4);
                 submitted  = sql_col_int64(&stmt, 5);
                 pend_deliv = sql_col_int64(&stmt, 6);
                 unread     = sql_col_int64(&stmt, 7);
@@ -601,7 +428,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
     if (ws->kind == 2 && au->staff_id && au->staff_id[0]) {
         sql_val staff_val = SQL_SV(sv_from_cstr(au->staff_id));
         sql_stmt stmt = {0};
-        if (sql_prepare(db, q_del_counts[db->lang], &stmt)
+        if (sql_prepare(db, q_del_counts, &stmt)
             && sql_bind(&stmt, 1, staff_val)) {
             while (sql_step(&stmt) == SQL_ROW) {
                 const char *s = sql_col_text(&stmt, 0);
@@ -613,7 +440,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         }
         sql_finalize(&stmt);
 
-        if (sql_prepare(db, q_del_list[db->lang], &stmt)
+        if (sql_prepare(db, q_del_list, &stmt)
             && sql_bind(&stmt, 1, staff_val)) {
             while (sql_step(&stmt) == SQL_ROW && ws->deliv_count < 12) {
                 Dash_Deliv *d = &ws->delivs[ws->deliv_count++];
@@ -651,7 +478,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         sql_val staff_val = (au->staff_id && au->staff_id[0])
             ? SQL_SV(sv_from_cstr(au->staff_id)) : SQL_NIL();
         sql_stmt stmt = {0};
-        if (sql_prepare(db, q_days[db->lang], &stmt)
+        if (sql_prepare(db, q_days, &stmt)
             && sql_bind(&stmt, 1, staff_val)
             && sql_bind(&stmt, 2, staff_val)
             && sql_bind(&stmt, 3, SQL_SV(sv_from_cstr(w14)))) {
@@ -728,7 +555,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         {
             sql_stmt stmt = {0};
             long open = 0;
-            if (sql_prepare(db, q_open_shifts[db->lang], &stmt)
+            if (sql_prepare(db, q_open_shifts, &stmt)
                 && sql_step(&stmt) == SQL_ROW) {
                 open = sql_col_int64(&stmt, 0);
             }
@@ -807,7 +634,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         double cash_k = 0, cash_u = 0, off = 0, ar = 0, ap = 0;
         sql_stmt stmt = {0};
 
-        if (sql_prepare(db, q_cash[db->lang], &stmt)) {
+        if (sql_prepare(db, q_cash, &stmt)) {
             while (sql_step(&stmt) == SQL_ROW) {
                 const char *acct = sql_col_text(&stmt, 0);
                 if (acct && !strcmp(acct, "COA_1010"))
@@ -820,7 +647,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         khr(ws->cash_khr, sizeof(ws->cash_khr), cash_k);
         money(ws->cash_usd, sizeof(ws->cash_usd), cash_u / 100.0);
 
-        if (sql_prepare(db, q_balance[db->lang], &stmt)
+        if (sql_prepare(db, q_balance, &stmt)
             && sql_step(&stmt) == SQL_ROW) {
             off = col_double(&stmt, 0);
         }
@@ -831,7 +658,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
             snprintf(ws->balance_chip, sizeof(ws->balance_chip),
                      "Off by %.0f KHR", off);
 
-        if (sql_prepare(db, q_ar_due[db->lang], &stmt)
+        if (sql_prepare(db, q_ar_due, &stmt)
             && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(today)))
             && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(next7)))
             && sql_step(&stmt) == SQL_ROW) {
@@ -840,7 +667,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         sql_finalize(&stmt);
         khr(ws->ar_due, sizeof(ws->ar_due), ar);
 
-        if (sql_prepare(db, q_ap_due[db->lang], &stmt)
+        if (sql_prepare(db, q_ap_due, &stmt)
             && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(today)))
             && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(next7)))
             && sql_step(&stmt) == SQL_ROW) {
@@ -902,7 +729,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         // Current period chip + budget burn bar feed the widget row.
         snprintf(ws->period_code, sizeof(ws->period_code), "%.7s", today);
         char pid_buf[48] = "";
-        if (sql_prepare(db, q_period[db->lang], &stmt)
+        if (sql_prepare(db, q_period, &stmt)
             && sql_bind(&stmt, 1,
                         SQL_SV(sv_from_cstr(ws->period_code)))
             && sql_step(&stmt) == SQL_ROW) {
@@ -922,7 +749,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
 
         if (pid_buf[0]) {
             double cap = 0, spent = 0;
-            if (sql_prepare(db, q_burn[db->lang], &stmt)
+            if (sql_prepare(db, q_burn, &stmt)
                 && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(pid_buf)))
                 && sql_bind(&stmt, 2, SQL_SV(sv_from_cstr(pid_buf)))
                 && sql_step(&stmt) == SQL_ROW) {
@@ -957,9 +784,12 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
 
         // pass 0 revenue ($), pass 1 COGS (riel), pass 2 expenses (riel)
         for (int pass = 0; pass < 3; ++pass) {
-            const char *q = pass == 0 ? q_chart_rev[db->lang]
-                         : pass == 1 ? q_chart_cogs[db->lang]
-                                     : q_chart_exp[db->lang];
+            const char *q = q_chart_exp;
+            if (pass == 0) { 
+                q = q_chart_rev;
+            } else if (pass == 1) {
+                q = q_chart_cogs;
+            }
             double *dst = pass == 0 ? rev : spend;
             if (sql_prepare(db, q, &stmt)
                 && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(w14)))) {
@@ -1079,14 +909,14 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
     if (ws->kind == 0) {
         sql_stmt stmt = {0};
         double fifo = 0, shr = 0;
-        if (sql_prepare(db, q_fifo[db->lang], &stmt)
+        if (sql_prepare(db, q_fifo, &stmt)
             && sql_step(&stmt) == SQL_ROW) {
             fifo = col_double(&stmt, 0);
         }
         sql_finalize(&stmt);
         char mstart[12];
         snprintf(mstart, sizeof(mstart), "%.7s-01", today);
-        if (sql_prepare(db, q_shrink[db->lang], &stmt)
+        if (sql_prepare(db, q_shrink, &stmt)
             && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(mstart)))
             && sql_step(&stmt) == SQL_ROW) {
             shr = col_double(&stmt, 0);
@@ -1121,7 +951,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
     if (ws->kind == 0 || ws->kind == 1) {
         sql_stmt stmt = {0};
         bool mine = ws->kind == 1;
-        const char *q = mine ? q_recent_mine[db->lang] : q_recent[db->lang];
+        const char *q = mine ? q_recent_mine : q_recent;
         bool ok = sql_prepare(db, q, &stmt);
         if (ok && mine) {
             ok = sql_bind(&stmt, 1,
@@ -1155,18 +985,16 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
     // ---- counter: my open shift ------------------------------------------
     if (ws->kind == 1 && au->staff_id && au->staff_id[0]) {
         sql_stmt stmt = {0};
-        if (sql_prepare(db, q_shift[db->lang], &stmt)
+        if (sql_prepare(db, q_shift, &stmt)
             && sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(au->staff_id)))
             && sql_step(&stmt) == SQL_ROW) {
             const char *v;
             ws->has_shift = 1;
             v = sql_col_text(&stmt, 0);
             local_hm(v, ws->shift_since, sizeof(ws->shift_since));
-            money(ws->shift_cash, sizeof(ws->shift_cash),
-                  col_double(&stmt, 1));
+            money(ws->shift_cash, sizeof(ws->shift_cash), col_double(&stmt, 1));
             v = sql_col_text(&stmt, 2);
-            snprintf(ws->shift_org, sizeof(ws->shift_org), "%s",
-                     (v && v[0]) ? v : "-");
+            snprintf(ws->shift_org, sizeof(ws->shift_org), "%s", (v && v[0]) ? v : "-");
         }
         sql_finalize(&stmt);
     }

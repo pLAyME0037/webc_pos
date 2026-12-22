@@ -17,12 +17,12 @@
 static const Report_Column cols_sales_summary[] = {
     { "លេខបញ្ជាទិញ", REPORT_COL_TEXT },
     { "កាលបរិច្ឆេទ", REPORT_COL_DATE },
-    { "សាខា", REPORT_COL_TEXT },
-    { "អតិថិជន", REPORT_COL_TEXT },
-    { "អ្នកលក់", REPORT_COL_TEXT },
-    { "តម្លៃសរុប", REPORT_COL_MONEY },
-    { "បានបង់", REPORT_COL_MONEY },
-    { "ដឹកជញ្ជូន", REPORT_COL_TEXT },
+    { "សាខា",     REPORT_COL_TEXT },
+    { "អតិថិជន",    REPORT_COL_TEXT },
+    { "អ្នកលក់",     REPORT_COL_TEXT },
+    { "តម្លៃសរុប",   REPORT_COL_MONEY },
+    { "បានបង់",    REPORT_COL_MONEY },
+    { "ដឹកជញ្ជូន",    REPORT_COL_TEXT },
 };
 static const Report_Column cols_daily_orders[] = {
     { "លេខបញ្ជាទិញ", REPORT_COL_TEXT },
@@ -369,7 +369,7 @@ const Report_Def report_registry[] = {
         .sql =
             "SELECT COALESCE(v.sku, ''), p.name, o.ou_code, "
             "COALESCE(v.variant_name, ''), s.quantity_milli / 1000.0, "
-            "COALESCE((SELECT SUM(l.qty_remaining_milli * l.unit_cost_khr) "
+            "COALESCE((SELECT SUM((l.qty_remaining_milli * l.unit_cost_khr + 500) @DIV 1000) "
             "FROM stock_cost_lots l "
             "WHERE l.org_unit_id = s.org_unit_id "
             "AND l.product_id = s.product_id "
@@ -1348,7 +1348,8 @@ static void json_append_str(String_Builder *sb, const char *s) {
 
 static void report_append_sheet_envelope(String_Builder *doc,
                                          const Report_Def *rep,
-                                         size_t n_rows) {
+                                         size_t n_rows)
+{
     // Imprint chrome: same shared defaults, translations and dynamic
     // right cell as the FODT path in report_fodt_decorate().
     Report_Chrome ch = report_chrome(rep);
@@ -1359,11 +1360,12 @@ static void report_append_sheet_envelope(String_Builder *doc,
         struct tm tm_buf;
         localtime_r(&now, &tm_buf);
         strftime(when, sizeof when, "%Y-%m-%d %H:%M", &tm_buf);
-        snprintf(right_hdr, sizeof right_hdr,
-                 tr("report.hdr.right_fmt",
-                    "ថ្ងៃទាញយក: %s · ចំនួនស៊េរី: %zu"), when, n_rows);
+        report_format_right_hdr(right_hdr, sizeof right_hdr, when, n_rows);
     }
-    const char *hdr_right = ch.rheader ? ch.rheader : right_hdr;
+    const char *hdr_right = right_hdr;
+    if (ch.rheader != NULL) {
+        hdr_right = ch.rheader;
+    }
 
     String_Builder cfg = {0};
     sb_append_cstr(&cfg,

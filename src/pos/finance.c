@@ -26,7 +26,7 @@ static const char *md_finance_toolbar(void) {
     String_Builder buf = {0};
     String_Builder *sb = &buf;
     const char *bar_active = NULL; // the workspace itself is not a statement
-#include "build/h_to_html/component/statement_bar.h"
+#   include "build/h_to_html/component/statement_bar.h"
     sb_append_null(&buf);
     const char *bar = temp_strdup(buf.items ? buf.items : "");
     sb_free(buf);
@@ -107,7 +107,7 @@ static void finance_msg_page(Serve_Context *sc, int status, const char *msg) {
     sb_append_cstr(sb, "<section class=\"px-4 py-3 max-w-3xl\">"
                        "<p class=\"text-sm text-red-600 dark:text-red-400 "
                        "mb-2\">");
-    sb_append_cstr(sb, msg);
+    sb_append_html_escaped(sb, msg);
     sb_append_cstr(sb, "</p>"
                        "<a class=\"text-indigo-600 hover:underline "
                        "font-medium\" href=\"/pos/finance/periods\">");
@@ -244,14 +244,10 @@ void serve_pos_finance_lock(Serve_Context *sc) {
      }
 
      // 1) The period must exist (and we learn its status for idempotency).
-     static const char *const q_stat[SQL_LANG_COUNT] = {
-         [SQL_SQLITE]   = "SELECT status FROM fiscal_periods WHERE id = ?;",
-         [SQL_MYSQL]    = "SELECT status FROM fiscal_periods WHERE id = ?;",
-         [SQL_POSTGRES] = "SELECT status FROM fiscal_periods WHERE id = $1;",
-     };
+     static const char q_stat[] = "SELECT status FROM fiscal_periods WHERE id = ?;";
      sql_stmt st = {0};
      char status[16] = {0};
-     if (!sql_prepare(db, q_stat[db->lang], &st)) {
+     if (!sql_prepare(db, q_stat, &st)) {
          db_close(db);
          serve_error(sc, 500);
          return;
@@ -280,18 +276,20 @@ void serve_pos_finance_lock(Serve_Context *sc) {
          return;
      }
 
+     if (!sql_txn_begin(db)) {
+         db_close(db);
+         serve_error(sc, 500);
+         return;
+     }
+
      // 2) Friendly pre-check: a period holding DRAFT entries cannot lock
      //    (trg_fp_lock_guard would abort the UPDATE anyway; this turns that
      //    abort into a readable page).
-     static const char *const q_draft[SQL_LANG_COUNT] = {
-         [SQL_SQLITE]   = "SELECT COUNT(*) FROM journal_entries "
-                          "WHERE period_id = ? AND status = 'DRAFT';",
-         [SQL_MYSQL]    = "SELECT COUNT(*) FROM journal_entries "
-                          "WHERE period_id = ? AND status = 'DRAFT';",
-         [SQL_POSTGRES] = "SELECT COUNT(*) FROM journal_entries "
-                          "WHERE period_id = $1 AND status = 'DRAFT';",
-     };
-     if (!sql_prepare(db, q_draft[db->lang], &st)) {
+     static const char q_draft[] = 
+         "SELECT COUNT(*) FROM journal_entries "
+         "WHERE period_id = ? AND status = 'DRAFT';";
+
+     if (!sql_prepare(db, q_draft, &st)) {
          db_close(db);
          serve_error(sc, 500);
          return;
@@ -309,6 +307,7 @@ void serve_pos_finance_lock(Serve_Context *sc) {
      }
      sql_finalize(&st);
      if (drafts > 0) {
+         sql_txn_rollback(db);
          db_close(db);
          finance_msg_page(sc, 400,
                           tr("finance.err_lock_draft",
@@ -319,42 +318,49 @@ void serve_pos_finance_lock(Serve_Context *sc) {
 
      // 3) Lock it. trg_fp_lock_guard re-checks locked_by + DRAFTs on this
      //    very UPDATE, so a race cannot slip a draft past step 2.
-     static const char *const q_lock[SQL_LANG_COUNT] = {
-         [SQL_SQLITE]   = "UPDATE fiscal_periods "
-                          "SET status = 'LOCKED', locked_by = ?, "
-                          "locked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') "
-                          "WHERE id = ? AND status = 'OPEN';",
-         [SQL_MYSQL]    = "UPDATE fiscal_periods "
-                          "SET status = 'LOCKED', locked_by = ?, "
-                          "locked_at = UTC_TIMESTAMP() "
-                          "WHERE id = ? AND status = 'OPEN';",
-         [SQL_POSTGRES] = "UPDATE fiscal_periods "
-                          "SET status = 'LOCKED', locked_by = $1, "
-                          "locked_at = now() "
-                          "WHERE id = $2 AND status = 'OPEN';",
-     };
-     if (!sql_prepare(db, q_lock[db->lang], &st)) {
+     static const char q_lock[] = 
+         "UPDATE fiscal_periods "
+         "SET status = 'LOCKED', locked_by = ?, "
+         "locked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+         "WHERE id = ? AND status = 'OPEN'"
+         "AND NOT EXISTS (SELECT 1 FROM journal_entries "
+         "WHERE period_id = ? AND status = 'DRAFTs');";
+
+     if (!sql_prepare(db, q_lock, &st)) {
+         sql_txn_rollback(db);
          db_close(db);
          serve_error(sc, 500);
          return;
      }
      if (!sql_bind(&st, 1, SQL_SV(sv_from_cstr(user->id)))
-         || !sql_bind(&st, 2, SQL_SV(idv))) {
+         || !sql_bind(&st, 2, SQL_SV(idv))
+         || !sql_bind(&st, 3, SQL_SV(idv))) {
          sql_finalize(&st);
+         sql_txn_rollback(db);
          db_close(db);
          serve_error(sc, 500);
          return;
      }
      Sql_Step rc = sql_step(&st);
+     long long changed = -1;
+     if (rc == SQL_DONE) changed = sql_stmt_changes(&st);
      sql_finalize(&st);
-     db_close(db);
-     if (rc == SQL_ERROR) {
+     if (rc == SQL_ERROR || changed != 1) {
+         sql_txn_rollback(db);
+         db_close(db);
          finance_msg_page(sc, 400,
                           tr("finance.err_lock_draft",
                              "មិនអាចចាក់សោបានទេ៖ រយៈពេលនេះនៅមាន"
                              "សេចក្តីព្រាង (DRAFT)។"));
          return;
      }
+     if (!sql_txn_commit(db)) {
+         sql_txn_rollback(db);
+         db_close(db);
+         serve_error(sc, 500);
+         return;
+     }
+     db_close(db);
 
      http_render_redirect(sc, 303, "/pos/finance/periods");
 }

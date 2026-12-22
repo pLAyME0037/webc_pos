@@ -72,13 +72,14 @@ static bool hash_hex(const char *pw, const char *salt, char *out /* 65 */) {
 }
 
 static bool auth_verify(const char *pw, const char *stored) {
+    if (!pw || !stored) return false;
     const char *sep = strchr(stored, '$');
+    if (!sep) return false;
     size_t salt_len = (size_t) (sep - stored);
     char salt[HASH_SALT_MAX];
     char hex[65];
     const char *want = sep + 1;
     unsigned char diff = 0;
-    if (!sep) return false;
     if (salt_len == 0 || salt_len >= HASH_SALT_MAX) return false;
     memcpy(salt, stored, salt_len);
     salt[salt_len] = '\0';
@@ -1114,8 +1115,8 @@ void serve_auth_account_update(Serve_Context *sc) {
     char uid[64] = {0};
     if (!account_require_login(sc, uid, sizeof uid)) return;
 
-    String_View req  = sb_to_sv(sc->request);
-    String_View body = sb_to_sv(sc->body);
+    String_View req        = sb_to_sv(sc->request);
+    String_View body       = sb_to_sv(sc->body);
     String_View first_name = form_text(req, body, "first_name");
     String_View last_name  = form_text(req, body, "last_name");
     String_View username   = form_text(req, body, "username");
@@ -1136,8 +1137,7 @@ void serve_auth_account_update(Serve_Context *sc) {
 
     const char *err = NULL;
     if (first_name.count == 0 || last_name.count == 0 || username.count == 0) {
-        err = tr("account.err_fill",
-                 "សូមបំពេញឈ្មោះ និងឈ្មោះអ្នកប្រើ");
+        err = tr("account.err_fill", "missing: account.err_fill");
     }
     String_View email = email_in.count ? email_in : sv_from_cstr(cur.email);
     String_View phone = phone_in.count ? phone_in : sv_from_cstr(cur.phone);
@@ -1167,8 +1167,9 @@ void serve_auth_account_update(Serve_Context *sc) {
                 snprintf(pic, sizeof(pic), "%.*s",
                          (int) pf.value.count, pf.value.data);
             } else if (pf.kind == FIELD_TEXT && pf.value.count > 0) {
-                snprintf(pic, sizeof(pic), "%.*s",
-                         (int) pf.value.count, pf.value.data);
+                db_close(db);
+                serve_error(sc, 400);
+                return;
             }
         }
     }
@@ -1181,19 +1182,18 @@ void serve_auth_account_update(Serve_Context *sc) {
             "WHERE id = ?;";
         sql_stmt stmt = {0};
         bool ok = sql_prepare(db, q, &stmt)
-            && sql_bind(&stmt, 1, SQL_SV(first_name))
-            && sql_bind(&stmt, 2, SQL_SV(last_name))
-            && sql_bind(&stmt, 3, SQL_SV(username))
-            && sql_bind(&stmt, 4, SQL_SV(email))
-            && sql_bind(&stmt, 5, SQL_SV(phone))
-            && sql_bind(&stmt, 6, SQL_I(gender))
-            && sql_bind(&stmt, 7, SQL_SV(sv_from_cstr(pic)))
-            && sql_bind(&stmt, 8, SQL_SV(sv_from_cstr(uid)))
-            && sql_final_step(&stmt);
+                  && sql_bind(&stmt, 1, SQL_SV(first_name))
+                  && sql_bind(&stmt, 2, SQL_SV(last_name))
+                  && sql_bind(&stmt, 3, SQL_SV(username))
+                  && sql_bind(&stmt, 4, SQL_SV(email))
+                  && sql_bind(&stmt, 5, SQL_SV(phone))
+                  && sql_bind(&stmt, 6, SQL_I(gender))
+                  && sql_bind(&stmt, 7, SQL_SV(sv_from_cstr(pic)))
+                  && sql_bind(&stmt, 8, SQL_SV(sv_from_cstr(uid)))
+                  && sql_final_step(&stmt);
         if (!ok && db_msg_is_unique(db_errmsg(db))) {
             ok = false;
-            err = tr("account.err_taken",
-                     "ឈ្មោះ អ៊ីមែល ឬលេខទូរស័ព្ទនេះបានប្រើរួមហើយ");
+            err = tr("account.err_taken", "ឈ្មោះ អ៊ីមែល ឬលេខទូរស័ព្ទនេះបានប្រើរួមហើយ");
         } else if (!ok) {
             err = tr("account.err_sys", "មិនអាចរក្សាទុកបានទេ");
         }
@@ -1245,21 +1245,17 @@ void serve_auth_account_password(Serve_Context *sc) {
     const char *err = NULL;
     char stored[HASH_SALT_MAX + 80] = {0};
     if (cur_pw.count == 0 || new_pw.count == 0) {
-        err = tr("account.err_password_fill",
-                 "សូមបំពេញពាក្យសម្ងាត់ទាំងអស់");
+        err = tr("account.err_password_fill", "សូមបំពេញពាក្យសម្ងាត់ទាំងអស់");
     } else if (new_pw.count < 6) {
-        err = tr("account.err_password_short",
-                 "ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច៦អក្ខរា");
+        err = tr("account.err_password_short", "ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច៦អក្ខរា");
     } else if (confirm_pw.count > 0
                && (confirm_pw.count != new_pw.count
                    || memcmp(confirm_pw.data, new_pw.data, new_pw.count) != 0)) {
-        err = tr("account.err_password_match",
-                 "ពាក្យសម្ងាត់មិនត្រូវគ្នាទេ");
+        err = tr("account.err_password_match", "ពាក្យសម្ងាត់មិនត្រូវគ្នាទេ");
     } else if (!account_password_hash(db, uid, stored, sizeof stored)
                || !auth_verify(temp_sprintf("%.*s", (int) cur_pw.count,
                                             cur_pw.data), stored)) {
-        err = tr("account.err_password",
-                 "ពាក្យសម្ងាត់បច្ចុប្បន្នមិនត្រឹមត្រូវ");
+        err = tr("account.err_password", "ពាក្យសម្ងាត់បច្ចុប្បន្នមិនត្រឹមត្រូវ");
     }
 
     if (!err) {
@@ -1325,14 +1321,11 @@ void serve_auth_account_delete(Serve_Context *sc) {
     const char *err = NULL;
     char stored[HASH_SALT_MAX + 80] = {0};
     if (pw.count == 0) {
-        err = tr("account.err_password_fill",
-                 "សូមបំពេញពាក្យសម្ងាត់ទាំងអស់");
+        err = tr("account.err_password_fill", "សូមបំពេញពាក្យសម្ងាត់ទាំងអស់");
     } else if (!account_password_hash(db, uid, stored, sizeof stored)
-               || !auth_verify(temp_sprintf("%.*s", (int) pw.count, pw.data),
-                               stored)) {
-        err = tr("account.err_password",
-                 "ពាក្យសម្ងាត់បច្ចុប្បន្នមិនត្រឹមត្រូវ");
-    }
+               || !auth_verify(temp_sprintf("%.*s", (int) pw.count, pw.data), stored)) {
+        err = tr("account.err_password", "ពាក្យសម្ងាត់បច្ចុប្បន្នមិនត្រឹមត្រូវ");
+    }  
 
     bool deleted = false;
     if (!err) {
@@ -1341,6 +1334,9 @@ void serve_auth_account_delete(Serve_Context *sc) {
             "WHERE id = ?;";
         static const char del_sess[] =
             "DELETE FROM user_sessions WHERE user_id = ?;";
+        if (!sql_txn_begin(db)) {
+            err = tr("account.err_sys", "[missing] account.err_sys");
+        }
         sql_stmt st1 = {0};
         deleted = sql_prepare(db, del_user, &st1)
             && sql_bind(&st1, 1, SQL_SV(sv_from_cstr(uid)))
@@ -1348,15 +1344,20 @@ void serve_auth_account_delete(Serve_Context *sc) {
         sql_finalize(&st1);
         if (deleted) {
             sql_stmt st2 = {0};
-            if (sql_prepare(db, del_sess, &st2)
-                && sql_bind(&st2, 1, SQL_SV(sv_from_cstr(uid)))) {
-                (void) sql_final_step(&st2);
-            }
+            deleted = sql_prepare(db, del_sess, &st2)
+                      && sql_bind(&st2, 1, SQL_SV(sv_from_cstr(uid)))
+                      && sql_final_step(&st2);
             sql_finalize(&st2);
+        }
+        if (deleted) {
             account_log(db, sc, uid, "users", "DELETE",
-                        "{\"self_service\":true}", "WARN");
+                    "{\"self_service\":true}", "WARN");
         } else {
-            err = tr("account.err_sys", "មិនអាចរក្សាទុកបានទេ");
+            if (!sql_txn_commit(db)) {
+                sql_txn_rollback(db);
+                deleted = false;
+                err = tr("account.err_sys", "មិនអាចរក្សាទុកបានទេ");
+            }
         }
     }
     db_close(db);

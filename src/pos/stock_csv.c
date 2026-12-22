@@ -1287,31 +1287,16 @@ void serve_pos_stocks_import_apply(Serve_Context *sc) {
             "checked_at = CURRENT_TIMESTAMP, applied_at = CURRENT_TIMESTAMP "
             "WHERE id = $2 AND status = 'pending' AND maker_id <> $3;",
     };
-    static const char *const verify_q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] =
-            "SELECT status, checker_id FROM import_batches WHERE id = ?;",
-        [SQL_MYSQL] =
-            "SELECT status, checker_id FROM import_batches WHERE id = ?;",
-        [SQL_POSTGRES] =
-            "SELECT status, checker_id FROM import_batches WHERE id = $1;",
-    };
     sql_stmt st = {0};
     bool flipped = sql_prepare(db, upd[db->lang], &st)
         && sql_bind(&st, 1, SQL_SV(sv_from_cstr(au->id)))
         && sql_bind(&st, 2, SQL_SV(field.value))
         && sql_bind(&st, 3, SQL_SV(sv_from_cstr(au->id)))
         && sql_final_step(&st);
+    long long changed = -1;
+    if (flipped) changed = sql_stmt_changes(&st);
     sql_finalize(&st);
-    bool owned = false;
-    if (flipped && sql_prepare(db, verify_q[db->lang], &st)
-        && sql_bind(&st, 1, SQL_SV(field.value))
-        && sql_step(&st) == SQL_ROW) {
-        const char *s = sql_col_text(&st, 0);
-        const char *c = sql_col_text(&st, 1);
-        owned = s && !strcmp(s, "applied") && c && !strcmp(c, au->id);
-    }
-    sql_finalize(&st);
-    if (!flipped || !owned) {
+    if (!flipped || changed != 1) {
         sql_txn_rollback(db);
         db_close(db);
         csv_result_page(sc, 400, 0, 0, 0,
@@ -1412,32 +1397,15 @@ void serve_pos_stocks_import_reject(Serve_Context *sc) {
     };
     sql_stmt st = {0};
     bool ok = sql_prepare(db, upd[db->lang], &st)
-        && sql_bind(&st, 1, SQL_SV(sv_from_cstr(au->id)))
-        && sql_bind(&st, 2, SQL_SV(field.value))
-        && sql_bind(&st, 3, SQL_SV(sv_from_cstr(au->id)))
-        && sql_final_step(&st);
-    sql_finalize(&st);
-
-    // Guarded WHERE matched 0 rows -> someone else transitioned it first.
-    static const char *const verify_q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE] =
-            "SELECT status, checker_id FROM import_batches WHERE id = ?;",
-        [SQL_MYSQL] =
-            "SELECT status, checker_id FROM import_batches WHERE id = ?;",
-        [SQL_POSTGRES] =
-            "SELECT status, checker_id FROM import_batches WHERE id = $1;",
-    };
-    bool owned = false;
-    if (ok && sql_prepare(db, verify_q[db->lang], &st)
-        && sql_bind(&st, 1, SQL_SV(field.value))
-        && sql_step(&st) == SQL_ROW) {
-        const char *s = sql_col_text(&st, 0);
-        const char *c = sql_col_text(&st, 1);
-        owned = s && !strcmp(s, "rejected") && c && !strcmp(c, au->id);
-    }
+              && sql_bind(&st, 1, SQL_SV(sv_from_cstr(au->id)))
+              && sql_bind(&st, 2, SQL_SV(field.value))
+              && sql_bind(&st, 3, SQL_SV(sv_from_cstr(au->id)))
+              && sql_final_step(&st);
+    long long changed = -1;
+    if (ok) changed = sql_stmt_changes(&st);
     sql_finalize(&st);
     db_close(db);
-    if (!owned) {
+    if (!ok || changed != 1) {
         csv_result_page(sc, 400, 0, 0, 0,
                         "This batch was already processed by another "
                         "checker.", NULL, 0);

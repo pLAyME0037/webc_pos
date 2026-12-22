@@ -181,6 +181,19 @@ static bool fragment_has_stmt(const char *s, size_t len) {
     return false;
 }
 
+static long long mysql_drv_stmt_changes(sql_stmt *stmt) {
+    Mysql_Stmt *s = stmt->stmt;
+    if (!s || !s->stmt) return -1;
+    my_ulonglong n = mysql_stmt_affected_rows(s->stmt);
+    if (n == -1) return -1;
+    return n;
+}
+
+static long long mysql_stub_stmt_changes(sql_stmt *stmt) {
+    (void)stmt;
+    return -1;
+}
+
 // Naive `;` splitter - migration files are written so this is safe (no `;`
 // inside comments or string literals).
 static bool mysql_drv_exec_script(db_t *db, const char *script) {
@@ -524,6 +537,7 @@ const Sql_Driver drv_mysql = {
     .column_count = mysql_drv_column_count,
     .column_name  = mysql_drv_column_name,
     .bind         = mysql_drv_bind,
+    .stmt_changes = mysql_drv_stmt_changes,
     .exec_script  = mysql_drv_exec_script,
     .txn_begin    = mysql_drv_txn_begin,
     .txn_commit   = mysql_drv_txn_commit,
@@ -617,6 +631,7 @@ const Sql_Driver drv_mysql = {
     .column_int64 = my_stub_column_int64,
     .column_count = my_stub_column_count,
     .bind         = my_stub_bind,
+    .stmt_changes = my_stub_stmt_changes,
     .exec_script  = my_stub_exec_script,
     .txn_begin    = my_stub_txn_begin,
     .txn_commit   = my_stub_txn_commit,

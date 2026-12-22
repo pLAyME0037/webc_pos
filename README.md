@@ -455,6 +455,21 @@ timestamp input anywhere, and every visible stamp (cells, activity,
 report, shift card, order number) reads the shop's wall clock.
 
 -----------------------------------------------------------------------
+## Compiler diagnostics & debug sessions (current)
+-----------------------------------------------------------------------
+- `.h.tt` compile errors: `tt` emits `#line <orig>` and byte-column padding
+  around each C island and resets to the generated header afterwards, so C
+  compiler diagnostics point at `display/.../*.h.tt:line:col`.
+- Missing `tr(key, fallback)`: lookup chain unchanged (active language ->
+  default language -> C literal); stderr gets one `WARN i18n` per key per
+  process naming the key, fallback and seed files to add rows to.
+- Debug sessions (`webc` and `tt`): `--debug[=topics]`, `-d[=topics]`,
+  `--debug-session[=topics]`, `--no-debug`; env `WEBC_DEBUG` / `TT_DEBUG`.
+  Topics: `session,http,sql,tr,template,build` (or `all`). Output is stderr
+  only; `webc dev` propagates the session to rebuilds and the server.
+- See `wiki/cli.md#debug-sessions` and `wiki/templates.md`.
+
+-----------------------------------------------------------------------
 RISKS / NOTES
 -----------------------------------------------------------------------
 - sqlite users DROP+RENAME inside migration tx: notes FK points at table

@@ -328,19 +328,29 @@ static void db_destroy(db_t *db) {
 // decides what that means (first ever open -> latch, later grow -> degrade
 // to a transient connection).
 static bool pool_grow(void) {
+    int slot = -1;
+    for (int i = 0; i < DB_POOL_SIZE; ++i) {
+        if (db_pool[i].db == NULL) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot < 0) return -1;
     db_t *db = open_webc_db_raw();
     if (!db) {
         fprintf(stderr, "ERROR: Failed to initialize DB pool connection %d\n",
-                db_pool_count);
-        return false;
+                slot);
+        return -1;
     }
     db->pool_slot = db_pool_count;
-    db_pool[db_pool_count].db = db;
-    db_pool[db_pool_count].in_use = false;
-    db_pool_count++;
-    if (db_pool_count == 1)
+    db_pool[slot].db = db;
+    db_pool[slot].in_use = false;
+    if (slot >= db_pool_count) db_pool_count = slot + 1;
+    if (slot == 0 && db_pool_count == 1)
+    if (db_pool_count == 1) {
         nob_log(NOB_INFO, "DB pool: first connection open (lazy)");
-    return true;
+    }
+    return slot;
 }
 
 // Hand a pooled connection back. Idempotent: releasing a slot that is already
@@ -390,7 +400,7 @@ db_t *db_pool_get(void) {
 
     // First use opens connection 1; its failure latches the pool (bad DSN
     // or refused schema: fail once, then every request gets NULL).
-    if (db_pool_count == 0 && !pool_grow()) {
+    if (db_pool_count == 0 && pool_grow() < 0) {
         db_pool_latched = true;
         return NULL;
     }
@@ -403,10 +413,8 @@ db_t *db_pool_get(void) {
         return db_pool[i].db;
     }
 
-    // Every slot busy: grow toward DB_POOL_SIZE. A failed grow does not
-    // latch (the pool itself is serving) - fall through to transient.
-    if (db_pool_count < DB_POOL_SIZE && pool_grow()) {
-        int i = db_pool_count - 1;
+    int i = pool_grow();
+    if (i >= 0) {
         db_pool[i].in_use = true;
         db_pool_index = (i + 1) % db_pool_count;
         return db_pool[i].db;

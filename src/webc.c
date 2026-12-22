@@ -19,6 +19,7 @@
 #include "third_party/nob/nob.h"
 #include "src/http/serve.h"
 #include "src/db/db.h"
+#include "src/core/debug.h"
 // Only the startup-banner timestamp is needed here, and it lives in its own
 // header on purpose: bundle.h is #included by serve.c too, so a timestamp
 // inside bundle.h would recompile that file on every run.
@@ -114,6 +115,10 @@ static uint64_t dev_watch_signature(void) {
 }
 
 int dev_run_build(void) {
+    if (webc_debug_enabled(WEBC_DEBUG_TOPIC_BUILD)) {
+        webc_debug_log("dev: spawning ./build/bin/nob (TT_DEBUG=%s)",
+                       webc_debug_spec());
+    }
     pid_t pid = fork();
     if (pid < 0) return -1;
     if (pid == 0) {
@@ -124,7 +129,12 @@ int dev_run_build(void) {
 
     int status = 0;
     waitpid(pid, &status, 0);
-    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    if (WIFEXITED(status)) {
+        if (webc_debug_enabled(WEBC_DEBUG_TOPIC_BUILD)) {
+            webc_debug_log("dev: nob exited with status %d", WEXITSTATUS(status));
+        }
+        return WEXITSTATUS(status);
+    }
     return -1;
 }
 
@@ -367,14 +377,22 @@ static Command commands[] = {
 };
 
 void usage(const char *program_name) {
-    printf("Usage: %s [command] [command-arguments]\n", program_name);
+    printf("Usage: %s [global-options] [command] [command-arguments]\n", program_name);
     printf("\n");
     printf("Commands:\n");
     for (size_t i = 0; i < ARRAY_LEN(commands); ++i) {
         command_describe(commands[i], program_name, 2, DESCRIPTION_SHORT);
         printf("\n");
     }
-    printf("The default command is `"DEFAULT_COMMAND"`.\n");
+    printf("Global options (accepted before or after the command):\n");
+    printf("  --debug[=topic,...]   Enable a whole-system debug session\n");
+    printf("  -d[=topic,...]        Short form of --debug\n");
+    printf("  --debug-session[=...] Alias of --debug\n");
+    printf("  --no-debug            Disable debug from the environment\n");
+    printf("Debug topics: all, session, http, sql, tr, template, build\n");
+    printf("Environment: WEBC_DEBUG=1 or WEBC_DEBUG=<topics> enables the same\n");
+    printf("session and is propagated to `dev` rebuilds (tt reads TT_DEBUG).\n");
+    printf("\nThe default command is `"DEFAULT_COMMAND"`.\n");
 }
 
 bool help_run(Command *self, const char *program_name, int argc, char **argv) {
@@ -415,6 +433,18 @@ bool help_run(Command *self, const char *program_name, int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+    // Debug-session flags are global: strip them from anywhere in argv so
+    // `webc --debug serve 8080` and `webc serve 8080 --debug=all` behave the
+    // same. Environment supplies defaults, explicit switches override them.
+    webc_debug_init_env();
+    {
+        int kept = 1;
+        for (int i = 1; i < argc; ++i) {
+            if (debug_session_parse_arg(&webc_debug_session, argv[i])) continue;
+            argv[kept++] = argv[i];
+        }
+        argc = kept;
+    }
     // Winsock has to be up before the first socket call (the serve port
     // probe, TLS, audit's getpeername). POSIX needs no equivalent.
     if (we_net_init() != 0) {
@@ -467,6 +497,17 @@ int main(int argc, char **argv) {
     if (strcmp(command_name, "--help") == 0 ||
         strcmp(command_name, "-h") == 0) {
         command_name = "help";
+    }
+
+    // Propagate the resolved session to children (`dev` runs nob -> tt and
+    // relaunches webc serve, so both must inherit the same switches).
+    webc_debug_export_env();
+    if (webc_debug_enabled(WEBC_DEBUG_TOPIC_SESSION
+                           | WEBC_DEBUG_TOPIC_BUILD)) {
+        webc_debug_log("session command=%s topics=%s db=%s default_sql=%s",
+                       command_name, webc_debug_spec(),
+                       db_cfg.dsn ? db_cfg.dsn : "(none)",
+                       db_cfg.default_sql ? db_cfg.default_sql : "(none)");
     }
 
     for (size_t i = 0; i < ARRAY_LEN(commands); ++i) {

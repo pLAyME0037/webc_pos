@@ -24,10 +24,13 @@
 #include "route.h"
 #include "utils.h"
 #include "../i18n/i18n.h"
+#include "src/core/debug.h"
 
 #include "../../src/user/user.h"
 #include "third_party/coroutine/coroutine.h"
 #include "../../src/db/db.h"
+
+#define MAX_REQUEST_HEADERS (64U * 1024U)
 
 Resource *find_resource(const char *file_path) {
     for (size_t i = 0; i < resources_count; ++i) {
@@ -282,6 +285,7 @@ void serve_resource(Serve_Context *sc,
 }
 
 static bool read_until_double_crlf(Conn *c, String_Builder *request) {
+    if (!c || !request) return false;
     char buffer[1024];
     size_t cur = 0;
     String_View suffix = sv_from_parts("\r\n\r\n", 4);
@@ -291,12 +295,17 @@ static bool read_until_double_crlf(Conn *c, String_Builder *request) {
         if (n == -1) { coroutine_sleep_read(c->fd);  continue; }
         if (n == -2) { coroutine_sleep_write(c->fd); continue; }
         if (n <= 0) return false;  // EOF or hard error (logged by conn_read)
+        if ((size_t)n > MAX_REQUEST_HEADERS || 
+            request->count > MAX_REQUEST_HEADERS - (size_t)n) {
+            return false;
+        }
         sb_append_buf(request, buffer, n);
         // The terminator may straddle this read boundary: a position that had
         // fewer than suffix.count bytes left failed sv_starts_with() but was
         // still advanced past, so rewind the frontier by suffix.count-1 to
         // re-check those tail positions against the newly appended bytes.
-        cur = cur >= suffix.count - 1 ? cur - (suffix.count - 1) : 0;
+        cur = 0;
+        if (cur >= suffix.count - 1) cur = cur - (suffix.count - 1);
         for (; cur < request->count && !finish; cur += 1) {
             finish = sv_starts_with(sv_from_parts(request->items + cur, request->count - cur), suffix);
         }
@@ -455,7 +464,20 @@ static void serve_request_coro(void *arg) {
     sc.uri    = uri;
     sc.method = method;
 
+    if (webc_debug_enabled(WEBC_DEBUG_TOPIC_HTTP)) {
+        fprintf(stderr, "DEBUG webc: http %.*s %.*s\n",
+                (int) sc.method.count, sc.method.data,
+                (int) sc.uri.count, sc.uri.data);
+        fflush(stderr);
+    }
     route_request(&sc);
+    if (webc_debug_enabled(WEBC_DEBUG_TOPIC_HTTP)) {
+        fprintf(stderr, "DEBUG webc: http %.*s %.*s -> %zu response bytes\n",
+                (int) sc.method.count, sc.method.data,
+                (int) sc.uri.count, sc.uri.data,
+                (size_t) sc.response.count);
+        fflush(stderr);
+    }
     temp_reset();
 
 send_response:
@@ -624,6 +646,11 @@ void http_render_response(Serve_Context *sc,
     sb_append_cstr(response, "Connection: close\r\n");
     sb_append_cstr(response, "\r\n");
     sb_append_buf(response, body.data, body.count);
+    if (webc_debug_enabled(WEBC_DEBUG_TOPIC_HTTP)) {
+        fprintf(stderr, "DEBUG webc: http response %d %s (%zu bytes)\n",
+                status_code, content_type, (size_t) body.count);
+        fflush(stderr);
+    }
 }
 
 // Downloads: same envelope, plus Content-Disposition: attachment. `filename`
@@ -668,6 +695,11 @@ void http_render_redirect(Serve_Context *sc,
     sb_append_cstr(response, "Content-Length: 0\r\n");
     sb_append_cstr(response, "Connection: close\r\n");
     sb_append_cstr(response, "\r\n");
+    if (webc_debug_enabled(WEBC_DEBUG_TOPIC_HTTP)) {
+        fprintf(stderr, "DEBUG webc: http redirect %d -> %s\n",
+                status_code, safe_loc);
+        fflush(stderr);
+    }
 }
 
 const char *http_redirect_target(Serve_Context *sc, const char *fallback) {

@@ -21,8 +21,8 @@
 // One lazily-built modal per input; DOM is created here so the templates
 // (display/user*.tt) carry only the wrapper markup and nothing else.
 
-const IU_CROP_SIZE = 512;  // crop output: square edge, px
-const IU_CROP_QUALITY = 0.82;  // crop output: canvas.toBlob quality
+const IU_CROP_SIZE    = 512;  // crop output: square edge, px
+const IU_CROP_QUALITY = 0.82; // crop output: canvas.toBlob quality
 
 // Server upload cap: MAX_UPLOAD_IMAGE_SIZE in src/http/utils.h (2 MB), minus
 // a margin for the multipart envelope + the other form fields. The attempt
@@ -147,9 +147,11 @@ function iuBuildModal(state) {
     state.viewport.addEventListener('pointercancel', () => { state.drag = null; });
     state.viewport.addEventListener('wheel', (e) => {
         e.preventDefault();
+        let delta = -10;
+        if (e.deltaY < 0) delta = 10;
         const next = Math.min(400, Math.max(100,
-            Math.round(state.zoom.value + (e.deltaY < 0 ? 10 : -10))));
-        state.zoom.value = next;
+            Math.round(Number(state.zoom.value) + delta)));
+        state.zoom.value = String(next);
         iuSetZoom(state, next / 100);
     }, { passive: false });
 

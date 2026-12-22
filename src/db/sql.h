@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include "third_party/nob/nob.h"
+#include "../core/debug.h"
 
 /* Portable statement layer.
  *
@@ -223,6 +224,8 @@ typedef struct {
     // step()/finalize() on the same statement.
     const char *(*column_name)(sql_stmt *stmt, int column);
     bool        (*bind)(sql_stmt *stmt, int index /* 1-based */, sql_val value);
+    // Affected row count from the most recent DML step; -1 if unavailable.
+    long long   (*stmt_changes)(sql_stmt *stmt);
     bool        (*exec_script)(db_t *db, const char *script); // whole script, no params
     bool        (*txn_begin)(db_t *db);
     bool        (*txn_commit)(db_t *db);
@@ -293,7 +296,7 @@ struct db_t {
 struct sql_stmt {
     db_t *db;
     void *stmt;                  // driver-private statement
-    int next_bind;               // auto-incremented 1-based slot for sql_bind_next
+    int   next_bind;               // auto-incremented 1-based slot for sql_bind_next
 };
 
 /* -- lifecycle ------------------------------------------------------------
@@ -321,6 +324,26 @@ bool db_mkdir_recursive(const char *path);
 
 /* -- statements ----------------------------------------------------------- */
 
+static inline void sql_debug_log_prepare(const db_t *db, const char *q) {
+    char   snippet[224];
+    size_t n = 0;
+    const size_t max = sizeof(snippet) - 4; // room for "...\0"
+    for (const char *p = q ? q : ""; *p && n < max; ++p) {
+        char c = *p;
+        if (c == '\n' || c == '\r' || c == '\t') c = ' ';
+        snippet[n++] = c;
+    }
+    if (q && q[n] != '\0') {
+        snippet[n++] = '.';
+        snippet[n++] = '.';
+        snippet[n++] = '.';
+    }
+    snippet[n] = '\0';
+    webc_debug_log("sql prepare [%s]: %s",
+                   db->drv->meta.name ? db->drv->meta.name : "?",
+                   n ? snippet : "(empty)");
+}
+
 static inline bool sql_prepare(db_t *db, const char *query, sql_stmt *out) {
     if (!db || !db->drv || !out) return false;
     out->db = db;
@@ -329,6 +352,9 @@ static inline bool sql_prepare(db_t *db, const char *query, sql_stmt *out) {
     char *rewritten = sql_rewrite_query(db->drv, query);
     const char *q = rewritten;
     if (!q) q = query;
+    if (webc_debug_enabled(WEBC_DEBUG_TOPIC_SQL)) {
+        sql_debug_log_prepare(db, q);
+    }
     bool ok = db->drv->prepare(db, q, out);
     if (!ok) {
         nob_log(NOB_ERROR, "sql_prepare: %s: %s", q, db_errmsg(db));
@@ -412,6 +438,12 @@ static inline bool sql_final_step(sql_stmt *stmt) {
     nob_log(NOB_ERROR, "sql_final_step: %s",
             rc == SQL_ERROR ? db_errmsg(stmt->db) : "unexpected row");
     return false;
+}
+
+static inline long long sql_stmt_changes(sql_stmt *stmt) {
+    if (!stmt || !stmt->db || !stmt->db->drv || !stmt->stmt) return -1;
+    if (!stmt->db->drv->stmt_changes) return -1;
+    return stmt->db->drv->stmt_changes(stmt);
 }
 
 static inline bool sql_exec_script(db_t *db, const char *script) {

@@ -88,9 +88,18 @@ static bool restore_product_image(db_t *db, String_View id) {
 // are optional (body first, then the child form's ?product_id= query).
 
 void serve_pos_product_images_create(Serve_Context *sc) {
-    size_t field_count = pim_fields.count;
-    Nob_String_View values[field_count];
+    Nob_String_View req_sv  = sb_to_sv(sc->request);
     Nob_String_View body_sv = sb_to_sv(sc->body);
+    Form_Field kind_fld     = {0};
+
+    if (form_get(req_sv, body_sv, "kind", &kind_fld)
+        || !pim_kind_valid(kind_fld.value)) {
+        serve_error(sc, 400);
+        return;
+    }
+
+    size_t field_count      = pim_fields.count;
+    Nob_String_View values[field_count];
 
     SERVE_EXTRACT_FIELDS(sc, body_sv, values, pim_fields);
 

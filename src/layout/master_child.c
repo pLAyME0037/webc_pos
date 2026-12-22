@@ -46,11 +46,14 @@ typedef struct {
 
 static const MD_Cascade md_cascades[] = {
     { "org_units", "id", "parent_id", {
-        { "org_units", "id" },          { "users", "org_unit_id" },
-        { "staff", "org_unit_id" },     { "inventory_stocks", "org_unit_id" },
+        { "org_units", "id" },          
+        { "users", "org_unit_id" },
+        { "staff", "org_unit_id" },
+        { "inventory_stocks", "org_unit_id" },
     }, 4 },
     { "users", "id", NULL, {
-        { "user_roles", "user_id" },    { "system_alerts", "user_id" },
+        { "user_roles", "user_id" },
+        { "system_alerts", "user_id" },
         { "customer_interactions", "user_id" },
         { "product_reviews", "user_id" },
     }, 4 },
@@ -61,16 +64,19 @@ static const MD_Cascade md_cascades[] = {
         { "product_reviews", "product_id" },
     }, 4 },
     { "categories", "id", "parent_id", {
-        { "categories", "id" },         { "products", "category_id" },
+        { "categories", "id" },
+        { "products", "category_id" },
     }, 2 },
     { "languages", "id", NULL, {
         { "translations", "language_id" },
     }, 1 },
     { "customers", "id", NULL, {
-        { "users", "customer_id" },     { "customer_interactions", "customer_id" },
+        { "users", "customer_id" },
+        { "customer_interactions", "customer_id" },
     }, 2 },
     { "roles", "id", NULL, {
-        { "role_permissions", "role_id" }, { "user_roles", "role_id" },
+        { "role_permissions", "role_id" },
+        { "user_roles", "role_id" },
     }, 2 },
 };
 
@@ -544,8 +550,16 @@ static void md_col_load_options(db_t *db, MD_Column *col,
     Sql_Step ret;
     for (ret = sql_step(&stmt); ret == SQL_ROW; ret = sql_step(&stmt)) {
         if (count == cap) {
-            cap = (cap == 0) ? 8 : cap * 2;
-            items = realloc(items, cap * sizeof(MD_Option));
+           size_t next_cap = 8;
+           if (cap != 0) next_cap = cap * 2;
+           MD_Option *grown = realloc(items, next_cap * sizeof(MD_Option));
+           if (!grown) {
+               sql_finalize(&stmt);
+               free(items);
+               return;
+           }
+           items = grown;
+           cap = next_cap;
         }
         const char *lid = sql_column_text(&stmt, 0);
         if (lid == NULL) {

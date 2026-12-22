@@ -278,24 +278,14 @@ void serve_pos_sale_post(Serve_Context *sc) {
         "FROM products p "
         "LEFT JOIN product_variants v ON v.id = ? AND v.product_id = p.id "
         "WHERE p.id = ? AND p.deleted_at IS NULL;";
-    static const char price_pg[] =
-        "SELECT p.base_price_minor, p.cost_price_minor, p.base_currency, "
-               "COALESCE(v.price_delta_minor, 0) "
-        "FROM products p "
-        "LEFT JOIN product_variants v ON v.id = $1 AND v.product_id = p.id "
-        "WHERE p.id = $2 AND p.deleted_at IS NULL;";
-    static const char *const price_q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = price_sql,
-        [SQL_MYSQL]    = price_sql,
-        [SQL_POSTGRES] = price_pg,
-    };
+
     for (size_t i = 0; i < n && !fail; ++i) {
         sql_stmt st     = {0};
         long long base  = 0, cost = 0, delta = 0;
         const char *cur = NULL;
         bool got        = false;
         char curbuf[8]  = {0};
-        if (sql_prepare(db, price_q[db->lang], &st)
+        if (sql_prepare(db, price_sql, &st)
             && sql_bind(&st, 1, sql_null_if_empty(sv_from_cstr(posted[i].vid)))
             && sql_bind(&st, 2, SQL_SV(sv_from_cstr(posted[i].pid)))
             && sql_step(&st) == SQL_ROW) {
@@ -364,18 +354,9 @@ void serve_pos_sale_post(Serve_Context *sc) {
             "fx_rate_x100, subtotal_minor, discount_minor, tax_minor, "
             "delivery_fee_minor, total_amount_minor, base_total_khr) "
             "VALUES (?, ?, ?, NULL, ?, 'PAID', ?, ?, ?, 0, 0, 0, ?, ?);";
-        static const char oq_pg[] =
-            "INSERT INTO orders (id, org_unit_id, staff_id, customer_id, "
-            "order_number, order_status_dict_id, currency_code, "
-            "fx_rate_x100, subtotal_minor, discount_minor, tax_minor, "
-            "delivery_fee_minor, total_amount_minor, base_total_khr) "
-            "VALUES ($1, $2, $3, NULL, $4, 'PAID', $5, $6, $7, 0, 0, 0, "
-            "$8, $9);";
-        static const char *const oq[SQL_LANG_COUNT] = {
-            [SQL_SQLITE] = oq_q, [SQL_MYSQL] = oq_q, [SQL_POSTGRES] = oq_pg,
-        };
+
         sql_stmt st = {0};
-        if (sql_prepare(db, oq[db->lang], &st)
+        if (sql_prepare(db, oq_q, &st)
             && sql_bind(&st, 1, SQL_SV(sv_from_cstr(order_id)))
             && sql_bind(&st, 2, SQL_SV(sv_from_cstr(au->org_unit_id)))
             && sql_bind(&st, 3, SQL_SV(sv_from_cstr(au->staff_id)))
@@ -395,75 +376,30 @@ void serve_pos_sale_post(Serve_Context *sc) {
 
     // Lines + stock movement + payment.
     if (!fail) {
-        static const char item_sql[] =
+        static const char item_q[] =
             "INSERT INTO order_items (order_id, product_id, variant_id, "
             "unit_price_minor, qty_milli, discount_minor, tax_minor, "
             "total_line_minor, cogs_khr) VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?);";
-        static const char item_pg[] =
-            "INSERT INTO order_items (order_id, product_id, variant_id, "
-            "unit_price_minor, qty_milli, discount_minor, tax_minor, "
-            "total_line_minor, cogs_khr) "
-            "VALUES ($1, $2, $3, $4, $5, 0, 0, $6, $7);";
-        static const char *const iq[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = item_sql,
-            [SQL_MYSQL]    = item_sql,
-            [SQL_POSTGRES] = item_pg,
-        };
         // Stock is pooled per product (variant rows included), preferring
         // this org's rows - mirrors the e-shop checkout. Quantities are
         // milli-units (1000 = 1.000 unit).
-        static const char stock_sql[] =
+        static const char stock_q[] =
             "SELECT id, quantity_milli FROM inventory_stocks "
             "WHERE product_id = ? AND deleted_at IS NULL "
             "ORDER BY CASE WHEN org_unit_id = ? THEN 0 ELSE 1 END, id;";
-        static const char stock_pg[] =
-            "SELECT id, quantity_milli FROM inventory_stocks "
-            "WHERE product_id = $1 AND deleted_at IS NULL "
-            "ORDER BY CASE WHEN org_unit_id = $2 THEN 0 ELSE 1 END, id;";
-        static const char *const stock_q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = stock_sql,
-            [SQL_MYSQL]    = stock_sql,
-            [SQL_POSTGRES] = stock_pg,
-        };
-        static const char dec_sql[] =
+        static const char dec_q[] =
             "UPDATE inventory_stocks SET quantity_milli = quantity_milli - ? "
             "WHERE id = ?;";
-        static const char dec_pg[] =
-            "UPDATE inventory_stocks SET quantity_milli = quantity_milli - $1 "
-            "WHERE id = $2;";
-        static const char *const dec_q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = dec_sql,
-            [SQL_MYSQL]    = dec_sql,
-            [SQL_POSTGRES] = dec_pg,
-        };
-        static const char led_sql[] =
+        static const char led_q[] =
             "INSERT INTO stock_ledger (id, stock_id, reference_type, "
             "reference_id, qty_change_milli, balance_after_milli, "
             "unit_cost_khr, total_cost_khr, created_by, note) "
             "VALUES (?, ?, 'ORDER', ?, ?, ?, ?, ?, ?, ?);";
-        static const char led_pg[] =
-            "INSERT INTO stock_ledger (id, stock_id, reference_type, "
-            "reference_id, qty_change_milli, balance_after_milli, "
-            "unit_cost_khr, total_cost_khr, created_by, note) "
-            "VALUES ($1, $2, 'ORDER', $3, $4, $5, $6, $7, $8, $9);";
-        static const char *const led_q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = led_sql,
-            [SQL_MYSQL]    = led_sql,
-            [SQL_POSTGRES] = led_pg,
-        };
-        static const char alloc_sql[] =
+        static const char alloc_q[] =
             "INSERT INTO stock_lot_allocations "
             "(id, stock_ledger_id, lot_id, qty_milli, unit_cost_khr, "
              "total_cost_khr) VALUES (?, ?, ?, ?, ?, ?);";
-        static const char alloc_pg[] =
-            "INSERT INTO stock_lot_allocations "
-            "(id, stock_ledger_id, lot_id, qty_milli, unit_cost_khr, "
-             "total_cost_khr) VALUES ($1, $2, $3, $4, $5, $6);";
-        static const char *const alloc_q[SQL_LANG_COUNT] = {
-            [SQL_SQLITE]   = alloc_sql,
-            [SQL_MYSQL]    = alloc_sql,
-            [SQL_POSTGRES] = alloc_pg,
-        };
+
         for (size_t i = 0; i < n && !fail; ++i) {
             // Legacy COGS from products.cost_price_minor: the figure used
             // when the org's cost lots do not fully cover the line.
@@ -477,7 +413,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
             size_t nr       = 0;
             long long avail = 0;
             sql_stmt st     = {0};
-            if (sql_prepare(db, stock_q[db->lang], &st)
+            if (sql_prepare(db, stock_q, &st)
                 && sql_bind(&st, 1, SQL_SV(sv_from_cstr(res[i].pid)))
                 && sql_bind(&st, 2, SQL_SV(sv_from_cstr(au->org_unit_id)))) {
                 while (sql_step(&st) == SQL_ROW && nr < SALE_MAX_STOCK_ROWS) {
@@ -537,7 +473,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
                     break;
                 } 
                 st = (sql_stmt) {0};
-                if (sql_prepare(db, dec_q[db->lang], &st)
+                if (sql_prepare(db, dec_q, &st)
                     && sql_bind(&st, 1, SQL_I(take))
                     && sql_bind(&st, 2, SQL_SV(sv_from_cstr(rows[r].id)))
                     && sql_final_step(&st)) {
@@ -548,7 +484,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
                 sql_finalize(&st);
                 if (fail) break;
                 st = (sql_stmt) {0};
-                if (sql_prepare(db, led_q[db->lang], &st)
+                if (sql_prepare(db, led_q, &st)
                     && sql_bind(&st, 1, SQL_SV(sv_from_cstr(ledger_id)))
                     && sql_bind(&st, 2, SQL_SV(sv_from_cstr(rows[r].id)))
                     && sql_bind(&st, 3, SQL_SV(sv_from_cstr(order_id)))
@@ -576,7 +512,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
                             break;
                         }
                         st = (sql_stmt) {0};
-                        if (sql_prepare(db, alloc_q[db->lang], &st)
+                        if (sql_prepare(db, alloc_q, &st)
                             && sql_bind(&st, 1, SQL_SV(sv_from_cstr(alloc_id)))
                             && sql_bind(&st, 2, SQL_SV(sv_from_cstr(ledger_id)))
                             && sql_bind(&st, 3, SQL_SV(sv_from_cstr(segs[s].lot_id)))
@@ -600,7 +536,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
             // The line row: cogs_khr is the FIFO sum (or the legacy
             // figure) the ledger above already recorded.
             st = (sql_stmt) {0};
-            if (sql_prepare(db, iq[db->lang], &st)
+            if (sql_prepare(db, item_q, &st)
                 && sql_bind(&st, 1, SQL_SV(sv_from_cstr(order_id)))
                 && sql_bind(&st, 2, SQL_SV(sv_from_cstr(res[i].pid)))
                 && sql_bind(&st, 3, sql_null_if_empty(sv_from_cstr(res[i].vid)))
@@ -619,30 +555,22 @@ void serve_pos_sale_post(Serve_Context *sc) {
         }
     }
 
+    char pay_id[37] = {0};
     // Cash payment for the total (so sales reports + finance see it).
     if (!fail) {
+        if (!webc_uuid(pay_id)) fail = "Could not record the payment.";
+
         static const char pay_sql[] =
-            "INSERT INTO payments (order_id, shift_id, "
+            "INSERT INTO payments (id, order_id, shift_id, "
             "received_by_staff_id, payment_method_dict_id, payment_type, "
             "currency_code, fx_rate_x100, tendered_minor, change_minor, "
             "change_currency, applied_minor, base_amount_khr, "
             "payment_status) "
-            "VALUES (?, NULL, ?, 'CASH', 'PAYMENT', ?, ?, ?, 0, ?, ?, ?, "
+            "VALUES (?, ?, NULL, ?, 'CASH', 'PAYMENT', ?, ?, ?, 0, ?, ?, ?, "
             "'COMPLETED');";
-        static const char pay_pg[] =
-            "INSERT INTO payments (order_id, shift_id, "
-            "received_by_staff_id, payment_method_dict_id, payment_type, "
-            "currency_code, fx_rate_x100, tendered_minor, change_minor, "
-            "change_currency, applied_minor, base_amount_khr, "
-            "payment_status) "
-            "VALUES ($1, NULL, $2, 'CASH', 'PAYMENT', $3, $4, $5, 0, $6, "
-            "$7, $8, 'COMPLETED');";
-        static const char *const pq[SQL_LANG_COUNT] = {
-            [SQL_SQLITE] = pay_sql, [SQL_MYSQL] = pay_sql,
-            [SQL_POSTGRES] = pay_pg,
-        };
+        
         sql_stmt st = {0};
-        if (sql_prepare(db, pq[db->lang], &st)
+        if (sql_prepare(db, pay_sql, &st)
             && sql_bind(&st, 1, SQL_SV(sv_from_cstr(order_id)))
             && sql_bind(&st, 2, SQL_SV(sv_from_cstr(au->staff_id)))
             && sql_bind(&st, 3, SQL_SV(sv_from_cstr(res[0].cur)))
@@ -665,7 +593,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
         const char *newv = temp_sprintf(
             "{\"order_number\":\"%s\",\"total_minor\":%lld}",
             order_number, subtotal);
-        if (!audit_log(db, sc, "orders", order_id, "INSERT", NULL, newv, NULL)) {
+        if (!audit_log(db, sc, "orders", pay_id, "INSERT", NULL, newv, NULL)) {
             fail = "Could not write the audit row.";
         }
     }

@@ -21,17 +21,6 @@ static const Sql_Fields stk_fields = SQL_FIELDS_INIT(
     { "product_id",          FLD_OPT|SQLF_NULL_EMPTY },
 );
 
-// =========================================================================
-// /pos/stocks: inventory master (product/org/variant FKs + qty + range
-// cell) with stock_ledger as the child tab. Rows are also created as a
-// child of /pos/products (product_id rides the query string there).
-//
-// Quantity is never written directly: create posts an OPENING movement
-// and update posts an ADJUST delta through stock_move() (one write
-// funnel - wiki/finance.md 4.1), so every quantity change carries its
-// ledger row, alert and journal in the same transaction.
-// =========================================================================
-
 static bool create_pos_stock(db_t *db, const char *id,
                              String_View *values, size_t count)
 {
@@ -63,6 +52,19 @@ static bool create_pos_stock(db_t *db, const char *id,
     return true;
 }
 
+static bool parse_strict_i64(String_View sv, long long *out) {
+    if (sv.count == 0 || sv.count >= 32) return false;
+    char buf[32];
+    memcpy(buf, sv.data, sv.count);
+    buf[sv.count] = '\0';
+    char *end = NULL;
+    errno = 0;
+    long long v = strtoll(buf, &end, 10);
+    if (errno == ERANGE || end == buf || *end != '\0') return false;
+    *out = v;
+    return true;
+}
+
 // product_id IS updated here (master edit may move a stock to another
 // product); the products-page child edit form does not carry it, so
 // COALESCE keeps the stored fk.
@@ -73,8 +75,7 @@ static bool update_pos_stock(db_t *db, String_View *values, size_t count,
     long long want = 0, have = 0;
     bool qty_touched = values[2].count > 0;
     if (qty_touched) {
-        want = atoll(temp_sprintf("%.*s", (int) values[2].count,
-                                  values[2].data));
+        if (!parse_strict_i64(values[2], &want) || want < 0) return false;
         static const char *const rd[SQL_LANG_COUNT] = {
             [SQL_SQLITE]   = "SELECT quantity_milli FROM inventory_stocks WHERE id = ?;",
             [SQL_MYSQL]    = "SELECT quantity_milli FROM inventory_stocks WHERE id = ?;",

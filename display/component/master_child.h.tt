@@ -350,6 +350,7 @@
                     <form id="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[rc].id); </c>"
                           method="POST"
                           action="<c> STR(config->crud_path); </c>/<c> STR(rows->items[rc].id); </c>/update?redirect=<c> STR(md_path); </c>"
+                          enctype="multipart/form-data"
                           data-md-kind="master"
                           data-md-scope="<c> STR(config->table); </c>"
                           data-md-op="update"

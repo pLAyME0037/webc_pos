@@ -178,7 +178,11 @@ static bool multipart_find(String_View body, String_View boundary, const char *k
         size_t next;
         if (!find_sv(body, delim, content_start, &next)) return false;
         String_View content = sv_from_parts(body.data + content_start, next - content_start);
-        if (content.count >= 2) content.count -= 2;  // CRLF that belongs to the delimiter
+        if (content.count >= 2 &&
+            content.data[content.count - 2] == '\r' &&
+            content.data[content.count - 1] == '\n') {
+            content.count -= 2;  // CRLF that belongs to the delimiter
+        }
 
         String_View disp = header_find(part_headers, "Content-Disposition");
         String_View name = disposition_param(disp, "name");

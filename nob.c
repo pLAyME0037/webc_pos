@@ -860,11 +860,17 @@ int main(int argc, char **argv) {
     //    guarded .c files stale before the pass below asks.
     if (!write_features_header()) return 1;
 
-    // 1. ./build/bin/tt - only when src/tt.c itself moved. This used to be
-    //    recompiled unconditionally on every run.
+    // 1. ./build/bin/tt - only when its sources (tt.c + the shared debug
+    //    session header) moved. This used to be recompiled unconditionally
+    //    on every run.
     bool tt_rebuilt = false;
     {
-        int needs = needs_rebuild1(TT_BIN_PATH, "./src/tt.c");
+        const char *tt_inputs[] = {
+            "./src/tt.c",
+            "./src/core/debug.h",
+        };
+        int needs = needs_rebuild(TT_BIN_PATH, tt_inputs,
+                                  sizeof(tt_inputs) / sizeof(tt_inputs[0]));
         if (needs < 0) return 1;
         if (needs) {
             cmd_append(&cmd, WEBC_CC, "-Wall", "-Wextra", "-Wswitch-enum", "-ggdb",

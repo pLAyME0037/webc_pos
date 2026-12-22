@@ -58,10 +58,15 @@ static const char *sf_lot_source(const char *ref_type) {
 }
 
 static bool stock_move_impl(const char *forced_ledger_id,
-                            db_t *db, const char *stock_id, long long delta_milli,
-                            const char *ref_type, const char *ref_id,
-                            long long unit_cost_khr, const char *created_by,
-                            const char *note, bool skip_journal,
+                            db_t       *db,
+                            const char *stock_id,
+                            long long   delta_milli,
+                            const char *ref_type,
+                            const char *ref_id,
+                            long long   unit_cost_khr,
+                            const char *created_by,
+                            const char *note,
+                            bool        skip_journal,
                             Stock_Move_Result *out,
                             char *err, size_t err_sz)
 {
@@ -165,6 +170,7 @@ static bool stock_move_impl(const char *forced_ledger_id,
             cost_khr = -((unit_out_khr * need + 500) / 1000);
         }
     } else if (unit_cost_khr > 0) {
+        unit_out_khr = unit_cost_khr;
         cost_khr = (unit_cost_khr * delta_milli + 500) / 1000;
     }
 
