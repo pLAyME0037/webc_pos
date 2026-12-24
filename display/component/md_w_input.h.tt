@@ -8,7 +8,9 @@
         if (md_col_type(fw) == COL_TYPE_NUM) {
             </c>number<c>
         } else if (md_col_type(fw) == COL_TYPE_DATE) {
-            </c>date<c> 
+            </c>date<c>
+        } else if (md_col_type(fw) == COL_TYPE_TIME) {
+            </c>time<c>
         } else {
             </c>text<c>
         } </c>"
@@ -17,16 +19,26 @@
             </c>step="any"<c> 
         } </c>
         <c>
-        if (!md_col_nullable(fw) && md_col_type(fw) != COL_TYPE_DATE) {
+        if (!md_col_nullable(fw)) {
             </c>required<c>
         } </c>
         <c>
+        if (md_col_type(fw) == COL_TYPE_TIME && fw->name != NULL) {
+            </c>data-md-time-input="1"<c>
+        } </c>
+        <c>
+        if (md_col_type(fw) == COL_TYPE_DATE && fw->name != NULL) {
+            </c>data-md-date-input="1"<c>
+        } </c>
+        <c>
         if (md_col_type(fw) == COL_TYPE_INPUT_SELECT && fw->name != NULL) {
-            </c>list="qdl_<c> ESCAPED(fw->name); </c>"<c>
+            </c>list="qdl_<c> ESCAPED(fw->name); </c>"
+            data-md-fuzzy="input-select"
+            autocomplete="off"<c>
         } </c>
         <c>
         if (fw_val != NULL) { 
-            </c>value="<c> ESCAPED(md_col_type(fw) == COL_TYPE_DATE ? md_date_input(fw_val) : fw_val); </c>" <c>
+            </c>value="<c> ESCAPED(md_col_type(fw) == COL_TYPE_DATE ? md_date_input(fw_val) : (md_col_type(fw) == COL_TYPE_TIME ? md_time_input(fw_val) : fw_val)); </c>" <c>
         } </c>
        class="<c> ESCAPED(fw_cls);
     </c>"

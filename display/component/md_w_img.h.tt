@@ -2,7 +2,7 @@
 bool has_img = fw_val != NULL && fw_val[0] != '\0';
 </c>
 <div class="relative flex items-center gap-2" data-img-upload>
-    <div class="relative w-10 h-10 rounded-full overflow-hidden cat:bg-gray-200 border cat:cat:border-gray-300 flex items-center justify-center shrink-0">
+    <div class="relative w-10 h-10 overflow-hidden cat:bg-gray-200 border cat:cat:border-gray-300 flex items-center justify-center shrink-0">
         <svg data-img-placeholder
             class="w-5 h-5 cat:text-gray-500 <c> if (has_img) { </c>hidden<c> } </c>"
             fill="none"
@@ -33,7 +33,7 @@ bool has_img = fw_val != NULL && fw_val[0] != '\0';
                    class="hidden" data-img-input>
         </label>
         <div class="flex items-center gap-1.5 text-[11px] cat:text-gray-500">
-            <button type="button" data-img-crop class="hidden px-1.5 py-0.5 text-[11px] border cat:border-gray-300 cat:hover:bg-gray-300 darkcat:bg-gray-700 darkcat:hover:bg-gray-600 cursor-pointer">Crop</button>
+            <button type="button" data-img-crop class="hidden p-1 text-[11px] border cat:border-gray-300 cat:hover:bg-gray-300 darkcat:bg-gray-700 darkcat:hover:bg-gray-600 cursor-pointer">Crop</button>
             <span data-img-name class="truncate max-w-[7rem]">
                 <c> if (has_img) { </c>current photo<c> } else { </c>no file<c> } </c>
             </span>

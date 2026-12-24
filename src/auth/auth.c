@@ -912,6 +912,7 @@ typedef struct {
     char phone[64];
     char profile_pic[512];
     int  gender;          // 1=MALE, 0=FEMALE, -1=NON
+    char village_id[512];
     char customer_id[64];
     char tier[40];
     int  loyalty_points;
@@ -1049,7 +1050,8 @@ static bool account_value_taken(db_t *db, const char *uid, int which,
 }
 
 static bool account_password_hash(db_t *db, const char *uid,
-                                  char *out, size_t outsz) {
+                                  char *out, size_t outsz)
+{
     out[0] = '\0';
     static const char q[] =
         "SELECT COALESCE(password_hash, '') FROM users "
@@ -1075,13 +1077,14 @@ static void render_account(Serve_Context *sc,
                            size_t order_count,
                            const char *prof_err,
                            const char *pw_err,
-                           const char *del_err) {
+                           const char *del_err)
+{
     String_Builder content = {0};
     shop_chrome_start(&content, sc, "/account");
     String_Builder *sb = &content;
 #   include "build/h_to_html/auth/account.h"
     shop_chrome_end(&content);
-    shop_render(sc, 200, tr("account.title", "គណនីរបស់ខ្ញុំ"), &content);
+    shop_render(sc, 200, tr("account.title", "[missing] account.title"), &content);
     sb_free(content);
 }
 
@@ -1123,6 +1126,7 @@ void serve_auth_account_update(Serve_Context *sc) {
     String_View email_in   = form_text(req, body, "email");
     String_View phone_in   = form_text(req, body, "phone");
     String_View gender_in  = form_text(req, body, "gender");
+    String_View vill       = form_text(req, body, "village_id");
 
     db_t *db = open_webc_db();
     if (!db) { serve_error(sc, 500); return; }
@@ -1144,10 +1148,9 @@ void serve_auth_account_update(Serve_Context *sc) {
     int gender = gender_in.count ? account_parse_gender(gender_in) : cur.gender;
 
     if (!err && (account_value_taken(db, uid, 0, username)
-                 || account_value_taken(db, uid, 1, email)
-                 || account_value_taken(db, uid, 2, phone))) {
-        err = tr("account.err_taken",
-                 "ឈ្មោះ អ៊ីមែល ឬលេខទូរស័ព្ទនេះបានប្រើរួមហើយ");
+              || account_value_taken(db, uid, 1, email)
+              || account_value_taken(db, uid, 2, phone))) {
+        err = tr("account.err_taken", "ឈ្មោះ អ៊ីមែល ឬលេខទូរស័ព្ទនេះបានប្រើរួមហើយ");
     }
 
     char pic[512] = {0};

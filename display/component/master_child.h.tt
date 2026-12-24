@@ -1,5 +1,53 @@
 <c> if (!fragment) { </c>
 <div id="mc-root" class="max-w-full mx-auto">
+    <!-- Suggestion datasets for every COL_TYPE_INPUT_SELECT leaf on this
+         page: flat columns, stacked sub-columns and child columns share
+         this one registry so forms + composite query boxes always have a
+         real <datalist> to point at. -->
+    <c> for (size_t dl_i = 0; dl_i < config->cols.count; ++dl_i) { </c>
+        <c> const MD_Column *dl_c = &config->cols.items[dl_i]; </c>
+        <c> if (md_col_composite(dl_c)) { </c>
+            <c> for (size_t dl_p = 0; dl_p < dl_c->subcol_count; ++dl_p) { </c>
+                <c> const MD_Column *dl_s = &dl_c->subcols[dl_p]; </c>
+                <c> if (md_col_type(dl_s) == COL_TYPE_INPUT_SELECT && dl_s->name != NULL) { </c>
+                    <datalist id="qdl_<c> ESCAPED(dl_s->name); </c>">
+                    <c> for (size_t dl_o = 0; dl_o < dl_s->opt_count; ++dl_o) { </c>
+                        <option value="<c> ESCAPED(dl_s->opt[dl_o].label); </c>"></option>
+                    <c> } </c>
+                    </datalist>
+                <c> } </c>
+            <c> } </c>
+        <c> } else if (md_col_type(dl_c) == COL_TYPE_INPUT_SELECT && dl_c->name != NULL) { </c>
+            <datalist id="qdl_<c> ESCAPED(dl_c->name); </c>">
+            <c> for (size_t dl_o = 0; dl_o < dl_c->opt_count; ++dl_o) { </c>
+                <option value="<c> ESCAPED(dl_c->opt[dl_o].label); </c>"></option>
+            <c> } </c>
+            </datalist>
+        <c> } </c>
+    <c> } </c>
+    <c> for (size_t dl_t = 0; dl_t < config->children_count; ++dl_t) { </c>
+        <c> for (size_t dl_i = 0; dl_i < config->children[dl_t].cols.count; ++dl_i) { </c>
+            <c> const MD_Column *dl_c = &config->children[dl_t].cols.items[dl_i]; </c>
+            <c> if (md_col_composite(dl_c)) { </c>
+                <c> for (size_t dl_p = 0; dl_p < dl_c->subcol_count; ++dl_p) { </c>
+                    <c> const MD_Column *dl_s = &dl_c->subcols[dl_p]; </c>
+                    <c> if (md_col_type(dl_s) == COL_TYPE_INPUT_SELECT && dl_s->name != NULL) { </c>
+                        <datalist id="qdl_<c> ESCAPED(dl_s->name); </c>">
+                        <c> for (size_t dl_o = 0; dl_o < dl_s->opt_count; ++dl_o) { </c>
+                            <option value="<c> ESCAPED(dl_s->opt[dl_o].label); </c>"></option>
+                        <c> } </c>
+                        </datalist>
+                    <c> } </c>
+                <c> } </c>
+            <c> } else if (md_col_type(dl_c) == COL_TYPE_INPUT_SELECT && dl_c->name != NULL) { </c>
+                <datalist id="qdl_<c> ESCAPED(dl_c->name); </c>">
+                <c> for (size_t dl_o = 0; dl_o < dl_c->opt_count; ++dl_o) { </c>
+                    <option value="<c> ESCAPED(dl_c->opt[dl_o].label); </c>"></option>
+                <c> } </c>
+                </datalist>
+            <c> } </c>
+        <c> } </c>
+    <c> } </c>
     <!-- One compact ancestor dataset for every cascade on this page
          (provinces + districts + communes). Rendered as inert JSON, not
          JS, so a name containing "</script>" cannot break out of it.
@@ -17,24 +65,219 @@
         <meta http-equiv="refresh" content="0;url=<c> ESCAPED(nojs_url); </c>">
     </noscript>
     <c> } </c>
-    <!-- View strip: Live + Trash on soft_delete pages. The dedicated
-         search row below it (?q text, ?qcol scope) filters whichever
-         view is active. orders hides Live + the add form
-         (MD_MasterConfig.no_live/no_create: rows come from sales). -->
+    <!-- View strip: Live + Trash on soft_delete pages, with the create-table
+         trigger directly beside Trash. The trigger opens a floating overlay
+         dialog (desktop 65vw, auto height, max 90vh, overflow auto; full
+         width on narrow viewports); <details> keeps open/minimize working
+         with JS disabled too. -->
+    <div class="relative flex flex-wrap items-center gap-2 text-sm">
     <c> if (config->soft_delete) { </c>
-    <div class="mb-2 inline-flex text-sm border cat:border-gray-300 divide-x cat:divide-gray-300">
+    <div class="inline-flex border cat:border-gray-300 divide-x cat:divide-gray-300">
         <c> if (!config->no_live) { </c>
         <a href="<c> STR(md_path); </c>"
            title="Plain list of live rows"
            class="px-2 py-1.5 font-medium <c> if (!show_deleted) { </c>cat:bg-blue cat:text-gray-50<c> } else { </c>cat:text-gray-600 cat:hover:text-gray-700 cat:hover:bg-gray-300<c> } </c>">
-            Live</a>
+            Live
+        </a>
         <c> } </c>
         <a href="<c> STR(md_path); </c>?deleted=1"
            title="Soft-deleted rows - restore or leave them here"
            class="px-2 py-1.5 font-medium <c> if (show_deleted) { </c>cat:bg-red cat:text-gray-50<c> } else { </c>cat:text-gray-600 cat:hover:text-gray-700 cat:hover:bg-gray-300<c> } </c>">
-            Trash (<span data-trash-total><c> INT(trash_total); </c></span>)</a>
+            Trash (<span data-trash-total><c> INT(trash_total); </c></span>)
+        </a>
     </div>
     <c> } </c>
+    <c> if (!config->read_only && !config->no_create && !show_deleted) { </c>
+    <details class="md-create-shell" data-md-create-card>
+        <summary class="md-create-toggle p-1 inline-flex items-center gap-1 border cat:border-gray-300 cat:bg-gray-100 cat:text-gray-700 cat:hover:bg-gray-300 cursor-pointer font-medium"
+                 role="button" data-md-create-toggle
+                 aria-haspopup="dialog"
+                 aria-expanded="false"
+                 aria-controls="md-create-dialog-<c> STR(config->table); </c>"
+                 aria-label="<c> ESCAPED(tr("Open create form", "Open create form")); </c>">
+            <span aria-hidden="true">+</span>
+            <span><c> ESCAPED(tr("Add", "Add")); </c> <c> ESCAPED(tr(config->title, config->title)); </c></span>
+        </summary>
+        <form method="POST"
+              action="<c> STR(config->crud_path); </c>/create?redirect=<c> STR(md_path); </c>"
+              enctype="multipart/form-data"
+              data-md-kind="master"
+              data-md-scope="<c> STR(config->table); </c>"
+              data-md-op="create"
+              data-md-create-form="1"
+              id="md-create-dialog-<c> STR(config->table); </c>"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="md-create-title-<c> STR(config->table); </c>"
+              tabindex="-1"
+              class="md-create-dialog flex flex-col overflow-hidden">
+            <div class="shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b cat:border-gray-300 cat:bg-gray-200">
+                <h3 id="md-create-title-<c> STR(config->table); </c>" class="text-sm font-semibold cat:text-gray-700">
+                    <c> ESCAPED(tr("Add", "Add")); </c> <c> ESCAPED(tr(config->title, config->title)); </c>
+                </h3>
+                <button type="button" data-md-create-minimize
+                        title="<c> ESCAPED(tr("Minimize", "Minimize")); </c>"
+                        aria-label="<c> ESCAPED(tr("Minimize create form", "Minimize create form")); </c>"
+                        class="p-1 cat:text-gray-600 cat:hover:bg-gray-300">
+                    <span aria-hidden="true">&minus;</span>
+                </button>
+            </div>
+            <div class="flex-1 min-h-0 overflow-hidden grid grid-cols-1 grid-rows-2 md:grid-cols-2 md:grid-rows-1 gap-3 p-3">
+                <div class="flex flex-col gap-2 min-w-0 min-h-0 overflow-hidden">
+                    <div class="shrink-0 text-sm font-semibold uppercase tracking-wide cat:text-gray-500">
+                        <c> ESCAPED(tr("table_create.record_fields", "[diag] table_create.record_fields")); </c>
+                    </div>
+                    <div class="flex-1 min-h-0 overflow-y-auto pr-2 flex flex-col gap-3" data-md-create-fields>
+                    <c> 
+                    for (size_t cfrom_col = 0; cfrom_col < form_cols.count; ++cfrom_col) {
+                        const MD_Column *fw = form_cols.items[cfrom_col].col;
+                        const char *fw_val  = NULL;
+                        const char *fw_disp = NULL;
+                        MD_Option *fw_opt   = form_cols.items[cfrom_col].items;
+                        size_t fw_opt_count = form_cols.items[cfrom_col].count;
+                        int fw_fallback     = 0;
+                        int fw_always_none  = 1;
+
+                        const char *fw_form = NULL;
+                        const char *fw_cls  = "w-full px-2 py-2 text-base border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700";
+                        const char *fw_imglabel = "relative inline-flex items-center gap-1 px-2 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:hover:bg-gray-300 cat:text-gray-700 cursor-pointer";
+                    </c>
+                    <c> if (!md_col_computed(fw)) { </c>
+                        <c> if (md_col_composite(fw)) { </c>
+                        <div class="flex flex-col gap-2">
+                            <c>
+                            for (size_t cparent_child = 0;
+                                 cparent_child < form_cols.items[cfrom_col].col->subcol_count;
+                                 ++cparent_child) {
+                                fw = &form_cols.items[cfrom_col].col->subcols[cparent_child];
+                                if (md_col_computed(fw)) continue;
+                                fw_opt = fw->opt;
+                                fw_opt_count = fw->opt_count;
+                                fw_always_none = 0;
+                            </c>
+                            <div class="flex flex-col gap-1"
+                                data-md-field="<c> ESCAPED(fw->name != NULL ? fw->name : fw->label); </c>">
+                                <div class="flex items-center justify-between gap-2">
+                                    <label class="block text-xs cat:text-gray-600">
+                                        <c> ESCAPED(tr(fw->label, fw->label)); </c>
+                                    </label>
+                                    <span class="text-[10px] uppercase tracking-wide px-1 py-0.5 border cat:border-gray-300 cat:bg-gray-200 cat:text-gray-600"
+                                          data-md-field-required="<c> if (!md_col_nullable(fw)) { </c>1<c> } else { </c>0<c> } </c>">
+                                        <c>
+                                        if (!md_col_nullable(fw)) {
+                                            ESCAPED("Required");
+                                        } else { 
+                                            ESCAPED("Optional");
+                                        } </c>
+                                    </span>
+                                </div>
+                                    <c> 
+                                    switch (md_widget_kind(fw)) {
+                                    case MDW_IMG: {
+#                                       include "./md_w_img.h"
+                                    } break;
+                                    case MDW_FK: {
+#                                       include "./md_w_fk.h"
+                                    } break;
+                                    case MDW_CHOICES: {
+#                                       include "./md_w_choices.h"
+                                    } break;
+                                    case MDW_TEXTAREA: {
+#                                       include "./md_w_textarea.h"
+                                    } break;
+                                    case MDW_INPUT:
+                                    default: {
+#                                       include "./md_w_input.h"
+                                    } break;
+                                    } </c>
+                            </div>
+                            <c> } </c>
+                        </div>
+                        <c> } else { </c>
+                        <div class="flex flex-col gap-1" data-md-field="<c> ESCAPED(fw->name != NULL ? fw->name : fw->label); </c>">
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="block text-xs cat:text-gray-600">
+                                    <c> ESCAPED(tr(fw->label, fw->label)); </c>
+                                </label>
+                                <span class="text-[10px] uppercase tracking-wide px-1 py-0.5 border cat:border-gray-300 cat:bg-gray-200 cat:text-gray-600"
+                                      data-md-field-required="<c> if (!md_col_nullable(fw)) { </c>1<c> } else { </c>0<c> } </c>">
+                                    <c> if (!md_col_nullable(fw)) { </c>Required<c> } else { </c>Optional<c> } </c>
+                                </span>
+                            </div>
+                                <c> 
+                                switch (md_widget_kind(fw)) {
+                                case MDW_IMG: {
+#                                   include "./md_w_img.h"
+                                } break;
+                                case MDW_FK: {
+#                                   include "./md_w_fk.h"
+                                } break;
+                                case MDW_TEXTAREA: {
+#                                   include "./md_w_textarea.h"
+                                } break;
+                                case MDW_CHOICES: {
+#                                       include "./md_w_choices.h"
+                                } break;
+                                case MDW_INPUT:
+                                default: {
+#                                   include "./md_w_input.h"
+                                } break;
+                                } </c>
+                        </div>
+                        <c> }
+                        }
+                    }
+                    </c>
+                </div>
+                </div>
+                <div class="min-w-0 min-h-0 overflow-hidden border-t md:border-t-0 md:border-l cat:border-gray-300 pt-2 md:pt-0 md:pl-3 flex flex-col gap-2" data-md-create-helper>
+                    <div class="shrink-0 text-sm font-semibold uppercase tracking-wide cat:text-gray-500">
+                        <c> ESCAPED(tr("Auto Complete", "Auto Complete")); </c>
+                    </div>
+                    <div class="shrink-0 text-sm cat:text-gray-500 border cat:border-gray-300 cat:bg-gray-200 p-2"
+                         data-md-helper-empty>
+                        <c> ESCAPED(tr("Select a field to see suggestions and helpers.", "Select a field to see suggestions and helpers.")); </c>
+                    </div>
+                    <c> 
+                    for (size_t chp_i = 0; chp_i < form_cols.count; ++chp_i) {
+                        const MD_Column *hc = form_cols.items[chp_i].col;
+                        if (md_col_computed(hc)) continue;
+                        int hc_has_items = form_cols.items[chp_i].items != NULL;
+                        if (md_col_composite(hc)) {
+                            for (size_t hsp = 0; hsp < hc->subcol_count; ++hsp) {
+                                const MD_Column *hp_col = &hc->subcols[hsp];
+                                if (md_col_computed(hp_col)) continue;
+                                const char *hp_name = hp_col->name != NULL ? hp_col->name : hp_col->label;
+                                const MD_Option *hp_opt = hp_col->opt;
+                                size_t hp_opt_count = hp_col->opt_count;
+                                int hp_always_none = 0;
+#                               include "./md_create_helper.h"
+                            }
+                        } else {
+                            const MD_Column *hp_col = hc;
+                            const char *hp_name = hp_col->name != NULL ? hp_col->name : hp_col->label;
+                            const MD_Option *hp_opt = hc_has_items ? form_cols.items[chp_i].items : hc->opt;
+                            size_t hp_opt_count = hc_has_items ? form_cols.items[chp_i].count : hc->opt_count;
+                            int hp_always_none = 1;
+#                           include "./md_create_helper.h"
+                        }     
+                    } </c>
+                </div>
+            </div>
+            <div class="shrink-0 flex items-center gap-2 justify-end p-2 border-t cat:border-gray-300">
+                <button type="submit"
+                        class="px-3 py-1.5 text-sm cat:bg-gray-300 cat:hover:bg-gray-300/30 text-sky-900 hover:text-sky-950 dark:text-sky-200 hover:dark:text-sky-700 border-b-3 border-b-sky-200 hover:border-b-sky-700 font-medium">
+                    Confirm
+                </button>
+                <button type="reset"
+                        class="px-3 py-1.5 text-sm cat:bg-gray-300 cat:hover:bg-gray-300/30 text-orange-900 hover:text-orange-950 dark:text-orange-200 hover:dark:text-orange-700 border-b-3 border-b-orange-200 hover:border-b-orange-700">
+                    Discard
+                </button>
+            </div>
+        </form>
+    </details>
+    <c> } </c>
+    </div>
     <!-- The per-column filter row lives inside the table's header row;
          its inputs post into this empty anchor form via the form
          attribute. -->
@@ -77,110 +320,7 @@
     <c> if (config->toolbar_html != NULL && config->toolbar_html[0] != '\0') { </c>
     <c> OUT(config->toolbar_html, strlen(config->toolbar_html)); </c>
     <c> } </c>
-    <c> if (!config->read_only && !config->no_create && !show_deleted) { </c>
-    <form method="POST"
-          action="<c> STR(config->crud_path); </c>/create?redirect=<c> STR(md_path); </c>"
-          enctype="multipart/form-data"
-          data-md-kind="master"
-          data-md-scope="<c> STR(config->table); </c>"
-          data-md-op="create"
-          class="mb-3 p-2 cat:bg-gray-100 border cat:border-gray-300">
-        <h3 class="text-sm font-semibold cat:text-gray-700 mb-3">
-            <c> ESCAPED(tr("Add", "Add")); </c> <c> ESCAPED(tr(config->title, config->title)); </c>
-        </h3>
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <c> for (size_t cfrom_col = 0; cfrom_col < form_cols.count; ++cfrom_col) {
-                const MD_Column *fw = form_cols.items[cfrom_col].col;
-                const char *fw_val  = NULL;
-                const char *fw_disp = NULL;
-                MD_Option *fw_opt   = form_cols.items[cfrom_col].items;
-                size_t fw_opt_count = form_cols.items[cfrom_col].count;
-                int fw_fallback     = 0;
-                int fw_always_none  = 1;
-
-                const char *fw_form     = NULL;
-                const char *fw_cls      = "w-full px-0.5 py-1.5 border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700";
-                const char *fw_imglabel = "relative inline-flex items-center gap-1 px-2 py-1 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:hover:bg-gray-300 cat:text-gray-700 cursor-pointer";
-            </c>
-            <c> if (!md_col_computed(fw)) { </c>
-                <c> if (md_col_composite(fw)) { </c>
-                <div class="flex flex-col gap-2">
-                    <c>
-                    for (size_t cparent_child = 0;
-                         cparent_child < form_cols.items[cfrom_col].col->subcol_count;
-                         ++cparent_child) {
-                        fw = &form_cols.items[cfrom_col].col->subcols[cparent_child];
-                        fw_opt = fw->opt;
-                        fw_opt_count = fw->opt_count;
-                        fw_always_none = 0;
-                    </c>
-                    <div>
-                        <label class="block text-sm cat:text-gray-500 mb-1">
-                            <c> ESCAPED(tr(fw->label, fw->label)); </c>
-                        </label>
-                            <c> 
-                            switch (md_widget_kind(fw)) {
-                            case MDW_IMG: {
-#                               include "./md_w_img.h"
-                            } break;
-                            case MDW_FK: {
-#                               include "./md_w_fk.h"
-                            } break;
-                            case MDW_CHOICES: {
-#                               include "./md_w_choices.h"
-                            } break;
-                            case MDW_TEXTAREA:
-                            case MDW_INPUT:
-                            default: {
-#                               include "./md_w_input.h"
-                            } break;
-                            } </c>
-                    </div>
-                    <c> } </c>
-                </div>
-                <c> } else { </c>
-                <div>
-                    <label class="block text-sm cat:text-gray-600 mb-1">
-                        <c> ESCAPED(tr(fw->label, fw->label)); </c>
-                    </label>
-                        <c> 
-                        switch (md_widget_kind(fw)) {
-                        case MDW_IMG: {
-#                           include "./md_w_img.h"
-                        } break;
-                        case MDW_FK: {
-#                           include "./md_w_fk.h"
-                        } break;
-                        case MDW_TEXTAREA: {
-#                           include "./md_w_textarea.h"
-                        } break;
-                        case MDW_CHOICES: {
-#                               include "./md_w_choices.h"
-                        } break;
-                        case MDW_INPUT:
-                        default: {
-#                           include "./md_w_input.h"
-                        } break;
-                        } </c>
-                </div>
-                <c> }
-                }
-            }
-            </c>
-        </div>
-        <div class="flex items-center gap-3 justify-end">
-            <button type="submit"
-                    class="cat:bg-gray-300 cat:hover:bg-gray-300/30 text-sky-900 hover:text-sky-950 dark:text-sky-200 hover:dark:text-sky-700 border-b-3 border-b-sky-200 hover:border-b-sky-700 mt-1 px-1 py-0.5 font-medium">
-                Confirm
-            </button>
-            <button type="reset"
-                    class="cat:bg-gray-300 cat:hover:bg-gray-300/30 text-orange-900 hover:text-orange-950 dark:text-orange-200 hover:dark:text-orange-700 border-b-3 border-b-orange-200 hover:border-b-orange-700 mt-1 px-1 py-0.5">
-                Discard
-            </button>
-        </div>
-    </form>
-    <c> }
-    } </c>
+    <c> } </c>
 
 <c> if (fragment) { </c>
 <div id="pg-frag">

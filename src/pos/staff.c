@@ -13,7 +13,7 @@ static const Sql_Fields stf_fields = SQL_FIELDS_INIT(
     { "user_id",            FLD_OPT|SQLF_NULL_EMPTY },
     { "org_unit_id",        FLD_OPT|SQLF_NULL_EMPTY },
     { "staff_type_dict_id", FLD_OPT|SQLF_NULL_EMPTY },
-    { "hire_date",          FLD_OPT|SQLF_NULL_EMPTY },
+    { "hire_date",          FLD_OPT|FLD_DATE|SQLF_NULL_EMPTY },
     { "salary",             FLD_OPT|SQLF_NULL_EMPTY },
 );
 

@@ -1,9 +1,54 @@
+<c>
+int fw_choice_count = 0;
+for (size_t o = 0; fw->choices != NULL && fw->choices[o] != NULL; ++o) {
+    ++fw_choice_count;
+}
+</c>
+<c> if (md_col_checkbox(fw)) {
+    const char *fw_on = fw_choice_count >= 2
+        ? fw->choices[fw_choice_count - 1]
+        : (fw_choice_count > 0 ? fw->choices[0] : "1");
+    const char *fw_off = fw_choice_count >= 2 ? fw->choices[0] : "";
+    int fw_checked = fw_val != NULL && strcmp(fw_val, fw_on) == 0;
+</c>
+<label class="inline-flex items-center gap-1 p-1 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700 cursor-pointer">
+    <input<c> if (fw_form != NULL && fw_form[0] != '\0') { </c> form="<c> ESCAPED(fw_form); </c>"<c> } </c>
+           type="checkbox"
+           name="<c> ESCAPED(fw->name); </c>"
+           value="<c> ESCAPED(fw_on); </c>"
+           data-md-checkbox="1"
+           <c> if (fw_checked) { </c>checked<c> } </c>
+           aria-label="<c> ESCAPED(tr(fw->label, fw->label)); </c>">
+    <span><c> ESCAPED(tr(fw->label, fw->label)); </c></span>
+</label>
+<c> if (fw_off[0] != '\0') { </c>
+<input<c> if (fw_form != NULL && fw_form[0] != '\0') { </c> form="<c> ESCAPED(fw_form); </c>"<c> } </c>
+       type="hidden" name="<c> ESCAPED(fw->name); </c>" value="<c> ESCAPED(fw_off); </c>"
+       data-md-checkbox-off="1">
+<c> } </c>
+<c> } else if (md_col_radio(fw)) { </c>
+<div class="flex flex-wrap gap-1" role="radiogroup" data-md-choice-kind="radio">
+    <c> for (size_t o = 0; fw->choices != NULL && fw->choices[o] != NULL; ++o) { </c>
+    <label class="inline-flex items-center gap-1 p-1 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700 cursor-pointer">
+        <input<c> if (fw_form != NULL && fw_form[0] != '\0') { </c> form="<c> ESCAPED(fw_form); </c>"<c> } </c>
+               type="radio"
+               name="<c> ESCAPED(fw->name); </c>"
+               value="<c> ESCAPED(fw->choices[o]); </c>"
+               <c> if (o == 0 && !md_col_nullable(fw)) { </c>required<c> } </c>
+               <c> if (fw_val != NULL && strcmp(fw_val, fw->choices[o]) == 0) { </c>checked<c> } </c>>
+        <span><c> ESCAPED(fw->choices[o]); </c></span>
+    </label>
+    <c> } </c>
+</div>
+<c> } else { </c>
 <select<c> if (fw_form != NULL && fw_form[0] != '\0') { </c> form="<c> ESCAPED(fw_form); </c>"<c> } </c> name="<c> ESCAPED(fw->name); </c>"
+        <c> if (!md_col_nullable(fw)) { </c>required<c> } </c>
         class="<c> ESCAPED(fw_cls); </c>">
     <c> for (size_t o = 0; fw->choices != NULL && fw->choices[o] != NULL; ++o) { </c>
-    <option value="<c> STR(fw->choices[o]); </c>"
+    <option value="<c> ESCAPED(fw->choices[o]); </c>"
             <c> if (fw_val != NULL && strcmp(fw_val, fw->choices[o]) == 0) { </c>selected<c> } </c>>
         <c> ESCAPED(fw->choices[o]); </c>
     </option>
     <c> } </c>
 </select>
+<c> } </c>

@@ -234,6 +234,30 @@ html.sidebar-collapsed #sidebar .user-card:hover .sidebar-tooltip {
     opacity: 1;
 }
 
+main {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ctp-surface1) transparent;
+}
+
+main::-webkit-scrollbar {
+    width: 8px;
+}
+
+main::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+main::-webkit-scrollbar-thumb {
+    background-color: var(--ctp-surface1);
+    border-radius: 0;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+
+main::-webkit-scrollbar-thumb:hover {
+    background-color: var(--ctp-overlay0);
+}
+
 .nav-link {
     display: flex;
     align-items: center;
@@ -260,30 +284,6 @@ html.sidebar-collapsed #sidebar .user-card:hover .sidebar-tooltip {
 
 .nav-label {
     transition: opacity 0.15s ease, width 0.15s ease;
-}
-
-main {
-    scrollbar-width: thin;
-    scrollbar-color: var(--ctp-surface1) transparent;
-}
-
-main::-webkit-scrollbar {
-    width: 8px;
-}
-
-main::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-main::-webkit-scrollbar-thumb {
-    background-color: var(--ctp-surface1);
-    border-radius: 0;
-    border: 2px solid transparent;
-    background-clip: content-box;
-}
-
-main::-webkit-scrollbar-thumb:hover {
-    background-color: var(--ctp-overlay0);
 }
 
 /* ===== Mobile overlay sidebar (viewport < 768px, matches Tailwind md) ===== */
@@ -469,3 +469,149 @@ main::-webkit-scrollbar-thumb:hover {
     }
 }
 
+
+
+/* Create-table popup card (compact, radius 0, auto height). */
+.md-create-toggle {
+    list-style: none;
+}
+.md-create-toggle::-webkit-details-marker {
+    display: none;
+}
+.md-create-popup {
+    margin: 0;
+    border-radius: 0;
+}
+
+/* Fuzzy-find menu shared by COL_TYPE_INPUT_SELECT inputs/selects. */
+.md-fuzzy-menu {
+    position: absolute;
+    z-index: 60;
+    margin: 0;
+    max-height: 16rem;
+    overflow-y: auto;
+    background: var(--ctp-gray-100);
+    border: 1px solid var(--ctp-gray-300);
+    border-radius: 0;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+}
+.md-fuzzy-item {
+    display: block;
+    width: 100%;
+    padding: 0.25rem 0.375rem;
+    text-align: left;
+    font-size: 0.75rem;
+    color: var(--ctp-gray-700);
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--ctp-gray-300);
+    border-radius: 0;
+    cursor: pointer;
+}
+.md-fuzzy-item:last-child {
+    border-bottom: 0;
+}
+.md-fuzzy-item:hover,
+.md-fuzzy-item.md-fuzzy-active {
+    background: var(--ctp-gray-300);
+}
+.md-fuzzy-item mark {
+    background: transparent;
+    color: var(--ctp-blue);
+    font-weight: 600;
+}
+
+/* ===== Master create overlay ========================================= */
+/* <details>/<summary> is the no-JS trigger; when open the dialog floats
+   above the page (desktop 65vw, auto height, max 90vh, own scroll). */
+.md-create-shell > summary {
+    list-style: none;
+}
+.md-create-shell > summary::-webkit-details-marker {
+    display: none;
+}
+.md-create-shell:not([open]) .md-create-dialog {
+    display: none;
+}
+.md-create-shell[open] .md-create-dialog {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 65vw;
+    height: 85vh;
+    max-height: 90vh;
+    overflow: hidden;
+    margin: 0;
+    border: 1px solid var(--ctp-gray-300);
+    border-radius: 0;
+    background: var(--ctp-gray-50);
+    color: var(--ctp-gray-700);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    z-index: 110;
+}
+@media (max-width: 767.98px) {
+    .md-create-shell[open] .md-create-dialog {
+        left: 0;
+        top: 0;
+        transform: none;
+        width: 100vw;
+        max-width: 100vw;
+        height: 100vh;
+        max-height: 100vh;
+        overflow: hidden;
+    }
+}
+.md-create-dialog input,
+.md-create-dialog select,
+.md-create-dialog textarea,
+.md-create-dialog button {
+    border-radius: 0;
+}
+.md-create-dialog [data-md-helper-item].hidden,
+.md-create-dialog [data-md-helper-empty].hidden {
+    display: none;
+}
+
+/* Right-hand helper preview: keep the image inside its panel. */
+.md-helper-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-width: 100%;
+    max-height: 22rem;
+    overflow: hidden;
+    padding: 0.25rem;
+}
+.md-helper-img {
+    max-width: 100%;
+    max-height: 20rem;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+}
+.md-helper-img.hidden {
+    display: none;
+}
+
+/* Recommendation/option lists in the helper pane. */
+.md-rec-item {
+    cursor: pointer;
+}
+.md-rec-item.md-rec-active,
+.md-rec-item:focus-visible {
+    background: var(--ctp-gray-300);
+    outline: 1px solid var(--ctp-gray-500);
+    outline-offset: -1px;
+}
+.md-rec-item.md-rec-selected,
+.md-rec-item[aria-selected="true"] {
+    background: var(--ctp-gray-300);
+    font-weight: 600;
+}
+.md-rec-item.hidden {
+    display: none;
+}

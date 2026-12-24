@@ -40,8 +40,8 @@ MD_Columns md_alerts_columns = MD_COLS_INIT(
     MD_FK("order_id", "Order", "orders", "order_number", COL_TYPE_FK_SELECT | MD_COL_NULLABLE),
     MD_FIELD("alert_type", "Type", COL_TYPE_TEXT),
     MD_STACK("Status",
-        MD_CHOICE("is_seen", "Seen", ((const char*[]){"0", "1", NULL}), COL_TYPE_TEXT),
-        MD_CHOICE("is_sent", "Sent", ((const char*[]){"0", "1", NULL}), COL_TYPE_TEXT)
+        MD_CHOICE("is_seen", "Seen", ((const char*[]){"0", "1", NULL}), COL_TYPE_TEXT | MD_COL_CHECKBOX),
+        MD_CHOICE("is_sent", "Sent", ((const char*[]){"0", "1", NULL}), COL_TYPE_TEXT | MD_COL_CHECKBOX)
     ),
     MD_FIELD("raw_payload", "Payload", COL_TYPE_TEXTAREA),
 );

@@ -5,4 +5,5 @@
     } </c>
     name="<c> ESCAPED(fw->name); </c>"
     rows="1"
+    <c> if (!md_col_nullable(fw)) { </c>required<c> } </c>
     class="<c> ESCAPED(fw_cls); </c>"><c> if (fw_val != NULL) { ESCAPED(fw_val); } </c></textarea>

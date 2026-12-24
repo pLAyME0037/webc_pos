@@ -1,9 +1,9 @@
 <div class="flex items-center gap-2">
     <c> if (img[0] != '\0') { </c>
     <img src="<c> ESCAPED(img); </c>" alt="" loading="lazy"
-         class="h-10 w-10 rounded-full object-cover shrink-0 <c> STR(ring); </c>">
+         class="h-10 w-10 object-cover shrink-0 <c> STR(ring); </c>">
     <c> } else { </c>
-    <span class="h-10 w-10 rounded-full shrink-0 inline-flex items-center justify-center text-sm font-semibold cat:bg-gray-400 cat:text-gray-600 <c> STR(ring); </c>">
+    <span class="h-10 w-10 shrink-0 inline-flex items-center justify-center text-sm font-semibold cat:bg-gray-400 cat:text-gray-600 <c> STR(ring); </c>">
         <c>
         if (initial[0] != '\0') {
             ESCAPED(initial);

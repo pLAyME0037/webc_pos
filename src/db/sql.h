@@ -121,8 +121,12 @@ typedef enum {
 #define SQLF_KIND_MASK 0x07u
 #undef FLD_OPT
 #undef FLD_NONEMPTY
+#undef FLD_DATE
+#undef FLD_TIME
 #define FLD_OPT        (1u << 3)
 #define FLD_NONEMPTY   (1u << 4)
+#define FLD_DATE       (1u << 5) /* non-empty value must be YYYY-MM-DD */
+#define FLD_TIME       (1u << 6) /* non-empty value must be HH:MM (24h) */
 
 typedef struct {
     const char   *name;   // form key + error label
@@ -139,6 +143,97 @@ typedef struct {
     .count = sizeof((const Sql_Field[]) { __VA_ARGS__ }) / sizeof(Sql_Field), \
 }
 #define SQL_FIELDS(...) ((Sql_Fields) SQL_FIELDS_INIT(__VA_ARGS__))
+
+/* Strict form-value checks shared by SERVE_CREATE/SERVE_UPDATE. Empty
+ * optional values are the caller's concern; these only reject malformed
+ * non-empty input (400, never a 500 from the driver). Date is the canonical
+ * YYYY-MM-DD with a real calendar day; time accepts canonical 24h HH:MM or
+ * 12h H:MM / HH:MM AM/PM (canonicalized by the browser helper to HH:MM). */
+static inline bool sql_digits_at(String_View sv, size_t at, size_t n, int *out) {
+    if (at + n > sv.count) return false;
+    int v = 0;
+    for (size_t i = 0; i < n; ++i) {
+        char c = sv.data[at + i];
+        if (c < '0' || c > '9') return false;
+        v = v * 10 + (c - '0');
+    }
+    if (out) *out = v;
+    return true;
+}
+
+static inline bool sql_valid_date(String_View sv) {
+    if (sv.count != 10 || sv.data[4] != '-' || sv.data[7] != '-') return false;
+    int y = 0, m = 0, d = 0;
+    if (!sql_digits_at(sv, 0, 4, &y)
+        || !sql_digits_at(sv, 5, 2, &m)
+        || !sql_digits_at(sv, 8, 2, &d)) return false;
+    if (y < 1 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+    static const int mdays[] = {31,28,31,30,31,30,31,31,30,31,30,31};
+    int maxd = mdays[m - 1];
+    if (m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)) maxd = 29;
+    return d <= maxd;
+}
+
+// Parse 24h HH:MM or 12h H:MM / HH:MM AM/PM into canonical 24h "HH:MM".
+static inline bool sql_canonical_time(String_View sv, char out[6]) {
+    while (sv.count > 0 && (sv.data[0] == ' ' || sv.data[0] == '\t')) {
+        ++sv.data; --sv.count;
+    }
+    while (sv.count > 0 && (sv.data[sv.count - 1] == ' '
+                            || sv.data[sv.count - 1] == '\t')) {
+        --sv.count;
+    }
+    if (sv.count == 0) return false;
+    bool ampm = false;
+    bool is_pm = false;
+    size_t end = sv.count;
+    for (size_t i = 0; i < sv.count; ++i) {
+        if (sv.data[i] == ' ') {
+            size_t rest = sv.count - i - 1;
+            if (rest == 2
+                && (sv.data[i + 1] == 'A' || sv.data[i + 1] == 'a'
+                    || sv.data[i + 1] == 'P' || sv.data[i + 1] == 'p')
+                && (sv.data[i + 2] == 'M' || sv.data[i + 2] == 'm')) {
+                ampm = true;
+                is_pm = (sv.data[i + 1] == 'P' || sv.data[i + 1] == 'p');
+                end = i;
+                break;
+            }
+            return false;
+        }
+    }
+    size_t colon = 0;
+    for (size_t i = 0; i < end; ++i) {
+        if (sv.data[i] == ':') {
+            if (colon != 0) return false;
+            colon = i;
+        }
+    }
+    if (colon == 0 || colon + 1 >= end) return false;
+    size_t hlen = colon;
+    size_t mlen = end - colon - 1;
+    if (mlen != 2) return false;
+    if (hlen < 1 || hlen > 2) return false;
+    int h = 0, m = 0;
+    if (!sql_digits_at(sv, 0, hlen, &h)
+        || !sql_digits_at(sv, colon + 1, 2, &m)) return false;
+    if (m < 0 || m > 59) return false;
+    if (ampm) {
+        if (h < 1 || h > 12) return false;
+        if (is_pm && h != 12) h += 12;
+        else if (!is_pm && h == 12) h = 0;
+    } else if (h < 0 || h > 23) {
+        return false;
+    }
+    out[0] = (char) ('0' + h / 10);
+    out[1] = (char) ('0' + h % 10);
+    out[2] = ':';
+    out[3] = (char) ('0' + m / 10);
+    out[4] = (char) ('0' + m % 10);
+    out[5] = '\0';
+    return true;
+}
+
 
 static inline sql_val sql_field_val(const Sql_Field *f, String_View sv) {
    switch ((Sql_Fld_Kind) (f->flags & SQLF_KIND_MASK)) {

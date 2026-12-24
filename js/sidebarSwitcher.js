@@ -1,5 +1,6 @@
 window.SidebarManager = {
     storageKey: 'sidebar_collapsed',
+    scrollKey: 'sidebar_scroll_v1',
 
     // 1. Get current collapsed state
     isCollapsed() {
@@ -64,17 +65,49 @@ window.SidebarManager = {
         return activeLink;
     },
 
-    // 5. Scroll active link into view
+    // 5a. Cache the sidebar + nav scroll offsets
+    saveScroll() {
+        const aside = document.getElementById('sidebar');
+        const nav = aside ? aside.querySelector('nav') : null;
+        if (!aside && !nav) return;
+        try {
+            sessionStorage.setItem(this.scrollKey, JSON.stringify({
+                aside: aside ? (aside.scrollTop || 0) : 0,
+                nav: nav ? (nav.scrollTop || 0) : 0
+            }));
+        } catch (e) {}
+    },
+
+    restoreScroll() {
+        let saved = null;
+        try { saved = JSON.parse(sessionStorage.getItem(this.scrollKey) || 'null'); }
+        catch (e) { saved = null; }
+        if (!saved) return false;
+        const aside = document.getElementById('sidebar');
+        const nav = aside ? aside.querySelector('nav') : null;
+        if (aside) aside.scrollTop = saved.aside || 0;
+        if (nav) nav.scrollTop = saved.nav || 0;
+        return true;
+    },
+
+    // 5. Scroll active link into view instantly (fallback when no cache yet)
     scrollToActive(activeElement) {
         const target = activeElement || document.querySelector('#sidebar a.active');
-
-        // Only scroll if sidebar is expanded and active element exists
-        if (target && !this.isCollapsed()) {
-            target.scrollIntoView({
-                behavior: 'smooth',
-                block: 'nearest',
-                inline: 'nearest'
-            });
+        if (!target || this.isCollapsed()) return;
+        const nav = target.closest('nav');
+        if (nav && nav.scrollHeight > nav.clientHeight) {
+            const tr = target.getBoundingClientRect();
+            const nr = nav.getBoundingClientRect();
+            if (tr.top < nr.top) nav.scrollTop -= (nr.top - tr.top);
+            else if (tr.bottom > nr.bottom) nav.scrollTop += (tr.bottom - nr.bottom);
+            return;
+        }
+        const aside = document.getElementById('sidebar');
+        if (aside && aside.scrollHeight > aside.clientHeight) {
+            const tr = target.getBoundingClientRect();
+            const ar = aside.getBoundingClientRect();
+            if (tr.top < ar.top) aside.scrollTop -= (ar.top - tr.top);
+            else if (tr.bottom > ar.bottom) aside.scrollTop += (tr.bottom - ar.bottom);
         }
     },
 
@@ -101,12 +134,28 @@ window.SidebarManager = {
         // Sync state
         this.setCollapsed(this.isCollapsed());
 
-        // Highlight & scroll to active item
+        // Restore cached sidebar position instantly; only scroll the
+        // active link when this tab has no cached position yet.
+        const hadScroll = this.restoreScroll();
         const active = this.updateActiveLink();
-        this.scrollToActive(active);
+        if (!hadScroll) this.scrollToActive(active);
+        this.saveScroll();
 
         // Position tooltips
         this.positionTooltips();
+
+        // Keep the position cached across route changes.
+        const aside = document.getElementById('sidebar');
+        const nav = aside ? aside.querySelector('nav') : null;
+        if (aside) aside.addEventListener('scroll', () => this.saveScroll(), { passive: true });
+        if (nav) nav.addEventListener('scroll', () => this.saveScroll(), { passive: true });
+        window.addEventListener('pagehide', () => this.saveScroll());
+        window.addEventListener('beforeunload', () => this.saveScroll());
+        document.addEventListener('click', (e) => {
+            if (e.target && e.target.closest && e.target.closest('#sidebar a[href]')) {
+                this.saveScroll();
+            }
+        }, true);
 
         // Bind toggle buttons (any element with data-sidebar-toggle)
         document.querySelectorAll('[data-sidebar-toggle]').forEach((btn) => {

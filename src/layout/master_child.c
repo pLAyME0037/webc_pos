@@ -506,7 +506,7 @@ static void md_col_load_options(db_t *db, MD_Column *col,
         }
         return;
     }
-    if (md_col_fk_cascade(col)) return;
+    if (md_col_fk_cascade(col) && md_col_type(col) != COL_TYPE_INPUT_SELECT) return;
     bool two_col = true;
     char *sql = NULL;
     if (md_col_type(col) == COL_TYPE_INPUT_SELECT && col->choices != NULL) {
@@ -1334,6 +1334,8 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                         size_t slot = md_col_slot(config->cols.items, ci) + p;
                         if (md_col_type(scol) == COL_TYPE_DATE) {
                             r->disp[slot] = (char *)md_date_human(r->values[slot]);
+                        } else if (md_col_type(scol) == COL_TYPE_TIME) {
+                            r->disp[slot] = (char *)md_time_input(r->values[slot]);
                         } else if (md_id_backed(scol)) {
                             r->disp[slot] = (char *)md_fk_display(db, scol, r->values[slot]);
                         }
@@ -1343,6 +1345,8 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                 size_t slot = md_col_slot(config->cols.items, ci);
                 if (md_col_type(col) == COL_TYPE_DATE) {
                     r->disp[slot] = (char *)md_date_human(r->values[slot]);
+                } else if (md_col_type(col) == COL_TYPE_TIME) {
+                    r->disp[slot] = (char *)md_time_input(r->values[slot]);
                 } else {
                     r->disp[slot] = (char *)md_fk_display(db, col, r->values[slot]);
                 }
@@ -1359,6 +1363,8 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                                 size_t slot = md_col_slot(ct->cols.items, cci) + p;
                                 if (md_col_type(scol) == COL_TYPE_DATE) {
                                     cr->items[cj].disp[slot] = (char *)md_date_human(cr->items[cj].values[slot]);
+                                } else if (md_col_type(scol) == COL_TYPE_TIME) {
+                                    cr->items[cj].disp[slot] = (char *)md_time_input(cr->items[cj].values[slot]);
                                 } else if (md_id_backed(scol)) {
                                     cr->items[cj].disp[slot] = (char *)md_fk_display(db, scol, cr->items[cj].values[slot]);
                                 }
@@ -1368,6 +1374,8 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                         size_t slot = md_col_slot(ct->cols.items, cci);
                         if (md_col_type(col) == COL_TYPE_DATE) {
                             cr->items[cj].disp[slot] = (char *)md_date_human(cr->items[cj].values[slot]);
+                        } else if (md_col_type(col) == COL_TYPE_TIME) {
+                            cr->items[cj].disp[slot] = (char *)md_time_input(cr->items[cj].values[slot]);
                         } else {
                             cr->items[cj].disp[slot] = (char *)md_fk_display(db, col, cr->items[cj].values[slot]);
                         }

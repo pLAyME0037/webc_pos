@@ -6,6 +6,8 @@
     <title>Example WebC Site - <c> ESCAPED(PAGE_TITLE); </c></title>
     <link href="/css/output.css" rel="stylesheet">
     <script src="/js/sidebarSwitcher.js"></script>
+    <script src="/js/ScrollRestorer.js"></script>
+    <script src="/js/MdFuzzy.js"></script>
     <script>
     (function () {
         const isCollapsed = localStorage.getItem('sidebar_collapsed') === 'true';

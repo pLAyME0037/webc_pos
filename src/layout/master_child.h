@@ -24,6 +24,7 @@ typedef enum {
     COL_TYPE_TEXT,
     COL_TYPE_NUM,
     COL_TYPE_DATE,
+    COL_TYPE_TIME,
     COL_TYPE_TEXTAREA,
     COL_TYPE_FK_SELECT,
     COL_TYPE_INPUT_SELECT,
@@ -31,15 +32,17 @@ typedef enum {
     COL_TYPE_COMPOSITE,
 } Col_Type;
 
-/* One bitmask per column: the kind lives in the low 3 bits, the rest are
- * independent booleans. */
-#define MD_COL_TYPE_BITS  3
+/* One bitmask per column: the kind lives in the low 4 bits (9 kinds),
+ * the rest are independent booleans. */
+#define MD_COL_TYPE_BITS  4
 #define MD_COL_TYPE_MASK  ((1u << MD_COL_TYPE_BITS) - 1)
-#define MD_COL_NULLABLE   (1u << 3)
-#define MD_COL_FK_CASCADE (1u << 4) /* leaf of a parent-scoped cascade */
-#define MD_COL_HIDDEN     (1u << 5) /* never a query box */
-#define MD_COL_COMPUTED   (1u << 6) /* display-only; no form input */
-#define MD_COL_FORM_ONLY  (1u << 7) /* form input only; no table cell/box */
+#define MD_COL_NULLABLE   (1u << 4)
+#define MD_COL_FK_CASCADE (1u << 5) /* leaf of a parent-scoped cascade */
+#define MD_COL_HIDDEN     (1u << 6) /* never a query box */
+#define MD_COL_COMPUTED   (1u << 7) /* display-only; no form input */
+#define MD_COL_FORM_ONLY  (1u << 8) /* form input only; no table cell/box */
+#define MD_COL_RADIO      (1u << 9) /* fixed choices[] render as radio group */
+#define MD_COL_CHECKBOX   (1u << 10) /* binary choices[] render as checkbox */
 
 /* One hop up an FK parent chain (village > commune > district > province).
  * The engine joins generically from the metadata, so no entity names live
@@ -96,6 +99,12 @@ static inline int md_col_computed(const MD_Column *c) {
 static inline int md_col_form_only(const MD_Column *c) {
     return (c->flags & MD_COL_FORM_ONLY) != 0;
 }
+static inline int md_col_radio(const MD_Column *c) {
+    return (c->flags & MD_COL_RADIO) != 0;
+}
+static inline int md_col_checkbox(const MD_Column *c) {
+    return (c->flags & MD_COL_CHECKBOX) != 0;
+}
 static inline int md_col_composite(const MD_Column *c) {
     return c->subcols != NULL && c->subcol_count > 0;
 }
@@ -112,7 +121,7 @@ typedef enum {
     MDW_FK,       /* COL_TYPE_FK_SELECT, or INPUT_SELECT bound to a table */
     MDW_CHOICES,  /* fixed choices[] string list */
     MDW_TEXTAREA,
-    MDW_INPUT,    /* generic text/number/date <input> (the fallthrough) */
+    MDW_INPUT,    /* generic text/number/date/time <input> (the fallthrough) */
 } MD_Widget;
 
 static inline MD_Widget md_widget_kind(const MD_Column *c) {
@@ -203,8 +212,7 @@ typedef enum {
 static inline MD_QueryBox md_query_box_kind(const MD_Column *c) {
     Col_Type t = md_col_type(c);
     if (t == COL_TYPE_FK_SELECT && !md_col_fk_cascade(c)) return MDQ_SELECT;
-    if (t == COL_TYPE_INPUT_SELECT && !md_col_fk_cascade(c) &&
-        c->name != NULL) return MDQ_DATALIST;
+    if (t == COL_TYPE_INPUT_SELECT && c->name != NULL) return MDQ_DATALIST;
     return MDQ_TEXT;
 }
 

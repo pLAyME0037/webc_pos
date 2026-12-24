@@ -20,4 +20,7 @@ const char *md_date_human(const char *iso);
 /* ISO stamp -> "YYYY-MM-DD" for <input type="date"> prefills. */
 const char *md_date_input(const char *iso);
 
+/* Stored time -> canonical 24h "HH:MM" for <input type="time"> prefills. */
+const char *md_time_input(const char *time_str);
+
 #endif // !HELPER_CELLS_H_

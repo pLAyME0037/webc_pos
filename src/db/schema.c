@@ -222,10 +222,10 @@ static bool expand_bare_token(const Sql_Driver *drv,
     if (tok_eq(name, nlen, "FULLNAME_GEN")) {
         if (is_mysql) {
             sb_append_cstr(out,
-                "VARCHAR(255) GENERATED ALWAYS AS (TRIM(CONCAT(first_name, ' ', last_name))) STORED");
+                "VARCHAR(255) GENERATED ALWAYS AS (TRIM(CONCAT(last_name, ' ', first_name))) STORED");
         } else if (is_pg) {
             sb_append_cstr(out,
-                "TEXT GENERATED ALWAYS AS (TRIM(first_name || ' ' || last_name)) STORED");
+                "TEXT GENERATED ALWAYS AS (TRIM(last_name || ' ' || first_name)) STORED");
         } else {
             sb_append_cstr(out,
                 "TEXT GENERATED ALWAYS AS (TRIM(first_name || ' ' || last_name)) VIRTUAL");

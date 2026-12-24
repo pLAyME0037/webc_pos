@@ -93,23 +93,25 @@ function iuCompress(file) {
 
 function iuBuildModal(state) {
     const m = document.createElement('div');
-    m.className = 'fixed inset-0 z-50 hidden';
+    m.className = 'fixed inset-0 hidden';
+    m.setAttribute('data-iu-modal', '1');
+    m.style.zIndex = '10000';
     m.innerHTML =
       '<div class="absolute inset-0 bg-black/60" data-iu-backdrop></div>'
     + '<div class="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">'
-    + '  <div class="pointer-events-auto cat:bg-gray-100 rounded-lg p-4 shadow-xl w-full max-w-sm">'
-    + '    <h3 class="text-sm font-semibold cat:text-gray-700 mb-2">Crop photo</h3>'
-    + '    <div data-iu-viewport class="relative overflow-hidden w-full aspect-square rounded '
+    + '  <div class="pointer-events-auto cat:bg-gray-100 border cat:border-gray-300 p-2 shadow-xl w-full max-w-sm">'
+    + '    <h3 class="text-sm font-semibold cat:text-gray-700">Crop photo</h3>'
+    + '    <div data-iu-viewport class="relative overflow-hidden w-full aspect-square '
     +      'cat:bg-gray-200 cursor-move touch-none select-none">'
     + '      <img data-iu-img alt="" class="absolute left-0 top-0 origin-top-left max-w-none pointer-events-none" draggable="false">'
     + '    </div>'
-    + '    <label class="flex items-center gap-2 text-xs cat:text-gray-600 mt-2">Zoom'
+    + '    <label class="flex items-center gap-2 text-xs cat:text-gray-600">Zoom'
     + '      <input data-iu-zoom type="range" min="100" max="400" value="100" class="flex-1">'
     + '    </label>'
-    + '    <div class="flex justify-end gap-2 mt-3">'
-    + '      <button type="button" data-iu-cancel class="px-3 py-1.5 rounded text-sm '
+    + '    <div class="flex justify-end gap-2">'
+    + '      <button type="button" data-iu-cancel class="p-1 text-sm '
     +       'cat:bg-gray-700 hover:brightness-90 cat:text-gray-50">Cancel</button>'
-    + '      <button type="button" data-iu-apply class="px-3 py-1.5 rounded text-sm '
+    + '      <button type="button" data-iu-apply class="p-1 text-sm '
     +       'bg-indigo-600 hover:bg-indigo-700 text-white">Apply</button>'
     + '    </div>'
     + '  </div>'
@@ -250,6 +252,11 @@ function iuShowPreview(state, url) {
     state.preview.src = url;
     state.preview.classList.remove('hidden');
     state.placeholder.classList.add('hidden');
+    if (state.wrapper) {
+        state.wrapper.dispatchEvent(new CustomEvent('md:img', {
+            bubbles: true, detail: { url: url }
+        }));
+    }
 }
 
 function iuReset(state) {
@@ -263,6 +270,11 @@ function iuReset(state) {
     state.placeholder.classList.remove('hidden');
     state.cropBtn.classList.add('hidden');
     state.nameEl.textContent = 'no file selected';
+    if (state.wrapper) {
+        state.wrapper.dispatchEvent(new CustomEvent('md:img', {
+            bubbles: true, detail: { url: '' }
+        }));
+    }
 }
 
 function iuOnSelect(state) {

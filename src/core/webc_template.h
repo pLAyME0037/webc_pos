@@ -148,12 +148,26 @@ bool md_restore_cascade(db_t *db, const char *table, String_View id);
     void serve_##plural##_create(Serve_Context *sc) {                       \
         size_t field_count = (fields).count;                                \
         Nob_String_View values[field_count];                                \
+        char time_buf_[field_count][6];                                     \
         Nob_String_View body_sv = sb_to_sv(sc->body);                       \
                                                                             \
         SERVE_EXTRACT_FIELDS(sc, body_sv, values, fields);                  \
         bool has_nonempty_ = false;                                         \
         for (size_t k_ = 0; k_ < field_count; ++k_) {                       \
-            if ((fields).items[k_].flags & FLD_NONEMPTY) {                  \
+            unsigned fl_ = (fields).items[k_].flags;                        \
+            if (values[k_].count != 0 && (fl_ & FLD_DATE)                   \
+                && !sql_valid_date(values[k_])) {                           \
+                serve_error(sc, 400);                                       \
+                return;                                                     \
+            }                                                               \
+            if (values[k_].count != 0 && (fl_ & FLD_TIME)) {                \
+                if (!sql_canonical_time(values[k_], time_buf_[k_])) {       \
+                    serve_error(sc, 400);                                   \
+                        return;                                             \
+                }                                                           \
+                values[k_] = nob_sv_from_cstr(time_buf_[k_]);               \
+            }                                                               \
+            if (fl_ & FLD_NONEMPTY) {                                       \
                 has_nonempty_ = true;                                       \
                 if (values[k_].count == 0) {                                \
                     serve_error(sc, 400);                                   \
@@ -234,12 +248,26 @@ bool md_restore_cascade(db_t *db, const char *table, String_View id);
                                                                             \
         size_t field_count = (fields).count;                                \
         Nob_String_View values[field_count];                                \
+        char time_buf_[field_count][6];                                     \
         Nob_String_View body_sv = sb_to_sv(sc->body);                       \
                                                                             \
         SERVE_EXTRACT_FIELDS(sc, body_sv, values, fields);                  \
         bool has_nonempty_ = false;                                         \
         for (size_t k_ = 0; k_ < field_count; ++k_) {                       \
-            if ((fields).items[k_].flags & FLD_NONEMPTY) {                  \
+            unsigned fl_ = (fields).items[k_].flags;                        \
+            if (values[k_].count != 0 && (fl_ & FLD_DATE)                   \
+                && !sql_valid_date(values[k_])) {                           \
+                serve_error(sc, 400);                                       \
+                return;                                                     \
+            }                                                               \
+            if (values[k_].count != 0 && (fl_ & FLD_TIME)) {                \
+                if (!sql_canonical_time(values[k_], time_buf_[k_])) {       \
+                    serve_error(sc, 400);                                   \
+                    return;                                                 \
+                }                                                           \
+                values[k_] = nob_sv_from_cstr(time_buf_[k_]);               \
+            }                                                               \
+            if (fl_ & FLD_NONEMPTY) {                                       \
                 has_nonempty_ = true;                                       \
                 if (values[k_].count == 0) {                                \
                     serve_error(sc, 400);                                   \

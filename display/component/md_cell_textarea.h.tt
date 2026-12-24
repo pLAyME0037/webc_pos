@@ -9,7 +9,7 @@ const int t_keys = t_json ? md_json_top_entries(tvs) : 0;
 <c> if (t_json) { </c>
 <div class="flex items-baseline gap-1 min-w-0 max-w-[32rem]"
      title="<c> ESCAPED(tvs); </c>">
-    <span class="shrink-0 px-1 rounded cat:bg-gray-400 cat:text-gray-600 text-[10px] font-mono"><c> if (*tvb == '[') { </c>[&hellip;]<c> } else { </c>{&hellip;}<c> } </c> <c> INT(t_keys); </c></span>
+    <span class="shrink-0 px-1 cat:bg-gray-400 cat:text-gray-600 text-[10px] font-mono"><c> if (*tvb == '[') { </c>[&hellip;]<c> } else { </c>{&hellip;}<c> } </c> <c> INT(t_keys); </c></span>
     <span class="truncate font-mono text-[11px]"><c> ESCAPED(tvs); </c></span>
 </div>
 <c> } else { </c>

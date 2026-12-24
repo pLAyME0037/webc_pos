@@ -249,7 +249,19 @@ def parse_fields(inner, create=True, table=None):
         if typ == "file" or typ == "submit" or typ == "button" \
                 or typ == "reset":
             continue
-        if typ == "checkbox" and "checked" not in m.group(1):
+        raw_attrs = m.group(1)
+        # Checkbox pattern: <input type=checkbox name=x value=on> followed
+        # by <input type=hidden name=x value=off data-md-checkbox-off>.
+        # Browsers submit the checked checkbox first (server takes the first
+        # pair) and only the hidden fallback when unchecked.
+        if typ == "checkbox":
+            if "checked" not in raw_attrs:
+                continue
+            kinds[name] = "text"
+            fields[name] = a.get("value", "on")
+            seq += 1
+            continue
+        if "data-md-checkbox-off" in raw_attrs and name in fields:
             continue
         kinds[name] = typ if typ in ("number", "date", "hidden") else "text"
         if not create:

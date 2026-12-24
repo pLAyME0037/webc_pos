@@ -84,6 +84,8 @@ INSERT IGNORE INTO translations (language_id, trans_key, trans_value) VALUES
     ('lang_km', 'nav.People', 'មនុស្ស'),
     ('lang_km', 'nav.Version', 'កំណែ'),
     ('lang_km', 'nav.API', 'API'),
+    ('lang_km', 'table_create.record_fields', 'បំពេញទិន្ន័យតាមចន្លោះ'),
+
     ('lang_en', 'nav.Dashboard', 'Dashboard'),
     ('lang_en', 'nav.Catalog', 'Catalog'),
     ('lang_en', 'nav.Sales', 'Sales'),
@@ -123,7 +125,8 @@ INSERT IGNORE INTO translations (language_id, trans_key, trans_value) VALUES
     ('lang_en', 'nav.Notes', 'Notes'),
     ('lang_en', 'nav.People', 'People'),
     ('lang_en', 'nav.Version', 'Version'),
-    ('lang_en', 'nav.API', 'API');
+    ('lang_en', 'nav.API', 'API'),
+    ('lang_en', 'table_create.record_fields', 'Record Fields');
 
 INSERT IGNORE INTO currencies (code, name, symbol, minor_unit_scale, is_base, is_active) VALUES
     ('KHR', 'Cambodian Riel', '៛', 1, 1, 1),

@@ -58,7 +58,7 @@ function mdSnapshot(form) {
 }
 
 function mdFlash(el) {
-    try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    try { el.scrollIntoView({ block: 'center', behavior: 'auto' }); }
     catch (e) { el.scrollIntoView(); }
     el.style.transition = 'background-color 900ms ease';
     el.style.backgroundColor = 'rgba(52, 211, 153, 0.45)';
@@ -122,9 +122,17 @@ function mdSwap(newRoot) {
             activeTabs[r.dataset.masterId] = active.dataset.tab;
         }
     });
+    const savedScroll = window.ScrollRestorer
+        ? window.ScrollRestorer.captureMain() : null;
+    if (window.SidebarManager && window.SidebarManager.saveScroll) {
+        window.SidebarManager.saveScroll();
+    }
 
     const root = document.getElementById('mc-root');
     if (!root) return false;
+    // Let controllers capture ephemeral UI state (open create drafts, etc.)
+    // before the old subtree is replaced.
+    document.dispatchEvent(new CustomEvent('md:before-swap'));
     root.replaceWith(document.importNode(newRoot, true));
 
     openIds.forEach(id => {
@@ -137,6 +145,10 @@ function mdSwap(newRoot) {
             ' .tab-btn[data-tab="' + mdSel(activeTabs[id]) + '"]');
         if (tab) tab.click();
     });
+    // Restore the cached pane position instantly before any row reveal.
+    if (savedScroll !== null && window.ScrollRestorer) {
+        window.ScrollRestorer.restoreMainPos(savedScroll);
+    }
     mdReveal();
     // GeoCascade re-arms on the fresh containers mdSwap just installed.
     document.dispatchEvent(new CustomEvent('md:swapped'));
@@ -162,7 +174,13 @@ function mdBanner(form, status, reason) {
     close.addEventListener('click', () => div.remove());
     div.appendChild(msg);
     div.appendChild(close);
-    if (form.parentElement) form.parentElement.insertBefore(div, form);
+    if (form.matches && form.matches('[data-md-create-form]')) {
+        const hdr = form.firstElementChild;
+        if (hdr && hdr.nextSibling) form.insertBefore(div, hdr.nextSibling);
+        else form.appendChild(div);
+    } else if (form.parentElement) {
+        form.parentElement.insertBefore(div, form);
+    }
 }
 
 async function mdHandleSubmit(e, form) {
@@ -211,6 +229,9 @@ async function mdHandleSubmit(e, form) {
                 try {
                     if (res.url && window.history.replaceState) {
                         history.replaceState(null, '', res.url);
+                        if (window.ScrollRestorer && window.ScrollRestorer.rememberCurrent) {
+                            window.ScrollRestorer.rememberCurrent(res.url);
+                        }
                     }
                 } catch (err) {}
                 if (window.pgReset) window.pgReset();
@@ -227,6 +248,11 @@ async function mdHandleSubmit(e, form) {
         // flash. A plain-text body (the 409 duplicate reason) replaces the
         // generic banner text; styled HTML error pages keep the default.
         try { sessionStorage.removeItem(MD_FLASH_KEY); } catch (err) {}
+        try {
+            form.dispatchEvent(new CustomEvent('md:submit-failed', {
+                bubbles: true, detail: { status: res.status }
+            }));
+        } catch (err) {}
         let reason = '';
         try {
             const ctype = res.headers.get('content-type') || '';
@@ -458,6 +484,11 @@ window.masterDetailController = {
                 // unexpected error after the POST: never re-post, just report
                 console.error('md submit failed', err);
                 try { sessionStorage.removeItem(MD_FLASH_KEY); } catch (e2) {}
+                try {
+                    form.dispatchEvent(new CustomEvent('md:submit-failed', {
+                        bubbles: true
+                    }));
+                } catch (e3) {}
                 mdBanner(form, 0);
             });
         });

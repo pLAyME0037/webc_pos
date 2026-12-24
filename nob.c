@@ -173,6 +173,8 @@ int build_bundle(bool *changed) {
         { .file_path = "./js/GeoCascade.js" },
         { .file_path = "./js/ImageUpload.js" },
         { .file_path = "./js/sidebarSwitcher.js" },
+        { .file_path = "./js/ScrollRestorer.js" },
+        { .file_path = "./js/MdFuzzy.js" },
         { .file_path = "./js/themeSwitcher.js" },
         { .file_path = "./js/ProductGallery.js" },
         { .file_path = "./js/ReportSheets.js" },

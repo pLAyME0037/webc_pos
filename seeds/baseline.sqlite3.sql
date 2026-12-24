@@ -141,6 +141,8 @@ INSERT OR IGNORE INTO translations (language_id, trans_key, trans_value) VALUES
     ('lang_km', 'status.PAID', 'បានបង់ប្រាក់'),
     ('lang_km', 'status.PENDING', 'កំពុងរង់ចាំ'),
     ('lang_km', 'status.SHIPPED', 'បានផ្ញើ'),
+    ('lang_km', 'table_create.record_fields', 'បំពេញទិន្ន័យតាមចន្លោះ'),
+
     ('lang_en', 'auth.acct_add', 'Add account'),
     ('lang_en', 'auth.acct_current', 'Current'),
     ('lang_en', 'auth.acct_remove', 'Remove'),
@@ -245,7 +247,8 @@ INSERT OR IGNORE INTO translations (language_id, trans_key, trans_value) VALUES
     ('lang_en', 'status.PACKED', 'Packed'),
     ('lang_en', 'status.PAID', 'Paid'),
     ('lang_en', 'status.PENDING', 'Pending'),
-    ('lang_en', 'status.SHIPPED', 'Shipped');
+    ('lang_en', 'status.SHIPPED', 'Shipped'),
+    ('lang_en', 'table_create.record_fields', 'Record Fields');
 
 INSERT OR IGNORE INTO system_configs (id, config_key, config_value,
                                       json_payload, is_encrypted, created_at,

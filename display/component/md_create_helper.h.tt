@@ -1,0 +1,200 @@
+<c>
+MD_Widget hp_widget = md_widget_kind(hp_col);
+Col_Type hp_type    = md_col_type(hp_col);
+const char *hp_kind = "input";
+
+if (hp_widget == MDW_IMG) {
+    hp_kind = "img";
+} else if (hp_widget == MDW_FK) {
+    hp_kind = (hp_type == COL_TYPE_INPUT_SELECT) ? "input-select" : "fk-list";
+} else if (hp_widget == MDW_CHOICES) {
+    hp_kind = "choices";
+} else if (hp_widget == MDW_TEXTAREA) {
+    hp_kind = "textarea";
+} else if (hp_type == COL_TYPE_DATE) {
+    hp_kind = "date";
+} else if (hp_type == COL_TYPE_TIME) {
+    hp_kind = "time";
+} else if (hp_type == COL_TYPE_INPUT_SELECT) {
+    hp_kind = "input-select";
+}
+
+int hp_required = !md_col_nullable(hp_col);
+</c>
+
+<div class="flex-1 min-h-0 flex flex-col gap-2 min-w-0 overflow-hidden hidden"
+     data-md-helper-item
+     data-md-helper-for="<c> ESCAPED(hp_name); </c>"
+     data-md-helper-kind="<c> STR(hp_kind); </c>"
+     data-md-helper-type="<c> INT((int) hp_type); </c>"
+     data-md-cache-key="<c> ESCAPED(temp_sprintf("%s:%s", config->table, hp_name)); </c>">
+    <div class="shrink-0 flex items-center justify-between gap-2">
+        <div class="text-sm font-semibold cat:text-gray-700">
+            <c> ESCAPED(tr(hp_col->label, hp_col->label)); </c>
+        </div>
+        <span class="text-[10px] uppercase tracking-wide px-1 py-0.5 border cat:border-gray-300 cat:bg-gray-200 cat:text-gray-600"
+              data-md-helper-required>
+            <c>
+            if (hp_required) { ESCAPED("Required"); }
+            else { ESCAPED("Optional"); }
+            </c>
+        </span>
+    </div>
+    <c> if (hp_widget == MDW_TEXTAREA) { </c>
+    <label class="flex-1 min-h-0 flex flex-col gap-1 text-sm cat:text-gray-500">
+        <span><c> ESCAPED(tr("Text content", "Text content")); </c></span>
+        <textarea rows="8" data-md-helper-textarea
+                  class="flex-1 min-h-40 w-full px-2 py-2 text-base border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700 resize-none"></textarea>
+    </label>
+    <c> } else if (hp_widget == MDW_IMG) { </c>
+    <div class="md-helper-preview flex-1 min-h-32 w-full flex items-center justify-center overflow-hidden border cat:border-gray-300 cat:bg-gray-200">
+        <img data-md-helper-img alt="" class="md-helper-img max-h-full max-w-full object-contain hidden">
+        <span data-md-helper-img-empty class="text-sm cat:text-gray-500">
+            <c> ESCAPED(tr("No image selected", "No image selected")); </c>
+        </span>
+    </div>
+    <c> } else if (hp_widget == MDW_FK || hp_type == COL_TYPE_INPUT_SELECT) { </c>
+    <div class="flex-1 min-h-0 flex flex-col gap-1.5 min-w-0 overflow-hidden">
+        <input type="search" data-md-helper-filter
+               placeholder="<c> ESCAPED(tr("Filter...", "Filter...")); </c>"
+               autocomplete="off"
+               aria-label="<c> ESCAPED(tr("Filter", "Filter")); ESCAPED(" "); ESCAPED(tr(hp_col->label, hp_col->label)); </c>"
+               class="shrink-0 w-full px-2 py-2 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700">
+           <div class="flex-1 min-h-0 overflow-y-auto border cat:border-gray-300 divide-y cat:divide-gray-300"
+             role="listbox" tabindex="0" data-md-rec-list
+             aria-label="<c> ESCAPED(tr(hp_col->label, hp_col->label)); </c>"
+             data-md-rec-kind="<c> STR(hp_kind); </c>">
+            <c> if (hp_widget == MDW_FK && (hp_always_none || md_col_nullable(hp_col))) { </c>
+            <button type="button" role="option" aria-selected="false" tabindex="-1"
+                    class="md-rec-item block w-full text-left px-2.5 py-2 text-sm leading-snug cat:text-gray-700 cat:hover:bg-gray-300"
+                    data-md-rec-value="None" data-md-rec-id="">None</button>
+            <c> } </c>
+            <c> for (size_t hp_o = 0; hp_o < hp_opt_count; ++hp_o) { </c>
+            <button type="button" role="option" aria-selected="false" tabindex="-1"
+                    class="md-rec-item block w-full text-left px-2.5 py-2 text-sm leading-snug cat:text-gray-700 cat:hover:bg-gray-300"
+                    data-md-rec-value="<c> ESCAPED(hp_opt[hp_o].label); </c>"
+                    data-md-rec-id="<c> ESCAPED(hp_opt[hp_o].id); </c>"><c> ESCAPED(hp_opt[hp_o].label); </c></button>
+            <c> } </c>
+            <div class="hidden px-2.5 py-2 text-sm cat:text-gray-500" data-md-rec-empty>
+                <c> ESCAPED(tr("No matches", "No matches")); </c>
+            </div>
+        </div>
+    </div>
+    <c> } else if (hp_widget == MDW_CHOICES) { </c>
+    <ul class="flex-1 min-h-0 overflow-y-auto border cat:border-gray-300 divide-y cat:divide-gray-300"
+        role="listbox" tabindex="0" data-md-rec-list data-md-rec-kind="choices"
+        aria-label="<c> ESCAPED(tr(hp_col->label, hp_col->label)); </c>">
+        <c> for (size_t hp_o = 0; hp_col->choices != NULL && hp_col->choices[hp_o] != NULL; ++hp_o) { </c>
+        <li role="none">
+            <button type="button" role="option" aria-selected="false" tabindex="-1"
+                class="md-rec-item block w-full text-left px-2.5 py-2 text-sm leading-snug cat:text-gray-700 cat:hover:bg-gray-300"
+                data-md-rec-value="<c> ESCAPED(hp_col->choices[hp_o]); </c>"
+                data-md-rec-id="<c> ESCAPED(hp_col->choices[hp_o]); </c>">
+                <c> ESCAPED(hp_col->choices[hp_o]); </c>
+            </button>
+        </li>
+        <c> } </c>
+        <li role="none" class="hidden px-2.5 py-2 text-sm cat:text-gray-500" data-md-rec-empty>
+            <c> ESCAPED(tr("No matches", "No matches")); </c>
+        </li>
+    </ul>
+    <c> } else if (hp_type == COL_TYPE_DATE) { </c>
+    <div class="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2 min-w-0" data-md-helper-date>
+        <label class="flex flex-col gap-0.5 text-[11px] cat:text-gray-500">
+            <span><c> ESCAPED(tr("Date", "Date")); </c> (YYYY-MM-DD)</span>
+            <input type="text" data-md-date-text
+                   placeholder="YYYY-MM-DD" inputmode="numeric" maxlength="10" autocomplete="off"
+                   class="w-full min-w-0 px-0.5 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700">
+        </label>
+        <div class="flex flex-col gap-1 min-w-0">
+            <div class="text-[11px] cat:text-gray-500"><c> ESCAPED(tr("Year", "Year")); </c></div>
+            <div class="flex items-center gap-1 min-w-0">
+                <button type="button" data-md-date-year-dec aria-label="Previous year"
+                        class="px-2 py-1 text-xs border cat:border-gray-300 cat:bg-gray-200 cat:text-gray-700 cat:hover:bg-gray-300">&minus;</button>
+                <input type="number" data-md-date-year
+                       min="1900" max="2200" placeholder="YYYY" inputmode="numeric" autocomplete="off"
+                       class="w-full min-w-0 px-1 py-1 text-xs text-center border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700">
+                <button type="button" data-md-date-year-inc aria-label="Next year"
+                        class="px-2 py-1 text-xs border cat:border-gray-300 cat:bg-gray-200 cat:text-gray-700 cat:hover:bg-gray-300">+</button>
+            </div>
+        </div>
+        <div class="flex flex-col gap-1 min-w-0">
+            <div class="text-[11px] cat:text-gray-500"><c> ESCAPED(tr("Month", "Month")); </c></div>
+            <div class="grid grid-cols-6 gap-1" role="listbox" data-md-date-month-list
+                 aria-label="<c> ESCAPED(tr("Month", "Month")); </c>">
+                <c> for (int hp_m = 1; hp_m <= 12; ++hp_m) {
+                    const char *hp_ms = temp_sprintf("%02d", hp_m);
+                </c>
+                <button type="button" role="option" aria-selected="false" data-md-date-month="<c> STR(hp_ms); </c>"
+                        class="px-1 py-1 text-xs border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700 cat:hover:bg-gray-300"><c> STR(hp_ms); </c></button>
+                <c> } </c>
+            </div>
+        </div>
+        <div class="flex flex-col gap-1 min-w-0">
+            <div class="text-[11px] cat:text-gray-500"><c> ESCAPED(tr("Day", "Day")); </c></div>
+            <div class="grid grid-cols-7 gap-1" role="listbox" data-md-date-day-list
+                 aria-label="<c> ESCAPED(tr("Day", "Day")); </c>">
+                <c> for (int hp_d = 1; hp_d <= 31; ++hp_d) {
+                    const char *hp_ds = temp_sprintf("%02d", hp_d);
+                </c>
+                <button type="button" role="option" aria-selected="false" data-md-date-day="<c> STR(hp_ds); </c>"
+                        class="px-1 py-1 text-xs border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700 cat:hover:bg-gray-300"><c> STR(hp_ds); </c></button>
+                <c> } </c>
+            </div>
+        </div>
+        <button type="button" data-md-date-today
+                class="p-1 self-start text-xs border cat:border-gray-300 cat:bg-gray-200 cat:text-gray-700 cat:hover:bg-gray-300">
+            <c> ESCAPED(tr("Current Date", "Current Date")); </c>
+        </button>
+    </div>
+    <c> } else if (hp_type == COL_TYPE_TIME) { </c>
+    <div class="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2 min-w-0" data-md-helper-date>
+        <label class="flex flex-col gap-0.5 text-[11px] cat:text-gray-500">
+            <span><c> ESCAPED(tr("Time", "Time")); </c> (HH:MM)</span>
+            <input type="text" data-md-time-text
+                   placeholder="HH:MM or HH:MM AM/PM" maxlength="11" autocomplete="off"
+                   class="w-full min-w-0 px-0.5 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700">
+        </label>
+        <div class="flex flex-col gap-1 min-w-0">
+            <div class="text-[11px] cat:text-gray-500"><c> ESCAPED(tr("Hour", "Hour")); </c></div>
+            <div class="grid grid-cols-6 gap-1" role="listbox" data-md-time-hour-list
+                 aria-label="<c> ESCAPED(tr("Hour", "Hour")); </c>">
+                <c> for (int hp_h = 1; hp_h <= 12; ++hp_h) { </c>
+                <button type="button" role="option" aria-selected="false" data-md-time-hour="<c> INT(hp_h); </c>"
+                        class="px-1 py-1 text-xs border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700 cat:hover:bg-gray-300"><c> INT(hp_h); </c></button>
+                <c> } </c>
+            </div>
+        </div>
+        <div class="flex flex-col gap-1 min-w-0">
+            <div class="text-[11px] cat:text-gray-500"><c> ESCAPED(tr("Minute", "Minute")); </c></div>
+            <div class="grid grid-cols-10 gap-1 max-h-32 overflow-y-auto" role="listbox" data-md-time-minute-list
+                 aria-label="<c> ESCAPED(tr("Minute", "Minute")); </c>">
+                <c> for (int hp_mi = 0; hp_mi <= 59; ++hp_mi) {
+                    const char *hp_mis = temp_sprintf("%02d", hp_mi);
+                </c>
+                <button type="button" role="option" aria-selected="false" data-md-time-minute="<c> STR(hp_mis); </c>"
+                        class="px-0.5 py-0.5 text-[11px] border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700 cat:hover:bg-gray-300"><c> STR(hp_mis); </c></button>
+                <c> } </c>
+            </div>
+        </div>
+        <div class="flex flex-col gap-1 min-w-0">
+            <div class="text-[11px] cat:text-gray-500"><c> ESCAPED(tr("Period", "Period")); </c></div>
+            <div class="grid grid-cols-2 gap-1" role="listbox" data-md-time-period-list
+                 aria-label="<c> ESCAPED(tr("Period", "Period")); </c>">
+                <button type="button" role="option" aria-selected="false" data-md-time-period="AM"
+                        class="px-2 py-1 text-xs font-medium border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700 cat:hover:bg-gray-300">AM</button>
+                <button type="button" role="option" aria-selected="false" data-md-time-period="PM"
+                        class="px-2 py-1 text-xs font-medium border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700 cat:hover:bg-gray-300">PM</button>
+            </div>
+        </div>
+        <button type="button" data-md-time-now
+                class="p-1 self-start text-xs border cat:border-gray-300 cat:bg-gray-200 cat:text-gray-700 cat:hover:bg-gray-300">
+            <c> ESCAPED(tr("Current Time", "Current Time")); </c>
+        </button>
+    </div>
+    <c> } else { </c>
+    <div class="text-sm cat:text-gray-500" data-md-helper-hint>
+        <c> ESCAPED(tr("Type the value directly in the field.", "Type the value directly in the field.")); </c>
+    </div>
+    <c> } </c>
+</div>

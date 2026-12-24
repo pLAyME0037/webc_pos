@@ -277,6 +277,7 @@ void serve_pos_users(Serve_Context *sc) {
         .cols        = md_pos_users_columns,
         .children       = children,
         .children_count = ARRAY_LEN(children),
+        // .read_only      = 1,
         .soft_delete    = 1,
     };
     serve_master_child(sc, &config);
