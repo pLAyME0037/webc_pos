@@ -597,7 +597,9 @@ main::-webkit-scrollbar-thumb:hover {
     display: none;
 }
 
-/* Recommendation/option lists in the helper pane. */
+/* 
+ * Recommendation/option lists in the helper pane.
+ */
 .md-rec-item {
     cursor: pointer;
 }
@@ -614,4 +616,311 @@ main::-webkit-scrollbar-thumb:hover {
 }
 .md-rec-item.hidden {
     display: none;
+}
+
+/* 
+ * Telescope fuzzy finder / recent routes / help overlay
+ */
+.tel-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    background: rgba(0, 0, 0, 0.52);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+.tel-backdrop.hidden {
+    display: none;
+}
+.tel-dialog {
+    width: min(82vw, 72rem);
+    height: 75vh;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--ctp-gray-50);
+    color: var(--ctp-gray-700);
+    border: 1px solid var(--ctp-gray-300);
+    border-radius: 0;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.32);
+}
+.tel-head {
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    background: var(--ctp-gray-200);
+    border-bottom: 1px solid var(--ctp-gray-300);
+}
+.tel-head-left {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    min-width: 0;
+}
+.tel-title {
+    font-size: 0.9375rem;
+    font-weight: 700;
+}
+.tel-hint {
+    font-size: 0.75rem;
+    color: var(--ctp-gray-500);
+}
+.tel-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+}
+.tel-btn {
+    padding: 0.25rem 0.55rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: 1px solid var(--ctp-gray-300);
+    background: var(--ctp-gray-100);
+    color: var(--ctp-gray-700);
+    cursor: pointer;
+    border-radius: 0;
+}
+.tel-btn:hover {
+    background: var(--ctp-gray-300);
+}
+.tel-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.tel-btn-active,
+.tel-btn-primary {
+    background: var(--ctp-blue);
+    border-color: var(--ctp-blue);
+    color: var(--ctp-gray-50);
+}
+.tel-btn-active:hover,
+.tel-btn-primary:hover {
+    filter: brightness(0.92);
+    background: var(--ctp-blue);
+}
+.tel-search-wrap {
+    flex-shrink: 0;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--ctp-gray-300);
+    background: var(--ctp-gray-100);
+}
+.tel-search-wrap.hidden {
+    display: none;
+}
+.tel-search {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.9375rem;
+    border: 1px solid var(--ctp-gray-300);
+    background: var(--ctp-gray-50);
+    color: var(--ctp-gray-700);
+    border-radius: 0;
+}
+.tel-search:focus {
+    outline: 1px solid var(--ctp-blue);
+    border-color: var(--ctp-blue);
+}
+.tel-body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: minmax(16rem, 24rem) 1fr;
+}
+.tel-body.hidden {
+    display: none;
+}
+.tel-list {
+    min-height: 0;
+    overflow-y: auto;
+    border-right: 1px solid var(--ctp-gray-300);
+    background: var(--ctp-gray-50);
+}
+.tel-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 0.55rem 0.75rem;
+    border: 0;
+    border-bottom: 1px solid var(--ctp-gray-300);
+    background: transparent;
+    color: var(--ctp-gray-700);
+    cursor: pointer;
+    border-radius: 0;
+}
+.tel-item:hover {
+    background: var(--ctp-gray-200);
+}
+.tel-item.tel-active {
+    background: color-mix(in srgb, var(--ctp-blue) 16%, transparent);
+    border-left: 3px solid var(--ctp-blue);
+    padding-left: calc(0.75rem - 3px);
+}
+.tel-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+.tel-item-title {
+    font-size: 0.875rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.tel-item-path {
+    font-size: 0.75rem;
+    font-family: ui-monospace, monospace;
+    color: var(--ctp-gray-500);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: 0.1rem;
+}
+.tel-badge {
+    flex-shrink: 0;
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.1rem 0.35rem;
+    border: 1px solid var(--ctp-gray-300);
+    background: var(--ctp-gray-200);
+    color: var(--ctp-gray-600);
+}
+.tel-badge-perm {
+    color: var(--ctp-blue);
+}
+.tel-empty,
+.tel-preview-msg {
+    padding: 1rem;
+    font-size: 0.875rem;
+    color: var(--ctp-gray-500);
+}
+.tel-preview {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--ctp-gray-100);
+}
+.tel-preview-head {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    border-bottom: 1px solid var(--ctp-gray-300);
+    background: var(--ctp-gray-100);
+}
+.tel-preview-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+    font-size: 0.8125rem;
+}
+.tel-meta-path {
+    font-family: ui-monospace, monospace;
+    font-size: 0.75rem;
+    color: var(--ctp-gray-500);
+}
+.tel-preview-body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+.tel-preview-frame {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: var(--ctp-gray-50);
+}
+.tel-preview-pre {
+    margin: 0;
+    padding: 0.75rem;
+    overflow: auto;
+    font-size: 0.75rem;
+    font-family: ui-monospace, monospace;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.tel-help {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+.tel-help.hidden {
+    display: none;
+}
+.tel-help-intro {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--ctp-gray-600);
+}
+.tel-help-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+.tel-help-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--ctp-gray-300);
+    background: var(--ctp-gray-100);
+    font-size: 0.875rem;
+}
+.tel-help-row kbd {
+    flex-shrink: 0;
+    min-width: 7.5rem;
+    text-align: center;
+    padding: 0.2rem 0.45rem;
+    font-family: ui-monospace, monospace;
+    font-size: 0.75rem;
+    font-weight: 700;
+    border: 1px solid var(--ctp-gray-300);
+    background: var(--ctp-gray-50);
+    color: var(--ctp-blue);
+}
+.tel-help-note {
+    font-size: 0.8125rem;
+    color: var(--ctp-gray-500);
+}
+@media (max-width: 767.98px) {
+    .tel-backdrop {
+        padding: 0;
+    }
+    .tel-dialog {
+        width: 100vw;
+        height: 100vh;
+        max-height: 100vh;
+    }
+    .tel-body {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr 1fr;
+    }
+    .tel-list {
+        border-right: 0;
+        border-bottom: 1px solid var(--ctp-gray-300);
+    }
 }

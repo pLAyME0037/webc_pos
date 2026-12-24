@@ -21,6 +21,7 @@
     <script src="/js/PaginationSwitcher.js"></script>
     <script src="/js/GeoCascade.js"></script>
     <script src="/js/ImageUpload.js"></script>
+    <script src="/js/Telescope.js"></script>
 
     <style>
         .no-scrollbar::-webkit-scrollbar {
@@ -119,9 +120,17 @@
                     <div class="flex items-center gap-1">
                         <c> STR(LANG_FORM); </c>
                     </div>
+                    <button type="button"
+                            data-telescope-help
+                            title="Shortcuts &amp; tools (?)"
+                            aria-label="Keyboard shortcuts and tools"
+                            class="px-2 py-1 text-sm font-semibold border cat:border-gray-300 cat:text-gray-600 cat:hover:bg-gray-300 cat:hover:text-gray-700 cursor-pointer">
+                        ?
+                    </button>
                 </div>
             </div>
         </header>
+        <c> tel_render_data(sb, auth_current_user(), CURRENT_PATH); </c>
 
         <div class="flex-1 flex overflow-hidden relative min-h-0"
              onscroll="this.scrollLeft=0;this.scrollTop=0;">

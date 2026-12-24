@@ -125,7 +125,7 @@
           + '<div class="flex-1 min-h-0 overflow-y-auto border cat:border-gray-300 divide-y cat:divide-gray-300"' 
           + ' role="listbox" tabindex="0" data-md-rec-list data-md-rec-kind="fk-list">' 
           + '<div class="hidden px-1 py-0.5 text-sm cat:text-gray-500" data-md-rec-empty>No matches</div>' 
-            '</div>';
+          + '</div>';
         var title = item.querySelector('[data-md-geo-title]');
         title.textContent = titleText;
         var flt = item.querySelector('[data-md-helper-filter]');
