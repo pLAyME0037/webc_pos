@@ -88,35 +88,46 @@ const char *md_time_input(const char *time_str) {
     while (len > 0 && (copy[len - 1] == ' ' || copy[len - 1] == '\t')) {
         copy[--len] = '\0';
     }
-    int h = -1, mi = -1, used = 0;
-    char ap = '\0';
-    if (sscanf(copy, "%d:%d%n", &h, &mi, &used) >= 2) {
-        const char *tail = copy + used;
-        if (tail[0] == ':' && tail[1] >= '0' && tail[1] <= '9'
-            && tail[2] >= '0' && tail[2] <= '9') {
-            tail += 3;
-        }
-        while (*tail == ' ' || *tail == '\t') ++tail;
-        if ((tail[0] == 'A' || tail[0] == 'a' || tail[0] == 'P'
-             || tail[0] == 'p')
-            && (tail[1] == 'M' || tail[1] == 'm')
-            && tail[2] == '\0') {
-            ap = tail[0];
-        } else if (tail[0] != '\0') {
-            return time_str;
-        }
-        if (ap != '\0') {
-            if (h < 1 || h > 12) return time_str;
-            if (ap == 'A' || ap == 'a') {
-                if (h == 12) h = 0;
-            } else if (h != 12) {
-                h += 12;
-            }
-        }
-        if (h < 0 || h > 23 || mi < 0 || mi > 59) return time_str;
-        return temp_sprintf("%02d:%02d", h, mi);
+    int h = 0, mi = 0;
+    const char *p = copy;
+    size_t hd = 0;
+    while (*p >= '0' && *p <= '9' && hd < 9) {
+        h = h * 10 + (*p - '0');
+        ++p;
+        ++hd;
     }
-    return time_str;
+    if (hd == 0 || *p != ':') return time_str;
+    ++p;
+    size_t md = 0;
+    while (*p >= '0' && *p <= '9' && md < 9) {
+        mi = mi * 10 + (*p - '0');
+        ++p;
+        ++md;
+    }
+    if (md == 0) return time_str;
+    if (p[0] == ':' && p[1] >= '0' && p[1] <= '9'
+        && p[2] >= '0' && p[2] <= '9') {
+        p += 3;
+    }
+    char ap = '\0';
+    while (*p == ' ' || *p == '\t') ++p;
+    if ((p[0] == 'A' || p[0] == 'a' || p[0] == 'P' || p[0] == 'p')
+        && (p[1] == 'M' || p[1] == 'm')
+        && p[2] == '\0') {
+        ap = p[0];
+    } else if (p[0] != '\0') {
+        return time_str;
+    }
+    if (ap != '\0') {
+        if (h < 1 || h > 12) return time_str;
+        if (ap == 'A' || ap == 'a') {
+            if (h == 12) h = 0;
+        } else if (h != 12) {
+            h += 12;
+        }
+    }
+    if (h < 0 || h > 23 || mi < 0 || mi > 59) return time_str;
+    return temp_sprintf("%02d:%02d", h, mi);
 }
 
 const char *md_cell_part_label(const MD_Column *col, size_t part) {

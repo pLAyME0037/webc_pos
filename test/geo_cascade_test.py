@@ -31,6 +31,7 @@ HOST = sys.argv[1]
 PORT = int(sys.argv[2])
 TMP = sys.argv[3]
 DB = os.path.join(TMP, "nested", "deep", "db")
+GEO_DB = os.path.join(TMP, "nested", "deep", "geo.db")
 
 MARKER = "GEOC-"
 STAFF = "staff"
@@ -516,11 +517,20 @@ def main():
                 try:
                     conn.execute("PRAGMA busy_timeout=5000")
                     row = conn.execute(
-                        "SELECT u.village_id, v.name_kh FROM users u "
-                        "JOIN villages v ON v.id = u.village_id "
-                        "WHERE u.username = ?", (marker,)).fetchone()
+                        "SELECT village_id FROM users "
+                        "WHERE username = ?", (marker,)).fetchone()
                 finally:
                     conn.close()
+                if row:
+                    gconn = sqlite3.connect(GEO_DB, timeout=10)
+                    try:
+                        gconn.execute("PRAGMA busy_timeout=5000")
+                        vname = gconn.execute(
+                            "SELECT name_kh FROM villages WHERE id = ?",
+                            (row[0],)).fetchone()
+                    finally:
+                        gconn.close()
+                    row = (row[0], vname[0] if vname else None)
                 t.chk("created row persisted", row is not None, True)
                 if row:
                     t.chk("row's village is the one picked in the UI",

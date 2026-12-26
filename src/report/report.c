@@ -453,7 +453,7 @@ const Report_Def *report_find(const char *id) {
 
 static const char *report_shop_name(void) {
     const char *name = NULL;
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (db) {
         sql_stmt stmt = {0};
         if (sql_prepare(db,
@@ -466,7 +466,7 @@ static const char *report_shop_name(void) {
             }
             sql_finalize(&stmt);
         }
-        db_close(db);
+        db_release(db);
     }
     return name && name[0] ? name : tr("report.shop_default", "ហាង POS");
 }
@@ -838,7 +838,7 @@ static void sb_replace_tokens(String_Builder *dst, const char *src,
 
 bool report_build_html(const Report_Def *rep, String_Builder *out,
                        size_t *n_rows_out, const Report_Params *params) {
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) return false;
     if (!params) return false;
     if (report_has_range(rep) && !params->from[0]) return false;
@@ -963,7 +963,7 @@ done:
     free(is_num);
     free(totals);
     free(totals_str);
-    db_close(db);
+    db_release(db);
     return ok;
 }
 

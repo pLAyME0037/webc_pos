@@ -347,12 +347,24 @@ static const char *normalize_dialect_tag(const char *tag) {
     return tag;
 }
 
-static bool parse_mig_path(const char *path, const unsigned char *data, size_t sz,
+static bool parse_mig_path(const char *path,
+                           const unsigned char *data,
+                           size_t sz,
+                           const char *mig_prefix,
                            Mig_Candidate *out)
 {
     const char *rel = path;
     if (strncmp(rel, "./migrations/", 13) == 0) rel += 13;
     else if (strncmp(rel, "migrations/", 11) == 0) rel += 11;
+
+    if (mig_prefix && mig_prefix[0]) {
+        size_t plen = strlen(mig_prefix);
+        if (strncmp(rel, mig_prefix, plen) != 0) return false;
+        rel += plen;
+    } else {
+        const char *slash = strchr(rel, '/');
+        if (slash && !(rel[0] >= '0' && rel[0] <= '9')) return false;
+    }
 
     bool is_sql = false;
     size_t rlen = strlen(rel);
@@ -390,7 +402,10 @@ static bool parse_mig_path(const char *path, const unsigned char *data, size_t s
     return true;
 }
 
-static size_t resolve_migrations(const Sql_Driver *drv, Mig_Resolved **out_list) {
+static size_t resolve_migrations(const Sql_Driver *drv,
+                                 const char *mig_prefix,
+                                 Mig_Resolved **out_list)
+{
     size_t n = bundle_migration_count();
     Mig_Candidate *cands = calloc(n ? n : 1, sizeof(*cands));
     size_t nc = 0;
@@ -399,7 +414,7 @@ static size_t resolve_migrations(const Sql_Driver *drv, Mig_Resolved **out_list)
         const unsigned char *data = NULL;
         size_t sz = 0;
         if (!bundle_migration_at(i, &path, &data, &sz)) continue;
-        if (parse_mig_path(path, data, sz, &cands[nc])) ++nc;
+        if (parse_mig_path(path, data, sz, mig_prefix, &cands[nc])) ++nc;
     }
 
     Mig_Resolved *res = calloc(nc ? nc : 1, sizeof(*res));
@@ -687,9 +702,12 @@ static bool upgrade_legacy_migrations(db_t *db, const char *label,
     return ok;
 }
 
-Schema_Apply_Status schema_apply_and_upgrade(db_t *db, const char *label) {
+Schema_Apply_Status schema_apply_and_upgrade_for(db_t *db, const char *label,
+                                                 const char *mig_prefix,
+                                                 bool allow_legacy_upgrade)
+{
     Mig_Resolved *units = NULL;
-    size_t nunits = resolve_migrations(db->drv, &units);
+    size_t nunits = resolve_migrations(db->drv, mig_prefix, &units);
 
     Mig_Cols cols = {0};
     if (!migrations_inspect_default(db, &cols)) {
@@ -703,6 +721,10 @@ Schema_Apply_Status schema_apply_and_upgrade(db_t *db, const char *label) {
             return SCHEMA_APPLY_ERROR;
         }
     } else if (cols.has_query && (!cols.has_name || !cols.has_sha256)) {
+        if (!allow_legacy_upgrade) {
+            free_resolved_migrations(units, nunits);
+            return SCHEMA_APPLY_ERROR;
+        }
         bool ok = upgrade_legacy_migrations(db, label, units, nunits);
         free_resolved_migrations(units, nunits);
         if (ok) return SCHEMA_APPLY_OK;
@@ -744,4 +766,8 @@ Schema_Apply_Status schema_apply_and_upgrade(db_t *db, const char *label) {
     sb_free(payload);
     free_resolved_migrations(units, nunits);
     return res;
+}
+
+Schema_Apply_Status schema_apply_and_upgrade(db_t *db, const char *label) {
+    return schema_apply_and_upgrade_for(db, label, NULL, true);
 }

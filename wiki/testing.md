@@ -28,6 +28,7 @@ SKIP_BUILD=1 ./test/run.sh # reuse the current build/bin/webc
    ```bash
    export HOME="$TMP"
    export WEBC_DB="$TMP/nested/deep/db"   # recursive mkdir is part of the test
+   export WEBC_DEMO=1                     # seed Layer 3 demo + geo fixtures
    ```
    `HOME` is redirected because that is where the default DB path comes from.
    `WEBC_DB` deliberately points at a path whose parents do not exist, so
@@ -68,6 +69,9 @@ finish. You get every failure in one run rather than one at a time.
 | Suite | Server | Backend | Skips when |
 |---|---|---|---|
 | `http_test.py` | shared (`$HOST:$PORT`) | SQLite (`$WEBC_DB`) | never |
+| `diag_test.py` | own private server | own SQLite DB | never |
+| `pos_test.py` / `shop_test.py` / `role_test.py` | shared | SQLite | never |
+| `audit_test.py` | `--static-only` or shared | SQLite | never |
 | `crud_contract_test.py` | shared (after `http_test`) | SQLite | never |
 | `geo_cascade_test.py` | shared (after the contract suite) | SQLite | no chromium, or python `websocket` missing |
 | `img_upload_test.py` | shared (after geo) | SQLite | no chromium, or python `websocket` missing |
@@ -114,8 +118,8 @@ Generates a throwaway self-signed certificate, boots its own server with
 
 ## `test/golden/`
 
-Golden files pin the migration SQL **byte for byte**, most importantly the
-`sqlite3.sql` files.
+Golden files pin `migrations/0000_demo.sql` and `migrations/0001_schema.sql`
+**byte for byte**.
 
 Why this matters: an already-applied migration's exact text is stored in the
 `Migrations.query` column and re-compared on every open. Editing a shipped

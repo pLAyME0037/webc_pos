@@ -109,13 +109,13 @@ void serve_pos_product_images_create(Serve_Context *sc) {
         return;
     }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) {
         serve_error(sc, 500);
         return;
     }
     if (!sql_txn_begin(db)) {
-        db_close(db);
+        db_release(db);
         serve_error(sc, 500);
         return;
     }
@@ -129,7 +129,7 @@ void serve_pos_product_images_create(Serve_Context *sc) {
     }
     if (ok) { sql_txn_commit(db); }
     else { sql_txn_rollback(db); }
-    db_close(db);
+    db_release(db);
 
     if (!ok) {
         serve_error(sc, 500);

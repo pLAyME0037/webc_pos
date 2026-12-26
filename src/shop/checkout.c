@@ -147,9 +147,9 @@ void serve_shop_checkout_post(Serve_Context *sc) {
         return;
     }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
-    if (!sql_txn_begin(db)) { db_close(db); serve_error(sc, 500); return; }
+    if (!sql_txn_begin(db)) { db_release(db); serve_error(sc, 500); return; }
 
     const char *fail = NULL;
     char order_id[40] = {0};
@@ -747,12 +747,12 @@ void serve_shop_checkout_post(Serve_Context *sc) {
 
     if (fail) {
         sql_txn_rollback(db);
-        db_close(db);
+        db_release(db);
         render_checkout(sc, &cart, name, phone, addr, note, fail);
         return;
     }
     if (!sql_txn_commit(db)) {
-        db_close(db);
+        db_release(db);
         serve_error(sc, 500);
         return;
     }
@@ -763,7 +763,7 @@ void serve_shop_checkout_post(Serve_Context *sc) {
         (void) shop_activity_log(db, sc, SHOP_ACT_PURCHASE,
                                  shop_activity_payload(keys, vals, 3));
     }
-    db_close(db);
+    db_release(db);
 
     // Empty the cart, then celebrate.
     shop_cart_save(sc, &(Shop_Cart) {0});
@@ -786,7 +786,7 @@ void serve_shop_order(Serve_Context *sc) {
     Route_Id id = sc->route_id;
     if (id.kind == ID_NONE) { serve_error(sc, 404); return; }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     char number[64] = {0}, status[40] = {0};
@@ -861,7 +861,7 @@ void serve_shop_order(Serve_Context *sc) {
         }
         sql_finalize(&stmt);
     }
-    db_close(db);
+    db_release(db);
 
     if (!found) { da_free(lines); serve_error(sc, 404); return; }
 

@@ -300,6 +300,12 @@ typedef struct {
     size_t       count;
     size_t       capacity;
 } Db_Rows;
+
+typedef enum {
+    DB_ACCESS_RO = 0, // SELECT / WITH only; writes, DDL, and txns blocked
+    DB_ACCESS_RW = 1, // read-write DML
+} Db_Access;
+
 // Driver vtable: one instance per dialect, chosen at db_open() time. Every
 // function behaves the same across dialects or the driver reports failure.
 typedef struct {
@@ -329,6 +335,7 @@ typedef struct {
 
     // Optional connection/pool lifecycle hooks
     bool        (*set_fk_checks)(db_t *db, bool enabled);
+    bool        (*set_read_only)(db_t *db, bool read_only);
     bool        (*has_open_stmts)(db_t *db);
     bool        (*restore_backup)(db_t *db, const char *bak_path);
 
@@ -382,6 +389,9 @@ struct db_t {
     // database, not the primary one).
     char             *dsn;
     int               txn_depth; // open transactions on this connection
+    int               open_stmts; // active prepared statements (all drivers)
+    Db_Access         access;     // enforced mode for this checkout
+    int               store_id;   // registered Db_Id, or -1 if unpooled spec
     int               pool_slot; // index into the primary pool, -1 when the
                                  // connection is not pooled (spec opens and
                                  // the transient fallback). db_close() uses
@@ -400,8 +410,8 @@ struct sql_stmt {
  * it. The dsn is copied into db->dsn (it outlives the caller's buffer).
  * Returns NULL on failure (message already logged). */
 db_t       *db_open(sql_lang_t lang, const char *dsn);
-void        db_close(db_t *db);
 const char *db_errmsg(db_t *db);
+bool        sql_query_is_read_only(const char *query);
 
 // True when a driver error message captured right after a failed statement
 // is a UNIQUE/primary-key rejection (sqlite: "UNIQUE constraint failed:
@@ -447,11 +457,22 @@ static inline bool sql_prepare(db_t *db, const char *query, sql_stmt *out) {
     char *rewritten = sql_rewrite_query(db->drv, query);
     const char *q = rewritten;
     if (!q) q = query;
+    if (db->access == DB_ACCESS_RO && !sql_query_is_read_only(q)) {
+        snprintf(db->err, sizeof(db->err),
+                 "write/DDL query blocked on read-only DB handle");
+        nob_log(NOB_ERROR, "sql_prepare [%s]: %s: %s",
+                db->drv->meta.name ? db->drv->meta.name : "?",
+                db->err, q);
+        free(rewritten);
+        return false;
+    }
     if (webc_debug_enabled(WEBC_DEBUG_TOPIC_SQL)) {
         sql_debug_log_prepare(db, q);
     }
     bool ok = db->drv->prepare(db, q, out);
-    if (!ok) {
+    if (ok) {
+        db->open_stmts += 1;
+    } else {
         nob_log(NOB_ERROR, "sql_prepare: %s: %s", q, db_errmsg(db));
     }
     free(rewritten);
@@ -482,6 +503,7 @@ static inline void sql_finalize(sql_stmt *stmt) {
     if (!stmt || !stmt->db || !stmt->db->drv || !stmt->stmt) return;
     stmt->db->drv->finalize(stmt);
     stmt->stmt = NULL;
+    if (stmt->db->open_stmts > 0) stmt->db->open_stmts -= 1;
 }
 
 static inline const char *sql_column_text(sql_stmt *stmt, int column) {
@@ -543,6 +565,12 @@ static inline long long sql_stmt_changes(sql_stmt *stmt) {
 
 static inline bool sql_exec_script(db_t *db, const char *script) {
     if (!db || !db->drv || !script) return false;
+    if (db->access == DB_ACCESS_RO) {
+        snprintf(db->err, sizeof(db->err),
+                 "sql_exec_script blocked on read-only DB handle");
+        nob_log(NOB_ERROR, "sql_exec_script: %s", db->err);
+        return false;
+    }
     if (!db->drv->exec_script(db, script)) {
         nob_log(NOB_ERROR, "sql_exec_script: %s", db_errmsg(db));
         return false;
@@ -552,6 +580,12 @@ static inline bool sql_exec_script(db_t *db, const char *script) {
 
 static inline bool sql_txn_begin(db_t *db) {
     if (!db || !db->drv) return false;
+    if (db->access == DB_ACCESS_RO) {
+        snprintf(db->err, sizeof(db->err),
+                 "sql_txn_begin blocked on read-only DB handle");
+        nob_log(NOB_ERROR, "sql_txn_begin: %s", db->err);
+        return false;
+    }
     if (!db->drv->txn_begin(db)) {
         nob_log(NOB_ERROR, "sql_txn_begin: %s", db_errmsg(db));
         return false;

@@ -25,14 +25,22 @@ PORT = int(sys.argv[2])
 TMP = sys.argv[3]
 
 DB = os.path.join(TMP, "nested", "deep", "db")
+GEO_DB = os.path.join(TMP, "nested", "deep", "geo.db")
 PICK = "/resource/image/upload/7155395830974148_1.webp"  # never deleted
 
 c = Client(HOST, PORT)
 t = Checker()
 
 
+def _db_for(sql):
+    # Phase 7: geo tables live in the isolated geo database.
+    return GEO_DB if re.search(
+        r"\b(provinces|districts|communes|villages|v_geo_hierarchy)\b", sql
+    ) else DB
+
+
 def db_row(sql, args=()):
-    conn = sqlite3.connect(DB, timeout=10)
+    conn = sqlite3.connect(_db_for(sql), timeout=10)
     try:
         conn.execute("PRAGMA busy_timeout=5000")
         return conn.execute(sql, args).fetchone()
@@ -41,7 +49,7 @@ def db_row(sql, args=()):
 
 
 def db_exec(sql, args=()):
-    conn = sqlite3.connect(DB, timeout=10)
+    conn = sqlite3.connect(_db_for(sql), timeout=10)
     try:
         conn.execute("PRAGMA busy_timeout=5000")
         conn.execute(sql, args)
@@ -3126,10 +3134,10 @@ def main():
         "ar_receipt_allocations", "ar_receipts", "asset_depreciation_runs",
         "audit_logs", "bank_accounts", "bank_statement_lines",
         "bank_statements", "budgets", "capital_deployments", "categories",
-        "chart_of_accounts", "communes", "cost_centers", "currencies",
+        "chart_of_accounts", "cost_centers", "currencies",
         "customer_credit_accounts", "customer_interaction_kinds",
         "customer_interactions", "customers", "deliveries", "dictionaries",
-        "districts", "dividend_payouts", "dividends", "equity_investments",
+        "dividend_payouts", "dividends", "equity_investments",
         "exchange_rates", "expense_requests", "export_logs",
         "financing_loans",
         "fiscal_periods", "fixed_assets", "goods_receipt_items",
@@ -3141,7 +3149,7 @@ def main():
         "payroll_run_component_lines", "payroll_run_items", "payroll_runs",
         "permissions", "pos_cash_movements", "pos_shift_counts",
         "pos_shifts", "product_images", "product_review_stars",
-        "product_reviews", "product_variants", "products", "provinces",
+        "product_reviews", "product_variants", "products",
         "purchase_order_items", "purchase_orders",
         "purchase_requisition_items", "purchase_requisitions",
         "review_likes", "role_permissions", "roles", "staff",
@@ -3151,14 +3159,28 @@ def main():
         "user_sessions", "users", "users_demo", "vendor_bill_items",
         "vendor_bills",
         "vendor_payment_allocations", "vendor_payments", "vendors",
-        "villages",
     ))
     got = sorted(db_row(
         "SELECT GROUP_CONCAT(name) FROM sqlite_master "
         "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")[0].split(","))
-    t.chk("all 91 tables exist after migrations 0000-0001", got, want)
+    t.chk("all 87 primary tables exist after migrations 0000-0001", got, want)
     t.chk("financial_ledgers dropped (replaced by the journal)",
           "financial_ledgers" in got, False)
+    gconn = sqlite3.connect(GEO_DB, timeout=10)
+    try:
+        geo_got = sorted(gconn.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        ).fetchall())
+    finally:
+        gconn.close()
+    geo_got = sorted(row[0] for row in geo_got)
+    t.chk("geo DB owns only geo tables + its migration history",
+          geo_got, ["Migrations", "communes", "districts", "provinces",
+                    "villages"])
+    t.chk("primary DB has no geo tables",
+          [x for x in got if x in ("provinces", "districts", "communes",
+                                   "villages")], [])
 
     # ---- Stage 7 (0018): raw Khmer in src/+display/ only as tr() fallbacks --
     # tr() reads the languages/translations tables, so a static initializer

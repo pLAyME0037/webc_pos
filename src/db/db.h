@@ -4,50 +4,45 @@
 #include <stdbool.h>
 #include "sql.h"
 
-// Set once in main() (src/webc.c) from the environment and the compiled-in
-// WEBC_DEFAULT_DSN; read-only afterwards. There is NO baked $HOME default:
-// with nothing configured dsn stays NULL and no connection is ever
-// attempted (open_webc_db() answers "no database configured").
+#define DB_POOL_SIZE    8
+#define DB_INVALID_ID (-1)
+
+typedef int Db_Id;
+
+/* Registered primary and geo store IDs (populated at startup in main()). */
+extern Db_Id DB_PRIMARY;
+extern Db_Id DB_GEO;
+extern bool  WEBC_TRACE_MIGRATION_QUERIES;
+
+typedef enum {
+    DB_MISMATCH_ABORT = 0,      // fail closed on migration sha256 mismatch
+    DB_MISMATCH_REBUILD_BACKUP, // backup + rebuild; abort if restore fails
+} Db_Mismatch_Policy;
+
 typedef struct {
-    const char *dsn;          // full DSN, dialect prefix intact; or NULL
-    const char *dir;          // parent dir of a sqlite file DSN, "." for
-                              // mysql/postgres (not file paths); NULL if no dsn
-    const char *default_sql;  // WEBC_DEFAULT_SQL dialect pin; or NULL
-} Db_Cfg;
+    const char        *name;           // logical store name ("primary", "geo", ...)
+    const char        *dsn;            // full DSN with optional dialect prefix
+    const char        *default_sql;    // fallback dialect when dsn has no prefix
+    const char        *mig_prefix;     // "" for root migrations, "geo/" for geo
+    bool               pooled;         // true -> dedicated lazy pool of DB_POOL_SIZE
+    bool               prepare_layout; // legacy file->dir layout migration (sqlite)
+    Db_Access          default_access; // default handle access on db_acquire()
+    Db_Mismatch_Policy on_mismatch;    // schema history mismatch policy
+    bool             (*seed)(db_t *db, void *ctx);
+    void              *seed_ctx;
+} Db_Spec;
 
-extern Db_Cfg db_cfg;
-#define WEBC_DB_PATH     (db_cfg.dsn)
-#define WEBC_DIR_PATH    (db_cfg.dir)
-#define WEBC_DEFAULT_SQL (db_cfg.default_sql)
-extern bool WEBC_TRACE_MIGRATION_QUERIES;
+// Register a database store once at startup (before serving requests).
+Db_Id db_register(const Db_Spec *spec);
+Db_Id db_find(const char *name);
 
-// Primary database, pooled: checks a connection out of the pool (in-use
-// tracking) and db_close() hands it back. Every call site in the
-// app does `db = open_webc_db(); ...; db_close(db);` - the pool is invisible
-// to them. Returns NULL when the database is unavailable (not configured,
-// bad DSN or schema refused on first use); callers already treat NULL as
-// "serve 500". Nothing is connected until this is first called.
-db_t *open_webc_db(void);
+// Unified acquire / release for all registered stores and ad-hoc specs.
+db_t *db_acquire(Db_Id id);
+db_t *db_acquire_mode(Db_Id id, Db_Access mode);
+db_t *db_acquire_spec(const Db_Spec *spec, Db_Access mode);
+void  db_release(db_t *db);
 
-// Opens an ADDITIONAL database, described by `spec`: "mysql:...",
-// "postgres:..." or a sqlite file path (an explicit WEBC_DEFAULT_SQL is
-// honoured when `spec` carries no prefix). Schema is verified per
-// (dialect, DSN) pair once per process. Not pooled - the caller owns the
-// handle and must db_close() it. OPT-IN ONLY: the design is one server per
-// process; no production code calls this.
-db_t *webc_open_db_spec(const char *spec);
-
-void db_close(db_t *db);        // pooled -> release, otherwise destroy
-
-// Connection pool of the primary database. LAZY: nothing connects at
-// startup - the first checkout opens connection 1, the pool grows toward
-// DB_POOL_SIZE only while every slot is genuinely busy, and a first-ever
-// open failure latches the pool (one error, then NULL forever; no retry
-// storm). Hand a connection back with db_close() - it is the release API.
-// One process talks to exactly one server (the primary DSN);
-// webc_open_db_spec() is the opt-in exception and no production code
-// calls it.
-#define DB_POOL_SIZE 8
-db_t *db_pool_get(void);        // checkout: free slot, else grow, else transient
+// Scoped RW transaction guardrail: acquire -> begin -> fn() -> commit/rollback -> release.
+bool  db_with_txn(Db_Id id, bool (*fn)(db_t *db, void *ctx), void *ctx);
 
 #endif // SRC_DB_H_

@@ -119,7 +119,7 @@ static void finance_msg_page(Serve_Context *sc, int status, const char *msg) {
 }
 
 void serve_pos_finance_periods(Serve_Context *sc) {
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     sql_stmt stmt = {0};
@@ -129,7 +129,7 @@ void serve_pos_finance_periods(Serve_Context *sc) {
                      "COALESCE(locked_at, '') "
                      "FROM fiscal_periods ORDER BY period_code",
                      &stmt)) {
-        db_close(db);
+        db_release(db);
         serve_error(sc, 500);
         return;
     }
@@ -214,7 +214,7 @@ void serve_pos_finance_periods(Serve_Context *sc) {
         sb_append_cstr(sb, "</td></tr>");
     }
     sql_finalize(&stmt);
-    db_close(db);
+    db_release(db);
 
     sb_append_cstr(sb, "</tbody></table></section>");
     render_page_footer(sb);
@@ -237,7 +237,7 @@ void serve_pos_finance_lock(Serve_Context *sc) {
          return;
      }
 
-     db_t *db = open_webc_db();
+     db_t *db = db_acquire(DB_PRIMARY);
      if (!db) {
          serve_error(sc, 500);
          return;
@@ -248,19 +248,19 @@ void serve_pos_finance_lock(Serve_Context *sc) {
      sql_stmt st = {0};
      char status[16] = {0};
      if (!sql_prepare(db, q_stat, &st)) {
-         db_close(db);
+         db_release(db);
          serve_error(sc, 500);
          return;
      }
      if (!sql_bind(&st, 1, SQL_SV(idv))) {
          sql_finalize(&st);
-         db_close(db);
+         db_release(db);
          serve_error(sc, 500);
          return;
      }
      if (sql_step(&st) != SQL_ROW) {
          sql_finalize(&st);
-         db_close(db);
+         db_release(db);
          serve_error(sc, 404);
          return;
      }
@@ -271,13 +271,13 @@ void serve_pos_finance_lock(Serve_Context *sc) {
      sql_finalize(&st);
 
      if (strcmp(status, "LOCKED") == 0) {
-         db_close(db);
+         db_release(db);
          http_render_redirect(sc, 303, "/pos/finance/periods"); // idempotent
          return;
      }
 
      if (!sql_txn_begin(db)) {
-         db_close(db);
+         db_release(db);
          serve_error(sc, 500);
          return;
      }
@@ -291,14 +291,14 @@ void serve_pos_finance_lock(Serve_Context *sc) {
 
      if (!sql_prepare(db, q_draft, &st)) {
          sql_txn_rollback(db);
-         db_close(db);
+         db_release(db);
          serve_error(sc, 500);
          return;
      }
      if (!sql_bind(&st, 1, SQL_SV(idv)) || sql_step(&st) != SQL_ROW) {
          sql_txn_rollback(db);
          sql_finalize(&st);
-         db_close(db);
+         db_release(db);
          serve_error(sc, 500);
          return;
      }
@@ -310,7 +310,7 @@ void serve_pos_finance_lock(Serve_Context *sc) {
      sql_finalize(&st);
      if (drafts > 0) {
          sql_txn_rollback(db);
-         db_close(db);
+         db_release(db);
          finance_msg_page(sc, 400,
                           tr("finance.err_lock_draft",
                              "មិនអាចចាក់សោបានទេ៖ រយៈពេលនេះនៅមាន"
@@ -330,7 +330,7 @@ void serve_pos_finance_lock(Serve_Context *sc) {
 
      if (!sql_prepare(db, q_lock, &st)) {
          sql_txn_rollback(db);
-         db_close(db);
+         db_release(db);
          serve_error(sc, 500);
          return;
      }
@@ -339,7 +339,7 @@ void serve_pos_finance_lock(Serve_Context *sc) {
          || !sql_bind(&st, 3, SQL_SV(idv))) {
          sql_finalize(&st);
          sql_txn_rollback(db);
-         db_close(db);
+         db_release(db);
          serve_error(sc, 500);
          return;
      }
@@ -349,7 +349,7 @@ void serve_pos_finance_lock(Serve_Context *sc) {
      sql_finalize(&st);
      if (rc == SQL_ERROR || changed != 1) {
          sql_txn_rollback(db);
-         db_close(db);
+         db_release(db);
          finance_msg_page(sc, 400,
                           tr("finance.err_lock_draft",
                              "មិនអាចចាក់សោបានទេ៖ រយៈពេលនេះនៅមាន"
@@ -358,11 +358,11 @@ void serve_pos_finance_lock(Serve_Context *sc) {
      }
      if (!sql_txn_commit(db)) {
          sql_txn_rollback(db);
-         db_close(db);
+         db_release(db);
          serve_error(sc, 500);
          return;
      }
-     db_close(db);
+     db_release(db);
 
      http_render_redirect(sc, 303, "/pos/finance/periods");
 }

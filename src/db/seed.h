@@ -23,6 +23,7 @@
 
 bool seed_baseline_run(db_t *db);
 bool seed_demo_run(db_t *db);
+bool seed_geo_run(db_t *db);
 bool webc_demo_enabled(void);
 
 // SELECT COUNT(*) gate: *empty = the marker table has no rows yet, i.e.

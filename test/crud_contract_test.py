@@ -38,6 +38,13 @@ PORT = int(sys.argv[2])
 TMP = sys.argv[3]
 
 DB = os.path.join(TMP, "nested", "deep", "db")
+GEO_DB = os.path.join(TMP, "nested", "deep", "geo.db")
+GEO_TABLES = ("provinces", "districts", "communes", "villages",
+              "v_geo_hierarchy")
+
+
+def _db_for(table):
+    return GEO_DB if table in GEO_TABLES else DB
 
 c = Client(HOST, PORT)
 t = Checker()
@@ -102,7 +109,7 @@ def fake_text(name, seq):
 
 
 def db_live_count(table, col, marker):
-    conn = sqlite3.connect(DB, timeout=10)
+    conn = sqlite3.connect(_db_for(table), timeout=10)
     try:
         conn.execute("PRAGMA busy_timeout=5000")
         # pos_shifts/stock_ledger/payments carry no deleted_at (financial
@@ -132,7 +139,7 @@ def db_value_taken(table, col, value):
     """
     if not table or not col or value == "":
         return False
-    conn = sqlite3.connect(DB, timeout=10)
+    conn = sqlite3.connect(_db_for(table), timeout=10)
     try:
         conn.execute("PRAGMA busy_timeout=5000")
         for sql in (f"SELECT count(*) FROM {table} WHERE {col} = ? "
@@ -158,7 +165,11 @@ def db_fk_target(table, col):
     """
     if not table or not col:
         return None
-    conn = sqlite3.connect(DB, timeout=10)
+    # Phase 7: village_id now points across to the geo DB and carries no
+    # SQL REFERENCES clause in the primary DDL.
+    if col == "village_id":
+        return "villages"
+    conn = sqlite3.connect(_db_for(table), timeout=10)
     try:
         row = conn.execute(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
@@ -186,7 +197,7 @@ def db_cascade_value(table, col):
     if not tgt:
         return ""
     rows = None
-    conn = sqlite3.connect(DB, timeout=10)
+    conn = sqlite3.connect(_db_for(tgt), timeout=10)
     try:
         conn.execute("PRAGMA busy_timeout=5000")
         for sql in (f"SELECT id FROM {tgt} WHERE deleted_at IS NULL ORDER BY id",
@@ -546,7 +557,7 @@ def _post(action, fields):
 def _row_id_for(table, col, marker, page):
     """id of the created row: DB first, pager fallback."""
     if col:
-        conn = sqlite3.connect(DB, timeout=10)
+        conn = sqlite3.connect(_db_for(table), timeout=10)
         try:
             conn.execute("PRAGMA busy_timeout=5000")
             row = conn.execute(

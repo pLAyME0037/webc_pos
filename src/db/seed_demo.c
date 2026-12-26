@@ -148,7 +148,7 @@ static bool seed_geo_insert(db_t *db, const char *table, const char *cols,
     return ok;
 }
 
-static bool seed_geo_run(db_t *db) {
+bool seed_geo_run(db_t *db) {
     bool empty = false;
     if (!seed_gate_empty(db, "SELECT COUNT(*) FROM provinces;", &empty)) {
         return false;
@@ -190,6 +190,5 @@ static bool seed_geo_run(db_t *db) {
 
 bool seed_demo_run(db_t *db) {
     if (!db) return false;
-    if (!seed_demo_data_run(db)) return false;
-    return seed_geo_run(db);
+    return seed_demo_data_run(db);
 }

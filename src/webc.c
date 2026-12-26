@@ -19,6 +19,7 @@
 #include "third_party/nob/nob.h"
 #include "src/http/serve.h"
 #include "src/db/db.h"
+#include "src/db/seed.h"
 #include "src/core/debug.h"
 // Only the startup-banner timestamp is needed here, and it lives in its own
 // header on purpose: bundle.h is #included by serve.c too, so a timestamp
@@ -324,6 +325,46 @@ bool dev_run(Command *self, const char *program_name, int argc, char **argv) {
 
 bool help_run(Command *self, const char *program_name, int argc, char **argv);
 
+static bool primary_seed_cb(db_t *db, void *ctx) {
+    (void) ctx;
+    if (!seed_baseline_run(db)) return false;
+    if (webc_demo_enabled() && !seed_demo_run(db)) return false;
+    return true;
+}
+
+static bool geo_seed_cb(db_t *db, void *ctx) {
+    (void) ctx;
+    return seed_geo_run(db);
+}
+
+static bool env_flag_enabled(const char *name) {
+    const char *v = getenv(name);
+    return v && v[0] && strcmp(v, "0") != 0;
+}
+
+static const char *expand_tilde_dsn(const char *dsn) {
+    if (dsn && dsn[0] == '~' && (dsn[1] == '/' || dsn[1] == '\0')) {
+        const char *home = getenv("HOME");
+        if (home && home[0]) return temp_sprintf("%s%s", home, dsn + 1);
+    }
+    return dsn;
+}
+
+static const char *derive_geo_dir(const char *primary_dsn) {
+    if (!primary_dsn || !primary_dsn[0]) return NULL;
+    if (strncmp(primary_dsn, "mysql:", 6) == 0 ||
+        strncmp(primary_dsn, "postgres:", 9) == 0) {
+        return ".";
+    }
+    const char *slash = strrchr(primary_dsn, '/');
+    const char *bslash = strrchr(primary_dsn, '\\');
+    if (bslash != NULL && (slash == NULL || bslash > slash)) slash = bslash;
+    if (slash && slash != primary_dsn) {
+        return temp_sprintf("%.*s", (int) (slash - primary_dsn), primary_dsn);
+    }
+    return ".";
+}
+
 // `webc seed`: Layer 3 demo + geo load (plan Phase 4). The actual seeding
 // happens inside the bootstrap transaction when WEBC_DEMO is on (src/db/db.c),
 // so the command just turns the gate on and opens the database once.
@@ -337,13 +378,20 @@ bool seed_run(Command *self, const char *program_name, int argc, char **argv) {
 #else
     setenv("WEBC_DEMO", "1", 1);
 #endif
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) {
         fprintf(stderr, "seed: database unavailable (see errors above)\n");
         return false;
     }
+    db_t *geo = db_acquire(DB_GEO);
+    if (!geo) {
+        fprintf(stderr, "seed: geo database unavailable (see errors above)\n");
+        db_release(db);
+        return false;
+    }
+    db_release(geo);
     nob_log(NOB_INFO, "seed: baseline + demo data are in place");
-    db_close(db);
+    db_release(db);
     return true;
 }
 
@@ -452,43 +500,52 @@ int main(int argc, char **argv) {
         return 1;
     }
     // Resolution order: see WEBC_DEFAULT_DSN above (documented once).
-    db_cfg.default_sql = getenv("WEBC_DEFAULT_SQL");
-    const char *webc_db = getenv("WEBC_DB");
-    const char *webc_conn = getenv("WEBC_CONNECTION_STRING");
-    const char *dsn = (webc_db && webc_db[0])     ? webc_db
-                    : (webc_conn && webc_conn[0]) ? webc_conn
-                                                  : WEBC_DEFAULT_DSN;
-    // A leading "~/" (or a bare "~") expands to $HOME: the DSN never passes
-    // through a shell, so nothing else will. HOME unset leaves it literal.
-    if (dsn && dsn[0] == '~' && (dsn[1] == '/' || dsn[1] == '\0')) {
-        const char *home = getenv("HOME");
-        if (home && home[0]) dsn = temp_sprintf("%s%s", home, dsn + 1);
+    const char *default_sql = getenv("WEBC_DEFAULT_SQL");
+    const char *webc_db     = getenv("WEBC_DB");
+    const char *webc_conn   = getenv("WEBC_CONNECTION_STRING");
+    const char *dsn = WEBC_DEFAULT_DSN;
+    if (webc_db && webc_db[0]) {
+        dsn = webc_db;
+    } else if (webc_conn && webc_conn[0]) {
+        dsn = webc_conn;
     }
-    db_cfg.dsn = (dsn && dsn[0]) ? strdup(dsn) : NULL;
-    db_cfg.dir = NULL;
-    if (db_cfg.dsn) {
-        // dir = parent directory of a sqlite file DSN (the legacy
-        // file->directory migration dance). mysql/postgres DSNs are not
-        // file paths: no directory to derive, "." keeps it inert.
-        if (strncmp(db_cfg.dsn, "mysql:", 6) == 0 ||
-            strncmp(db_cfg.dsn, "postgres:", 9) == 0) {
-            db_cfg.dir = strdup(".");
-        } else {
-            // Both separators count: a Windows DSN may use either, and the
-            // directory is everything before the last one.
-            const char *slash = strrchr(db_cfg.dsn, '/');
-            const char *bslash = strrchr(db_cfg.dsn, '\\');
-            if (bslash != NULL && (slash == NULL || bslash > slash)) {
-                slash = bslash;
-            }
-            db_cfg.dir = strdup(slash && slash != db_cfg.dsn
-                                ? temp_sprintf("%.*s",
-                                               (int) (slash - db_cfg.dsn),
-                                               db_cfg.dsn)
-                                : ".");
-        }
+
+    dsn = expand_tilde_dsn(dsn);
+    const char *geo_env = getenv("WEBC_GEO_DB");
+    const char *geo_dsn = NULL;
+    if (geo_env && geo_env[0]) {
+        geo_dsn = expand_tilde_dsn(geo_env);
+    } else {
+        const char *geo_dir = derive_geo_dir(dsn);
+        if (geo_dir && geo_dir[0]) geo_dsn = temp_sprintf("%s/geo.db", geo_dir);
     }
     WEBC_TRACE_MIGRATION_QUERIES = getenv("WEBC_TRACE_MIGRATION_QUERIES") != NULL;
+
+    DB_PRIMARY = db_register(&(Db_Spec) {
+        .name           = "primary",
+        .dsn            = dsn,
+        .default_sql    = default_sql,
+        .mig_prefix     = "",
+        .pooled         = true,
+        .prepare_layout = true,
+        .default_access = DB_ACCESS_RW,
+        .on_mismatch    = env_flag_enabled("WEBC_ALLOW_REBUILD")
+                          ? DB_MISMATCH_REBUILD_BACKUP
+                          : DB_MISMATCH_ABORT,
+        .seed           = primary_seed_cb,
+    });
+
+    DB_GEO = db_register(&(Db_Spec) {
+        .name           = "geo",
+        .dsn            = geo_dsn,
+        .default_sql    = default_sql,
+        .mig_prefix     = "geo/",
+        .pooled         = true,
+        .prepare_layout = false,
+        .default_access = DB_ACCESS_RO,
+        .on_mismatch    = DB_MISMATCH_ABORT,
+        .seed           = geo_seed_cb,
+    });
 
     const char *program_name = shift(argv, argc);
     const char *command_name = DEFAULT_COMMAND;
@@ -506,8 +563,8 @@ int main(int argc, char **argv) {
                            | WEBC_DEBUG_TOPIC_BUILD)) {
         webc_debug_log("session command=%s topics=%s db=%s default_sql=%s",
                        command_name, webc_debug_spec(),
-                       db_cfg.dsn ? db_cfg.dsn : "(none)",
-                       db_cfg.default_sql ? db_cfg.default_sql : "(none)");
+                       (dsn && dsn[0]) ? dsn : "(none)",
+                       (default_sql && default_sql[0]) ? default_sql : "(none)");
     }
 
     for (size_t i = 0; i < ARRAY_LEN(commands); ++i) {

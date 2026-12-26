@@ -63,15 +63,15 @@ void render_notes_edit_page(Serve_Context *sc, Note note) {
 
 static void serve_notes_json(Serve_Context *sc) {
     Notes notes = {0};
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     if (!read_notes(db, &notes, NULL)) {
-        db_close(db);
+        db_release(db);
         serve_error(sc, 500);
         return;
     }
-    db_close(db);
+    db_release(db);
 
     String_Builder body = {0};
     sb_append_cstr(&body, "[");
@@ -129,10 +129,10 @@ void serve_notes_api(Serve_Context *sc) {
             return;
         }
 
-        db_t *db = open_webc_db();
+        db_t *db = db_acquire(DB_PRIMARY);
         if (!db) { serve_error(sc, 500); return; }
         if (!sql_txn_begin(db)) {
-            db_close(db);
+            db_release(db);
             serve_error(sc, 500);
             return;
         }
@@ -145,7 +145,7 @@ void serve_notes_api(Serve_Context *sc) {
         }
         if (ok) sql_txn_commit(db);
         else sql_txn_rollback(db);
-        db_close(db);
+        db_release(db);
         if (!ok) { serve_error(sc, 500); return; }
         serve_ok(sc);
         return;
@@ -169,10 +169,10 @@ void serve_notes_api(Serve_Context *sc) {
             return;
         }
 
-        db_t *db = open_webc_db();
+        db_t *db = db_acquire(DB_PRIMARY);
         if (!db) { serve_error(sc, 500); return; }
         if (!sql_txn_begin(db)) {
-            db_close(db);
+            db_release(db);
             serve_error(sc, 500);
             return;
         }
@@ -189,7 +189,7 @@ void serve_notes_api(Serve_Context *sc) {
         }
         if (ok) sql_txn_commit(db);
         else sql_txn_rollback(db);
-        db_close(db);
+        db_release(db);
         if (!ok) { serve_error(sc, 500); return; }
         serve_ok(sc);
         return;
@@ -200,10 +200,10 @@ void serve_notes_api(Serve_Context *sc) {
             serve_error(sc, 400);
             return;
         }
-        db_t *db = open_webc_db();
+        db_t *db = db_acquire(DB_PRIMARY);
         if (!db) { serve_error(sc, 500); return; }
         if (!sql_txn_begin(db)) {
-            db_close(db);
+            db_release(db);
             serve_error(sc, 500);
             return;
         }
@@ -218,7 +218,7 @@ void serve_notes_api(Serve_Context *sc) {
         }
         if (ok) sql_txn_commit(db);
         else sql_txn_rollback(db);
-        db_close(db);
+        db_release(db);
         if (!ok) { serve_error(sc, 500); return; }
         serve_ok(sc);
         return;

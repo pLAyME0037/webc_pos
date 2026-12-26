@@ -11,24 +11,24 @@
 // "build/bin/webc" would point at a file that never exists and every
 // staleness check would fire forever.
 #ifdef _WIN32
-#  define WEBC_CC "gcc"
-#  define EXE_EXT ".exe"
+#   define WEBC_CC "gcc"
+#   define EXE_EXT ".exe"
 // The tailwind v4 CLI is shipped per platform; pick the host's name.
-#  define TAILWIND_BIN "tailwindcss-windows-x64.exe"
+#   define TAILWIND_BIN "tailwindcss-windows-x64.exe"
 #else
-#  define WEBC_CC "cc"
-#  define EXE_EXT ""
-#  if defined(__APPLE__)
-#    if defined(__aarch64__) || defined(__arm64__)
-#      define TAILWIND_BIN "tailwindcss-macos-arm64"
-#    else
-#      define TAILWIND_BIN "tailwindcss-macos-x64"
-#    endif
-#  elif defined(__aarch64__)
-#    define TAILWIND_BIN "tailwindcss-linux-arm64"
-#  else
-#    define TAILWIND_BIN "tailwindcss-linux-x64"
-#  endif
+#   define WEBC_CC "cc"
+#   define EXE_EXT ""
+#   if defined(__APPLE__)
+#       if defined(__aarch64__) || defined(__arm64__)
+#           define TAILWIND_BIN "tailwindcss-macos-arm64"
+#       else
+#           define TAILWIND_BIN "tailwindcss-macos-x64"
+#       endif
+#   elif defined(__aarch64__)
+#       define TAILWIND_BIN "tailwindcss-linux-arm64"
+#   else
+#       define TAILWIND_BIN "tailwindcss-linux-x64"
+#   endif
 #endif
 #define NOB_REBUILD_URSELF(binary_path, source_path) \
     WEBC_CC, "-x", "c", "-I.", "-o", binary_path, source_path
@@ -36,9 +36,9 @@
 // device differs per OS, and without it a missing pkg-config prints
 // "could not create child process" once per probe on every build.
 #ifdef _WIN32
-#  define NULL_DEVICE "NUL"
+#   define NULL_DEVICE "NUL"
 #else
-#  define NULL_DEVICE "/dev/null"
+#   define NULL_DEVICE "/dev/null"
 #endif
 #include "third_party/nob/nob.h"
 
@@ -744,7 +744,7 @@ static void fill_compile_cmd(Cmd *cmd, const C_Source *s,
 
 // Compile one source to its own object, recording header dependencies in the
 // matching .d file so the next run can skip it when nothing moved.
-static bool compile_c_source(const C_Source *s, const Nob_File_Paths *cflags) {
+static bool compile_c_source(const C_Source *s, const Nob_File_Paths *cflags) {                                                 
     Cmd cmd = {0};
     fill_compile_cmd(&cmd, s, cflags);
     return cmd_run_sync_and_reset(&cmd);

@@ -19,6 +19,7 @@
 #include "src/core/audit.h"
 #include "src/core/webc_template.h"
 #include "src/shop/shop.h"
+#include "src/pos/geo.h"
 
 // Cookie + hashing constants. Passwords are stored as "<salt>$<hex>" where
 // hex = sha256(salt || password) - the 0005_auth migration seeds the demo
@@ -102,7 +103,7 @@ static bool session_user_id(Serve_Context *sc, char *out, size_t outsz) {
         || sid.count > 64) {
         return false;
     }
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) return false;
     bool got = false;
     static const char q[] = "SELECT user_id FROM user_sessions "
@@ -120,7 +121,7 @@ static bool session_user_id(Serve_Context *sc, char *out, size_t outsz) {
         }
     }
     sql_finalize(&stmt);
-    db_close(db);
+    db_release(db);
     return got;
 }
 
@@ -195,7 +196,7 @@ static void auth_resolve(void) {
                             "LEFT JOIN staff s ON s.user_id = u.id "
                              "AND s.deleted_at IS NULL "
                             "WHERE u.id = ? AND u.deleted_at IS NULL LIMIT 1;";
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) return;
     char rid[64] = {0};
     sql_stmt stmt = {0};
@@ -251,7 +252,7 @@ static void auth_resolve(void) {
         }
         sql_finalize(&p2);
     }
-    db_close(db);
+    db_release(db);
 }
 
 const Auth_User *auth_current_user(void) {
@@ -595,7 +596,7 @@ void serve_auth_login_post(Serve_Context *sc) {
         return;
     }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     char user_id[64] = {0};
@@ -631,7 +632,7 @@ void serve_auth_login_post(Serve_Context *sc) {
         && auth_verify(temp_sprintf("%.*s", (int) password.count, password.data),
                        stored);
     if (!ok) {
-        db_close(db);
+        db_release(db);
         render_login(sc, next,
                      tr("auth.err_bad",
                         "ឈ្មោះឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ"));
@@ -656,7 +657,7 @@ void serve_auth_login_post(Serve_Context *sc) {
                             temp_sprintf("{\"user_id\":\"%s\"}", user_id),
                             "INFO");
     }
-    db_close(db);
+    db_release(db);
 
     if (!created) { serve_error(sc, 500); return; }
     auth_send_session(sc, sid);
@@ -733,13 +734,13 @@ void serve_auth_signup_post(Serve_Context *sc) {
     }
     if (err) { render_signup(sc, err); return; }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) {
         serve_error(sc, 500);
         return;
     }
     if (!sql_txn_begin(db)) {
-        db_close(db);
+        db_release(db);
         serve_error(sc, 500);
         return;
     }
@@ -890,7 +891,7 @@ void serve_auth_signup_post(Serve_Context *sc) {
     } else {
         sql_txn_rollback(db);
     }
-    db_close(db);
+    db_release(db);
 
     if (err) { render_signup(sc, err); return; }
     if (!minted) { serve_error(sc, 500); return; }
@@ -913,6 +914,7 @@ typedef struct {
     char profile_pic[512];
     int  gender;          // 1=MALE, 0=FEMALE, -1=NON
     char village_id[512];
+    char village_name[256];
     char customer_id[64];
     char tier[40];
     int  loyalty_points;
@@ -955,7 +957,7 @@ static bool load_account(db_t *db, const char *uid, Account_Info *out) {
         "SELECT u.first_name, u.last_name, u.username, COALESCE(u.email, ''), "
         "u.phone, u.gender, COALESCE(u.profile_pic, ''), "
         "COALESCE(u.customer_id, ''), COALESCE(c.customer_type_dict_id, ''), "
-        "COALESCE(c.loyalty_points, 0) "
+        "COALESCE(c.loyalty_points, 0), COALESCE(u.village_id, '') "
         "FROM users u "
         "LEFT JOIN customers c ON c.id = u.customer_id "
         "  AND c.deleted_at IS NULL "
@@ -986,6 +988,8 @@ static bool load_account(db_t *db, const char *uid, Account_Info *out) {
             snprintf(out->tier, sizeof out->tier, "%s", v);
         v = sql_col_text(&stmt, 9);
         out->loyalty_points = (v && v[0]) ? atoi(v) : 0;
+        if ((v = sql_col_text(&stmt, 10)) != NULL)
+            snprintf(out->village_id, sizeof out->village_id, "%s", v);
         found = true;
     }
     sql_finalize(&stmt);
@@ -1075,6 +1079,7 @@ static void render_account(Serve_Context *sc,
                            const Account_Info *info,
                            const Account_Order *orders,
                            size_t order_count,
+                           const char *geo_data,
                            const char *prof_err,
                            const char *pw_err,
                            const char *del_err)
@@ -1100,18 +1105,22 @@ static void account_log(db_t *db, Serve_Context *sc, const char *uid,
 void serve_auth_account(Serve_Context *sc) {
     char uid[64] = {0};
     if (!account_require_login(sc, uid, sizeof uid)) return;
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
     Account_Info info = {0};
     if (!load_account(db, uid, &info)) {
-        db_close(db);
+        db_release(db);
         http_render_redirect(sc, 303, "/login?next=/account");
         return;
     }
     Account_Order orders[50];
     size_t order_count = load_account_orders(db, info.customer_id, orders, 50);
-    db_close(db);
-    render_account(sc, &info, orders, order_count, NULL, NULL, NULL);
+    db_t *gdb = db_acquire_mode(DB_GEO, DB_ACCESS_RW);
+    const char *geo_data = gdb
+        ? geo_cascade_json_for_village(gdb, info.village_id) : NULL;
+    if (gdb) db_release(gdb);
+    db_release(db);
+    render_account(sc, &info, orders, order_count, geo_data, NULL, NULL, NULL);
 }
 
 void serve_auth_account_update(Serve_Context *sc) {
@@ -1128,11 +1137,11 @@ void serve_auth_account_update(Serve_Context *sc) {
     String_View gender_in  = form_text(req, body, "gender");
     String_View vill       = form_text(req, body, "village_id");
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
     Account_Info cur = {0};
     if (!load_account(db, uid, &cur)) {
-        db_close(db);
+        db_release(db);
         http_render_redirect(sc, 303, "/login?next=/account");
         return;
     }
@@ -1143,8 +1152,9 @@ void serve_auth_account_update(Serve_Context *sc) {
     if (first_name.count == 0 || last_name.count == 0 || username.count == 0) {
         err = tr("account.err_fill", "missing: account.err_fill");
     }
-    String_View email = email_in.count ? email_in : sv_from_cstr(cur.email);
-    String_View phone = phone_in.count ? phone_in : sv_from_cstr(cur.phone);
+    String_View email   = email_in.count ? email_in : sv_from_cstr(cur.email);
+    String_View phone   = phone_in.count ? phone_in : sv_from_cstr(cur.phone);
+    String_View vill_id = vill.count     ? vill     : sv_from_cstr(cur.village_id);
     int gender = gender_in.count ? account_parse_gender(gender_in) : cur.gender;
 
     if (!err && (account_value_taken(db, uid, 0, username)
@@ -1152,7 +1162,9 @@ void serve_auth_account_update(Serve_Context *sc) {
               || account_value_taken(db, uid, 2, phone))) {
         err = tr("account.err_taken", "ឈ្មោះ អ៊ីមែល ឬលេខទូរស័ព្ទនេះបានប្រើរួមហើយ");
     }
-
+    if (!err && vill.count > 0 && !geo_village_valid(vill)) {
+        err = tr("account.err_village", "Invalid village selected.");
+    }
     char pic[512] = {0};
     snprintf(pic, sizeof(pic), "%s", cur.profile_pic);
     if (!err) {
@@ -1161,7 +1173,7 @@ void serve_auth_account_update(Serve_Context *sc) {
             if (pf.kind == FIELD_FILE && pf.value.count > 0) {
                 Upload_Result ur = save_uploaded_image(&pf.value);
                 if (ur != UPLOAD_OK) {
-                    db_close(db);
+                    db_release(db);
                     if (ur == UPLOAD_TOO_LARGE) serve_error(sc, 413);
                     else if (ur == UPLOAD_NOT_IMAGE) serve_error(sc, 400);
                     else serve_error(sc, 500);
@@ -1170,7 +1182,7 @@ void serve_auth_account_update(Serve_Context *sc) {
                 snprintf(pic, sizeof(pic), "%.*s",
                          (int) pf.value.count, pf.value.data);
             } else if (pf.kind == FIELD_TEXT && pf.value.count > 0) {
-                db_close(db);
+                db_release(db);
                 serve_error(sc, 400);
                 return;
             }
@@ -1181,6 +1193,7 @@ void serve_auth_account_update(Serve_Context *sc) {
         static const char q[] =
             "UPDATE users SET first_name = ?, last_name = ?, username = ?, "
             "email = NULLIF(?, ''), phone = ?, gender = ?, "
+            "village_id = NULLIF(?, ''), "
             "profile_pic = NULLIF(?, ''), updated_at = @NOW_UTC "
             "WHERE id = ?;";
         sql_stmt stmt = {0};
@@ -1191,8 +1204,9 @@ void serve_auth_account_update(Serve_Context *sc) {
                   && sql_bind(&stmt, 4, SQL_SV(email))
                   && sql_bind(&stmt, 5, SQL_SV(phone))
                   && sql_bind(&stmt, 6, SQL_I(gender))
-                  && sql_bind(&stmt, 7, SQL_SV(sv_from_cstr(pic)))
-                  && sql_bind(&stmt, 8, SQL_SV(sv_from_cstr(uid)))
+                  && sql_bind(&stmt, 7, SQL_SV(vill_id))
+                  && sql_bind(&stmt, 8, SQL_SV(sv_from_cstr(pic)))
+                  && sql_bind(&stmt, 9, SQL_SV(sv_from_cstr(uid)))
                   && sql_final_step(&stmt);
         if (!ok && db_msg_is_unique(db_errmsg(db))) {
             ok = false;
@@ -1214,10 +1228,18 @@ void serve_auth_account_update(Serve_Context *sc) {
             sb_free(aud);
         }
     }
-    db_close(db);
+    const char *geo_data = NULL;
+    if (err) {
+        db_t *gdb = db_acquire_mode(DB_GEO, DB_ACCESS_RW);
+        if (gdb) {
+            geo_data = geo_cascade_json_for_village(gdb, cur.village_id);
+            db_release(gdb);
+        }
+    }
+    db_release(db);
 
     if (err) {
-        render_account(sc, &cur, orders, order_count, err, NULL, NULL);
+        render_account(sc, &cur, orders, order_count, geo_data, err, NULL, NULL);
         return;
     }
     http_render_redirect(sc, 303, "/account");
@@ -1234,11 +1256,11 @@ void serve_auth_account_password(Serve_Context *sc) {
     String_View new_pw = form_text(req, body, "new_password");
     String_View confirm_pw = form_text(req, body, "confirm_password");
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
     Account_Info info = {0};
     if (!load_account(db, uid, &info)) {
-        db_close(db);
+        db_release(db);
         http_render_redirect(sc, 303, "/login?next=/account");
         return;
     }
@@ -1292,10 +1314,18 @@ void serve_auth_account_password(Serve_Context *sc) {
             }
         }
     }
-    db_close(db);
+    const char *geo_data = NULL;
+    if (err) {
+        db_t *gdb = db_acquire_mode(DB_GEO, DB_ACCESS_RW);
+        if (gdb) {
+            geo_data = geo_cascade_json_for_village(gdb, info.village_id);
+            db_release(gdb);
+        }
+    }
+    db_release(db);
 
     if (err) {
-        render_account(sc, &info, orders, order_count, NULL, err, NULL);
+        render_account(sc, &info, orders, order_count, geo_data, NULL, err, NULL);
         return;
     }
     http_render_redirect(sc, 303, "/account");
@@ -1310,11 +1340,11 @@ void serve_auth_account_delete(Serve_Context *sc) {
     String_View pw = form_text(req, body, "password");
     if (pw.count == 0) pw = form_text(req, body, "current_password");
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
     Account_Info info = {0};
     if (!load_account(db, uid, &info)) {
-        db_close(db);
+        db_release(db);
         http_render_redirect(sc, 303, "/login?next=/account");
         return;
     }
@@ -1366,10 +1396,18 @@ void serve_auth_account_delete(Serve_Context *sc) {
             }
         }
     }
-    db_close(db);
+    const char *geo_data = NULL;
+    {
+        db_t *gdb = db_acquire_mode(DB_GEO, DB_ACCESS_RW);
+        if (gdb) {
+            geo_data = geo_cascade_json_for_village(gdb, info.village_id);
+            db_release(gdb);
+        }
+    }
+    db_release(db);
 
     if (err) {
-        render_account(sc, &info, orders, order_count, NULL, NULL, err);
+        render_account(sc, &info, orders, order_count, geo_data, NULL, NULL, err);
         return;
     }
     http_set_cookie(sc, SID_COOKIE "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
@@ -1382,7 +1420,7 @@ void serve_auth_account_delete(Serve_Context *sc) {
 // exactly as before). Drop a single account instead via /accounts (op=remove).
 void serve_auth_logout(Serve_Context *sc) {
     char sid[40] = {0}, group[40] = {0};
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (db) {
         if (active_session(db, sc, sid, sizeof(sid), group, sizeof(group))) {
             const Auth_User *me = auth_current_user();
@@ -1406,7 +1444,7 @@ void serve_auth_logout(Serve_Context *sc) {
             }
             sql_finalize(&stmt);
         }
-        db_close(db);
+        db_release(db);
     }
     http_set_cookie(sc, SID_COOKIE "=; Path=/; HttpOnly; Max-Age=0");
     http_render_redirect(sc, 303, "/");
@@ -1453,7 +1491,7 @@ void serve_auth_accounts(Serve_Context *sc) {
         http_render_redirect(sc, 303, "/login?next=/accounts");
         return;
     }
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     char my_sid[40] = {0}, group[40] = {0};
@@ -1501,7 +1539,7 @@ void serve_auth_accounts(Serve_Context *sc) {
         }
         sql_finalize(&st);
     }
-    db_close(db);
+    db_release(db);
     render_accounts(sc, accts, naccts);
 }
 
@@ -1522,12 +1560,12 @@ void serve_auth_switch(Serve_Context *sc) {
         return;
     }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
     char my_sid[40] = {0}, group[40] = {0};
     active_session(db, sc, my_sid, sizeof(my_sid), group, sizeof(group));
     if (!group[0]) {  // no group = nothing to switch between
-        db_close(db);
+        db_release(db);
         http_render_redirect(sc, 303, "/accounts");
         return;
     }
@@ -1548,7 +1586,7 @@ void serve_auth_switch(Serve_Context *sc) {
                             "sessions",
                             temp_sprintf("%.*s", (int) targ.count, targ.data),
                             "DELETE", NULL, NULL, "WARN");
-        db_close(db);
+        db_release(db);
         http_render_redirect(sc, 303, "/accounts");
         return;
     }
@@ -1577,7 +1615,7 @@ void serve_auth_switch(Serve_Context *sc) {
                             temp_sprintf("%.*s", (int) targ.count, targ.data),
                             "UPDATE", NULL, "{\"active\":true}", "INFO");
     }
-    db_close(db);
+    db_release(db);
 
     if (ok) {
         auth_send_session(sc, temp_sprintf("%.*s", (int) targ.count, targ.data));

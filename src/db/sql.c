@@ -122,10 +122,12 @@ db_t *db_open_driver(const Sql_Driver *drv, const char *dsn) {
     if (!drv || !dsn || !dsn[0]) return NULL;
     db_t *db = calloc(1, sizeof(*db));
     if (!db) return NULL;
-    db->lang = drv->meta.legacy_lang;
-    db->drv = drv;
+    db->lang      = drv->meta.legacy_lang;
+    db->drv       = drv;
+    db->access    = DB_ACCESS_RW;
+    db->store_id  = -1;
     db->pool_slot = -1;
-    db->dsn = strdup(dsn);
+    db->dsn       = strdup(dsn);
     if (!db->dsn) {
         free(db);
         return NULL;
@@ -137,6 +139,88 @@ db_t *db_open_driver(const Sql_Driver *drv, const char *dsn) {
         return NULL;
     }
     return db;
+}
+
+static bool sql_tok_ieq(const char *s, size_t len, const char *lit) {
+    size_t n = strlen(lit);
+    if (len != n) return false;
+    for (size_t i = 0; i < n; ++i) {
+        if (toupper((unsigned char) s[i]) != lit[i]) return false;
+    }
+    return true;
+}
+
+static bool sql_ro_forbidden_kw(const char *tok, size_t len) {
+    static const char *const bad[] = {
+        "INSERT", "UPDATE", "DELETE", "REPLACE", "MERGE", "CREATE",
+        "DROP", "ALTER", "TRUNCATE", "ATTACH", "DETACH", "VACUUM",
+        "REINDEX", "PRAGMA", "GRANT", "REVOKE", "BEGIN", "COMMIT",
+        "ROLLBACK", "SAVEPOINT", "INTO",
+    };
+    for (size_t i = 0; i < ARRAY_LEN(bad); ++i) {
+        if (sql_tok_ieq(tok, len, bad[i])) return true;
+    }
+    return false;
+}
+
+/* Strict single-statement SELECT/WITH check for DB_ACCESS_RO handles. */
+bool sql_query_is_read_only(const char *query) {
+    if (!query) return false;
+    bool saw_first = false;
+    bool saw_semi  = false;
+    bool in_sq     = false;
+    bool in_dq     = false;
+    for (size_t i = 0; query[i] != '\0'; ) {
+        char c = query[i];
+        if (in_sq) {
+            if (c == '\'' && query[i + 1] == '\'') { i += 2; continue; }
+            if (c == '\'') in_sq = false;
+            ++i;
+            continue;
+        }
+        if (in_dq) {
+            if (c == '"' && query[i + 1] == '"') { i += 2; continue; }
+            if (c == '"') in_dq = false;
+            ++i;
+            continue;
+        }
+        if (isspace((unsigned char) c)) { ++i; continue; }
+        if (c == '-' && query[i + 1] == '-') {
+            i += 2;
+           while (query[i] != '\0' && query[i] != '\n') ++i;
+            continue;
+        }
+        if (c == '/' && query[i + 1] == '*') {
+            i += 2;
+            while (query[i] != '\0') {
+                if (query[i] == '*' && query[i + 1] == '/') { i += 2; break; }
+                ++i;
+            }
+            continue;
+        }
+        if (saw_semi) return false; // reject stacked statements
+        if (c == ';') { saw_semi = true; ++i; continue; }
+        if (c == '\'') { in_sq = true; ++i; continue; }
+        if (c == '"')  { in_dq = true; ++i; continue; }
+        if (isalpha((unsigned char) c) || c == '_') {
+            size_t start = i;
+            while (isalnum((unsigned char) query[i]) || query[i] == '_') ++i;
+            size_t len = i - start;
+            if (!saw_first) {
+                if (!sql_tok_ieq(query + start, len, "SELECT") &&
+                    !sql_tok_ieq(query + start, len, "WITH")) {
+                    return false;
+                }
+                saw_first = true;
+            } else if (sql_ro_forbidden_kw(query + start, len)) {
+                return false;
+            }
+            continue;
+        }
+        if (!saw_first) return false;
+        ++i;
+    }
+    return saw_first;
 }
 
 db_t *db_open(sql_lang_t lang, const char *dsn) {

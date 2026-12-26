@@ -137,7 +137,7 @@ static void export_log_insert(db_t *db, const char *kind,
 }
 
 void serve_pos_stocks_export_csv(Serve_Context *sc) {
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     String_Builder sb = {0};
@@ -201,7 +201,7 @@ void serve_pos_stocks_export_csv(Serve_Context *sc) {
         if (rc != SQL_DONE) stepped_ok = false;
     } else {
         sql_finalize(&st);
-        db_close(db);
+        db_release(db);
         sb_free(sb);
         serve_error(sc, 500);
         return;
@@ -209,7 +209,7 @@ void serve_pos_stocks_export_csv(Serve_Context *sc) {
     sql_finalize(&st);
     if (stepped_ok)
         export_log_insert(db, "stocks", "stocks.csv", sb_to_sv(sb));
-    db_close(db);
+    db_release(db);
     if (!stepped_ok) {
         sb_free(sb);
         serve_error(sc, 500);
@@ -232,7 +232,7 @@ void serve_pos_stocks_movements_csv(Serve_Context *sc) {
         return;
     }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     const char *cast_t = "TEXT";
@@ -314,7 +314,7 @@ void serve_pos_stocks_movements_csv(Serve_Context *sc) {
     if (stepped_ok)
         export_log_insert(db, "stock_movements", "stock_movements.csv",
                           sb_to_sv(sb));
-    db_close(db);
+    db_release(db);
     if (!stepped_ok) {
         sb_free(sb);
         serve_error(sc, 500);
@@ -788,12 +788,12 @@ void serve_pos_stocks_import(Serve_Context *sc) {
         return;
     }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     const Auth_User *au = auth_current_user();
     if (!au || !au->id || !au->id[0]) {
-        db_close(db);
+        db_release(db);
         serve_error(sc, 403);
         return;
     }
@@ -803,7 +803,7 @@ void serve_pos_stocks_import(Serve_Context *sc) {
     Csv_Check ck = {0};
     const char *hard = csv_validate(db, field.value, session_org, &ck);
     if (hard || ck.nrows == 0) {
-        db_close(db);
+        db_release(db);
         csv_result_page(sc, 400, 0, 0, ck.nerr, hard, ck.errs, ck.nerr);
         return;
     }
@@ -841,7 +841,7 @@ void serve_pos_stocks_import(Serve_Context *sc) {
     if (ok) ok = sql_final_step(&st);
     sql_finalize(&st);
     sb_free(rep);
-    db_close(db);
+    db_release(db);
     if (!ok) { serve_error(sc, 500); return; }
 
     http_render_redirect(sc, 302,
@@ -958,11 +958,11 @@ void serve_pos_stocks_import_batch(Serve_Context *sc) {
         serve_error(sc, 400);
         return;
     }
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
     Import_Batch b;
     bool found = batch_load(db, id, &b);
-    db_close(db);
+    db_release(db);
     if (!found) { serve_error(sc, 404); return; }
 
     const Auth_User *au = auth_current_user();
@@ -1120,18 +1120,18 @@ void serve_pos_stocks_import_apply(Serve_Context *sc) {
                         "Missing batch id (field `batch`).", NULL, 0);
         return;
     }
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     Import_Batch b;
     if (!batch_load(db, field.value, &b)) {
-        db_close(db);
+        db_release(db);
         serve_error(sc, 404);
         return;
     }
     int denied = batch_sod_check(&b, "approve");
     if (denied) {
-        db_close(db);
+        db_release(db);
         csv_result_page(sc, denied, 0, 0, 0,
             denied == 403
             ? "Maker cannot approve their own import - separation of duties "
@@ -1148,7 +1148,7 @@ void serve_pos_stocks_import_apply(Serve_Context *sc) {
     const char *hard = csv_validate(db, sv_from_cstr(b.file_text),
                                     b.maker_org, &ck);
     if (hard || ck.nrows == 0) {
-        db_close(db);
+        db_release(db);
         csv_result_page(sc, 400, 0, 0, ck.nerr,
                         hard ? hard
                              : "No clean rows left - the data changed "
@@ -1159,7 +1159,7 @@ void serve_pos_stocks_import_apply(Serve_Context *sc) {
 
     const Auth_User *au = auth_current_user();
     if (!sql_txn_begin(db)) {
-        db_close(db);
+        db_release(db);
         csv_result_page(sc, 500, 0, 0, 0,
                         "Could not start a transaction - nothing was "
                         "applied.", NULL, 0);
@@ -1183,7 +1183,7 @@ void serve_pos_stocks_import_apply(Serve_Context *sc) {
     sql_finalize(&st);
     if (!flipped || changed != 1) {
         sql_txn_rollback(db);
-        db_close(db);
+        db_release(db);
         csv_result_page(sc, 400, 0, 0, 0,
                         "This batch was already processed by another "
                         "checker - nothing was applied twice.", NULL, 0);
@@ -1195,7 +1195,7 @@ void serve_pos_stocks_import_apply(Serve_Context *sc) {
     const char *fatal = csv_apply_rows(db, &ck, &applied, &unchanged);
     if (fatal) {
         sql_txn_rollback(db); // reverts the status flip too: still pending
-        db_close(db);
+        db_release(db);
         csv_result_page(sc, 500, 0, 0, ck.nerr, fatal, ck.errs, ck.nerr);
         return;
     }
@@ -1212,13 +1212,13 @@ void serve_pos_stocks_import_apply(Serve_Context *sc) {
     sql_finalize(&st);
     if (!counted || !sql_txn_commit(db)) {
         sql_txn_rollback(db);
-        db_close(db);
+        db_release(db);
         csv_result_page(sc, 500, 0, 0, 0,
                         "Could not commit the batch - it was rolled back.",
                         NULL, 0);
         return;
     }
-    db_close(db);
+    db_release(db);
 
     http_render_redirect(sc, 302,
                          temp_sprintf("/pos/stocks/import/receipt?batch=%s",
@@ -1236,18 +1236,18 @@ void serve_pos_stocks_import_reject(Serve_Context *sc) {
                         "Missing batch id (field `batch`).", NULL, 0);
         return;
     }
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     Import_Batch b;
     if (!batch_load(db, field.value, &b)) {
-        db_close(db);
+        db_release(db);
         serve_error(sc, 404);
         return;
     }
     int denied = batch_sod_check(&b, "reject");
     if (denied) {
-        db_close(db);
+        db_release(db);
         csv_result_page(sc, denied, 0, 0, 0,
             denied == 403
             ? "Maker cannot reject their own import - separation of duties "
@@ -1271,7 +1271,7 @@ void serve_pos_stocks_import_reject(Serve_Context *sc) {
     long long changed = -1;
     if (ok) changed = sql_stmt_changes(&st);
     sql_finalize(&st);
-    db_close(db);
+    db_release(db);
     if (!ok || changed != 1) {
         csv_result_page(sc, 400, 0, 0, 0,
                         "This batch was already processed by another "
@@ -1296,11 +1296,11 @@ void serve_pos_stocks_import_receipt(Serve_Context *sc) {
         serve_error(sc, 400);
         return;
     }
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
     Import_Batch b;
     bool found = batch_load(db, id, &b);
-    db_close(db);
+    db_release(db);
     if (!found) { serve_error(sc, 404); return; }
 
     // Receipt hash: canonical string over the immutable columns.
@@ -1434,7 +1434,7 @@ void serve_pos_stocks_import_receipt(Serve_Context *sc) {
 // (append-only export_logs) and recent import batches with their
 // maker -> checker chain. Linked from the stocks toolbar.
 void serve_pos_stocks_provenance(Serve_Context *sc) {
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     String_Builder *sb = &sc->body;
@@ -1578,6 +1578,6 @@ void serve_pos_stocks_provenance(Serve_Context *sc) {
         "<a href=\"/pos/stocks\" class=\"underline text-sm\">"
         "Back to stocks</a>");
     render_page_footer(sb);
-    db_close(db);
+    db_release(db);
     http_render_response(sc, 200, "text/html", sb_to_sv(*sb));
 }

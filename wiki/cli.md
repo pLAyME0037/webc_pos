@@ -210,6 +210,10 @@ Set before dispatch, so they affect every command including `help`:
 | `WEBC_DEFAULT_SQL` | Pins the dialect: `SQLITE3` / `MYSQL` / `POSTGRES` (case-insensitive). Wins over the `mysql:`/`postgres:` prefix; an unknown value logs an error and falls back to the prefix. |
 | `WEBC_DB` | Full DSN or file path; wins for the location. For a SQLite path its parent becomes the "webc dir". |
 | `WEBC_CONNECTION_STRING` | Raw DSN, read only when `WEBC_DB` is unset. |
+| `WEBC_GEO_DB` | DSN or file path for `DB_GEO` (defaults to `<primary_dir>/geo.db`). |
+| `WEBC_ALLOW_REBUILD` | Set to `1` to allow automatic `.bak` rebuild on primary SQLite schema mismatch (never affects `DB_GEO`). |
+| `WEBC_DEMO` | Set to `1` to run Layer 3 demo seeding on bootstrap (`webc seed` sets it). |
+| `WEBC_DEV` | Set to `1` to enable dev-only routes (`/pos/receive`). |
 | `WEBC_TRACE_MIGRATION_QUERIES` | Present → print each migration's SQL. Value is irrelevant; only presence matters. |
 | `WEBC_TLS_CERT` / `WEBC_TLS_KEY` | PEM paths; must be set together. Only honoured by a build with OpenSSL: on a build without it (feature gateway) `serve` refuses to start rather than downgrade to plaintext. |
 | `WEBC_DEBUG` / `WEBC_DEBUG_SESSION` | Debug session spec (see [Debug sessions](#debug-sessions)); `--debug`/`--no-debug` override it. |
@@ -255,9 +259,9 @@ more migrations applied than expected. Update your application.
 ERROR: Failed to initialize DB pool connection 0
 ```
 
-`db_pool_get()` opens connection 1 on the first DB request; if that first
+`db_acquire()` opens slot 0 of the store's pool on the first DB request; if that first
 open fails (bad DSN, refused schema) it **latches**: the pool stays down for
-the whole process, so `db_pool_get()` refuses immediately (one log line)
+the whole process, so `db_acquire()` refuses immediately (one log line)
 instead of re-running an open plus the schema check on every request. The
 server still listens: pages that need the database return 500 until the
 DSN/schema is fixed and the process restarts.

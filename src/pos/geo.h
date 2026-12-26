@@ -31,6 +31,8 @@ void serve_pos_villages(Serve_Context *sc);   /* read_only: GET route only */
 void serve_geo_villages_options(Serve_Context *sc);
 void serve_pos_geo_workspace(Serve_Context *sc);
 
+const char *geo_cascade_json_for_village(db_t *db, const char *village_id);
+
 extern MD_Columns md_provinces_columns;
 extern MD_Columns md_districts_columns;
 extern MD_Columns md_communes_columns;

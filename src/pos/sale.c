@@ -92,7 +92,7 @@ static void json_str(String_Builder *sb, const char *s) {
 // currency's MAJOR units (USD cents /100, KHR riels as-is) so the page's
 // fmt() keeps working; `cur` carries the currency. Dialect-neutral SQL.
 static void sale_load_units(String_Builder *json) {
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) return;
     static const char q[] =
         "SELECT p.id, v.id, p.name, COALESCE(v.variant_name, ''), "
@@ -164,7 +164,7 @@ static void sale_load_units(String_Builder *json) {
     }
     sql_finalize(&st);
     sb_append_cstr(json, "]");
-    db_close(db);
+    db_release(db);
 }
 
 // The page UI is display/pos/sale.h.tt (design rule: state-driven HTML
@@ -252,9 +252,9 @@ void serve_pos_sale_post(Serve_Context *sc) {
         return;
     }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
-    if (!sql_txn_begin(db)) { db_close(db); serve_error(sc, 500); return; }
+    if (!sql_txn_begin(db)) { db_release(db); serve_error(sc, 500); return; }
 
     const char *fail = NULL;
 
@@ -650,7 +650,7 @@ void serve_pos_sale_post(Serve_Context *sc) {
 
     if (fail) sql_txn_rollback(db);
     else      sql_txn_commit(db);
-    db_close(db);
+    db_release(db);
 
     if (fail) {
         render_sale(sc, true, fail);

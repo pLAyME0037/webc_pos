@@ -400,7 +400,7 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         return;
     }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) return;  // struct stays valid: empty but well-formed center
 
     long low = 0, out0 = 0, stale = 0, pending = 0;
@@ -999,5 +999,5 @@ void dashboard_load(Dashboard_Data *ws, const Auth_User *au) {
         sql_finalize(&stmt);
     }
 
-    db_close(db);
+    db_release(db);
 }

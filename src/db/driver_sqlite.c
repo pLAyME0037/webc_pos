@@ -184,6 +184,18 @@ static bool sqlite_drv_set_fk_checks(db_t *db, bool enabled) {
     return true;
 }
 
+static bool sqlite_drv_set_read_only(db_t *db, bool read_only) {
+    if (!db || !db->conn) return false;
+    const char *q = read_only ? "PRAGMA query_only = ON;"
+                              : "PRAGMA query_only = OFF;";
+    if (sqlite3_exec((sqlite3 *) db->conn, q, NULL, NULL, NULL) != SQLITE_OK) {
+        snprintf(db->err, sizeof(db->err), "%s",
+                 sqlite3_errmsg((sqlite3 *) db->conn));
+        return false;
+    }
+    return true;
+}
+
 static bool sqlite_drv_has_open_stmts(db_t *db) {
     if (!db || !db->conn) return false;
     return sqlite3_next_stmt((sqlite3 *) db->conn, NULL) != NULL;
@@ -258,8 +270,9 @@ static bool sqlite_restore_from_backup(sqlite3 *db, const char *bak_path) {
     bool attached             = false;
     sqlite3_stmt *tables_stmt = NULL;
     String_Builder sql        = {0};
-    char tables[64][128]      = {0};
+    char **tables             = NULL;
     size_t tables_count       = 0;
+    size_t tables_cap         = 0;
 
     sb_append_cstr(&sql, "ATTACH DATABASE '");
     for (const char *p = bak_path; *p; ++p) {
@@ -296,13 +309,24 @@ static bool sqlite_restore_from_backup(sqlite3 *db, const char *bak_path) {
     int step = SQLITE_ROW;
     while ((step = sqlite3_step(tables_stmt)) == SQLITE_ROW) {
         const char *name = (const char *) sqlite3_column_text(tables_stmt, 0);
-        if (tables_count >= ARRAY_LEN(tables)) {
-            fprintf(stderr, "ERROR: backup contains more than %zu tables, "
-                    "cannot restore it automatically\n", ARRAY_LEN(tables));
+        if (!name || !name[0]) continue;
+        if (tables_count >= tables_cap) {
+            size_t next_cap = 64;
+            if (tables_cap != 0) next_cap = tables_cap * 2;
+            char **grown = realloc(tables, next_cap * sizeof(*tables));
+            if (!grown) {
+                fprintf(stderr, "ERROR: out of memory listing backup tables\n");
+                return_defer(false);
+            }
+            tables = grown;
+            tables_cap = next_cap;
+        }
+        char *copy = strdup(name);
+        if (!copy) {
+            fprintf(stderr, "ERROR: out of memory copying backup table name\n");
             return_defer(false);
         }
-        snprintf(tables[tables_count], sizeof(tables[0]),
-                 "%s", name ? name : "");
+        tables[tables_count] = copy;
         tables_count += 1;
     }
     if (step != SQLITE_DONE) {
@@ -357,7 +381,7 @@ static bool sqlite_restore_from_backup(sqlite3 *db, const char *bak_path) {
         }
 
         sql.count = 0;
-        sb_append_cstr(&sql, "INSERT INTO ");
+        sb_append_cstr(&sql, "INSERT OR IGNORE INTO ");
         sqlite_sb_append_quoted_ident(&sql, old_name);
         sb_append_cstr(&sql, " (");
         sb_append_buf(&sql, cols.items, cols.count);
@@ -388,6 +412,8 @@ defer:
     if (!result) sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
     if (attached) sqlite3_exec(db, "DETACH DATABASE bak;", NULL, NULL, NULL);
     sqlite3_exec(db, "PRAGMA foreign_keys=ON;", NULL, NULL, NULL);
+    for (size_t i = 0; i < tables_count; ++i) free(tables[i]);
+    free(tables);
     sb_free(sql);
     return result;
 }
@@ -429,6 +455,7 @@ const Sql_Driver drv_sqlite = {
     .txn_rollback   = sqlite_drv_txn_rollback,
     .errmsg         = sqlite_drv_errmsg,
     .set_fk_checks  = sqlite_drv_set_fk_checks,
+    .set_read_only  = sqlite_drv_set_read_only,
     .has_open_stmts = sqlite_drv_has_open_stmts,
     .restore_backup = sqlite_drv_restore_backup,
 };

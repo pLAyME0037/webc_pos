@@ -135,7 +135,7 @@ static void i18n_resolve(void) {
                  (int) cookie.count, cookie.data);
     }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) return;
 
     // Active languages. ORDER BY is_default DESC puts the default first,
@@ -161,7 +161,7 @@ static void i18n_resolve(void) {
         }
         sql_finalize(&stmt);
     }
-    if (g_i18n.nlangs == 0) { db_close(db); return; }
+    if (g_i18n.nlangs == 0) { db_release(db); return; }
 
     snprintf(g_i18n.def, sizeof(g_i18n.def), "%s", g_i18n.langs[0].code);
     snprintf(g_i18n.active, sizeof(g_i18n.active), "%s",
@@ -191,7 +191,7 @@ static void i18n_resolve(void) {
                        g_i18n.active, g_i18n.def, g_i18n.nlangs,
                        g_i18n.nrows, g_i18n.ndrows);
     }
-    db_close(db);
+    db_release(db);
 }
 
 const char *i18n_active_code(void) {

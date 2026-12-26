@@ -96,7 +96,7 @@
     // ---- lazy village half -------------------------------------------------
     const villageCache = new Map();   // commune_id -> option HTML ('' on failure)
 
-    function applyVillageOptions(sel, html, keep) {
+    function applyVillageOptions(sel, html, keep, enable) {
         const prev = keep || '';
         sel.textContent = '';
         const ph = document.createElement('option');
@@ -123,15 +123,21 @@
                 sel.appendChild(o);
             }
         }
-        setEnabled(sel, true);
+        setEnabled(sel, !!enable || !prev);
     }
 
     function loadVillages(box, communeId, keep) {
         const sel = levelEl(box, 'village');
         if (!sel) return;
-        if (!communeId) { applyVillageOptions(sel, '', keep); return; }
+        if (!communeId) {
+            applyVillageOptions(sel, '', keep, false);
+            return;
+        }
         const cached = villageCache.get(communeId);
-        if (cached !== undefined) { applyVillageOptions(sel, cached, keep); return; }
+        if (cached !== undefined) {
+            applyVillageOptions(sel, cached, keep, false);
+            return;
+        }
         fetch('/geo/villages?commune=' + encodeURIComponent(communeId), {
             cache: 'no-store',
             credentials: 'same-origin',
@@ -141,7 +147,7 @@
                 villageCache.set(communeId, html);
                 // The user may have moved on while the request was in flight.
                 if (levelEl(box, 'commune').value === communeId) {
-                    applyVillageOptions(sel, html, keep);
+                    applyVillageOptions(sel, html, keep, true);
                 }
             })
             .catch(() => { villageCache.set(communeId, ''); });
@@ -152,7 +158,7 @@
         for (let i = fromIdx; i < LEVELS.length; ++i) {
             const sel = levelEl(box, LEVELS[i]);
             if (!sel) continue;
-            if (LEVELS[i] === 'village') { applyVillageOptions(sel, '', ''); }
+            if (LEVELS[i] === 'village') { applyVillageOptions(sel, '', '', false); }
             else { fill(sel, [], ''); setEnabled(sel, false); }
         }
     }

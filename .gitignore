@@ -1,4 +1,5 @@
 build/*
+css/output.css
 resource/image/upload/*
 tags
 compile_commands.json

@@ -118,14 +118,13 @@ and here.
 
 ---
 
-## D5 — Migration history stores the exact SQL text
+## D5 — Migration history stores unit name + expanded payload SHA-256
 
-**Decision.** `Migrations(applied_at, query)` stores the full text of each
-applied migration. On every open, stored text is compared with the current
-files, byte for byte, and a difference is `SCHEMA_HISTORY_MISMATCH`. The
-compare is **order-independent** — every stored row must equal some
-`migrations[]` entry and vice versa — because the table has no key to order
-by, and row order differs per dialect (MySQL hidden PK, Postgres arbitrary).
+**Decision.** `Migrations(name, sha256, applied_at)` stores the SHA-256 of
+the dialect-expanded DDL payload per unit. Legacy `(applied_at, query)`
+tables are upgraded in place for stores with `prepare_layout = true`. A hash
+difference is `SCHEMA_HISTORY_MISMATCH` (`DB_MISMATCH_ABORT` by default;
+rebuild requires `WEBC_ALLOW_REBUILD=1` on `DB_PRIMARY` and is disabled on `DB_GEO`).
 
 **Why.** A version number cannot detect that an *already applied* migration was
 edited — which is the actual way people break their databases. Storing the text
@@ -241,7 +240,7 @@ than expected. Update your application.
 ```
 
 → `SCHEMA_ERROR`, the open fails, and the pool **latches** on that first
-use: it stays dead for the process, `db_pool_get()` returns `NULL`
+use: it stays dead for the process, `db_acquire()` returns `NULL`
 immediately (one log line, no per-request retry), and the server keeps
 listening; DB-backed routes return 500. Nothing is opened before a request
 asks for the database, so the refusal happens at first use, not at startup.
@@ -273,10 +272,12 @@ the failure mode is analysed in [dev-log.md](dev-log.md).
 
 ---
 
-## D10 — The migration registry is a compile-time array
+## D10 — Bundled migrations scoped by store `mig_prefix`
 
-**Decision.** `migrations[]` in `db.c` names each migration directory and its
-three dialect files. Files on disk that are absent from the array never run.
+**Decision.** `nob.c` bundles `./migrations/**.{sql,json}` sorted by path into
+`build/bundle.h`. `schema.c` filters units by `spec->mig_prefix` (`""` for
+primary root, `"geo/"` for geo) and resolves dialect overrides over portable
+templates. Data seeds live outside migrations in Layer 2/3 C seeders.
 
 **Why.** The set of applied migrations must be reproducible and reviewable in
 the diff. A compile-time array also lets `migration_sql(index)` index straight
@@ -313,14 +314,10 @@ once, before anything touches the database:
 5. nothing at all → **no connection is ever attempted**; DB routes answer
    "no database configured". There is no baked `$HOME` fallback.
 
-The three globals the resolution used to write (`WEBC_DB_PATH`,
-`WEBC_DIR_PATH`, `WEBC_DEFAULT_SQL`) are macros over one set-once `Db_Cfg`
-struct in `db.h` - assigned in `main()`, read-only afterwards.
-
-`webc_db_lang()` then answers: the pin if set, else a `mysql:`/`postgres:`
-prefix on `WEBC_DB_PATH`, else SQLite (anything else is a file path).
-`webc_open_db_spec()` applies the same rule per spec string, so an explicit
-prefix on a second database's spec wins even under a pin.
+Resolved DSNs and `default_sql` are passed into `db_register()` for
+`DB_PRIMARY` and `DB_GEO` in `src/webc.c` (no global `Db_Cfg` struct fields per
+database). `sql_driver_for_dsn()` resolves explicit prefixes first, falling
+back to `default_sql` and then SQLite.
 
 **Why.** SQLite needs no server, credentials or daemon, so a clone builds and
 runs with nothing configured — the smallest possible onboarding. One variable
@@ -481,3 +478,18 @@ compile with `#error` rather than guessing.
   coroutine backend is ~100 lines and adds no dependency.
 - *Silently building without a feature on an unsupported OS.* A wrong binary
   that serves wrong results is worse than a build that refuses to start.
+
+## D16 — Unified `Db_Spec` store registry, `DB_ACCESS_RO` on `geo`, and fail-closed rebuilds
+
+**Decision (2026-12-25).** Every database (`DB_PRIMARY`, `DB_GEO`, and any
+additional store) is registered as a `Db_Spec` grouping its DSN, `mig_prefix`,
+pooling flag, `default_access`, `on_mismatch` policy, and `seed` callback, and
+accessed solely through `db_acquire()` / `db_acquire_mode()` / `db_release()`
+/ `db_with_txn()`.
+
+- `DB_GEO` defaults to `DB_ACCESS_RO` (enforced in `sql_prepare`/`sql_exec_script`/
+  `sql_txn_begin` and SQLite `PRAGMA query_only`); only geo admin write macros
+  request `DB_ACCESS_RW`.
+- `on_mismatch` defaults to `DB_MISMATCH_ABORT`. Only `DB_PRIMARY` accepts
+  `WEBC_ALLOW_REBUILD=1`; `DB_GEO` never auto-rebuilds. If `restore_backup`
+  fails, the store fails closed instead of serving an empty schema.

@@ -82,6 +82,36 @@
           </div>
           <c> } </c>
           <div class="grid sm:grid-cols-2 gap-3">
+          <div class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600" data-geo-cascade>
+            <span><c> ESCAPED(tr("account.location", "Location")); </c></span>
+            <div class="grid sm:grid-cols-2 gap-3">
+              <select data-geo="province" disabled
+                      aria-label="Province"
+                      class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full">
+                <option value="">Select Province</option>
+              </select>
+              <select data-geo="district" disabled
+                      aria-label="District"
+                      class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full">
+                <option value="">Select District</option>
+              </select>
+              <select data-geo="commune" disabled
+                      aria-label="Commune"
+                      class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full">
+                <option value="">Select Commune</option>
+              </select>
+              <select name="village_id" data-geo="village"
+                      aria-label="Village"
+                      class="border border-gray-300 bg-gray-50 px-3 py-[0.625rem] text-base leading-[1.35] text-gray-700 transition-[border-color,box-shadow] duration-150 focus:border-blue focus:outline-none focus:ring-1 focus:ring-blue focus:ring-inset w-full">
+                <option value=""<c> if (info->village_id[0] == '\0') { </c> selected<c> } </c>>Select Village</option>
+                <c> if (info->village_id[0] != '\0') { </c>
+                <option value="<c> ESCAPED(info->village_id); </c>" selected>
+                  <c> ESCAPED(info->village_name[0] ? info->village_name : info->village_id); </c>
+                </option>
+                <c> } </c>
+              </select>
+            </div>
+          </div>
             <label class="flex flex-col gap-1 text-sm font-medium cat:text-gray-600">
               <span><c> ESCAPED(tr("auth.su_name", "[missing] ")); </c></span>
               <input name="first_name" required value="<c> ESCAPED(info->first_name); </c>"
@@ -252,3 +282,9 @@
     </div>
   </div>
 </div>
+<c> if (geo_data != NULL && geo_data[0] != '\0') { </c>
+  <script type="application/json" data-geo-data>
+      <c> OUT(geo_data, strlen(geo_data)); </c>
+    </script>
+  <script src="/js/GeoCascade.js" defer></script>
+<c> } </c>

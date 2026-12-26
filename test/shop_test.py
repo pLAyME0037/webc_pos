@@ -30,6 +30,7 @@ PORT = int(sys.argv[2])
 TMP = sys.argv[3]
 
 DB = os.path.join(TMP, "nested", "deep", "db")
+GEO_DB = os.path.join(TMP, "nested", "deep", "geo.db")
 
 c = Client(HOST, PORT)
 t = Checker()
@@ -896,6 +897,43 @@ def main():
     t.chk("customer login still bounces staff next",
           (st, hdr.get("Location")), (303, "/"))
 
+    t.chk("account renders geo cascade dataset + script",
+          ("data-geo-cascade" in ahtml and "data-geo-data" in ahtml
+           and 'name="village_id"' in ahtml
+           and "/js/GeoCascade.js" in ahtml), True)
+
+    gconn = sqlite3.connect(GEO_DB, timeout=10)
+    try:
+        vid = gconn.execute(
+            "SELECT id FROM villages WHERE deleted_at IS NULL LIMIT 1"
+        ).fetchone()[0]
+    finally:
+        gconn.close()
+    st, hdr, _, _ = acct.req_full(
+        "POST", "/account/update",
+        body=urllib.parse.urlencode({
+            "first_name": "Acct", "last_name": "Renamed",
+            "username": "phase17_acct", "email": "phase17new@acct.test",
+            "phone": "0777000171", "gender": "FEMALE",
+            "village_id": vid}).encode(),
+        headers=URLC)
+    t.chk("account village update saved",
+          (st, db_row("SELECT village_id FROM users WHERE id = ?", (auid,))),
+          (303, (vid,)))
+    st, body, _ = acct.get("/account")
+    t.chk("account geo JSON maps saved village",
+          f'"{vid}":' in body.decode(), True)
+
+    st, body, _ = acct.post_urlencoded(
+        "/account/update",
+        {"first_name": "Acct", "last_name": "Renamed",
+         "username": "phase17_acct", "email": "phase17new@acct.test",
+         "phone": "0777000171", "gender": "FEMALE",
+         "village_id": "no-such-village"})
+    t.chk("account rejects invalid village",
+          (st, b"data-account-error" in body,
+           db_row("SELECT village_id FROM users WHERE id = ?", (auid,))),
+          (200, True, (vid,)))
     # Optional self-service deletion with password verification
     st, body, _ = acct.post_urlencoded("/account/delete",
                                        {"password": "wrong"})

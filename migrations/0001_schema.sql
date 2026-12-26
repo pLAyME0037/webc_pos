@@ -52,55 +52,6 @@ CREATE TABLE IF NOT EXISTS translations (
 );
 
 -- ============================================================================
--- 2. GEO ADMIN AREAS
--- ============================================================================
-
-CREATE TABLE IF NOT EXISTS provinces (
-    id @ID PRIMARY KEY DEFAULT @UUID_DEFAULT,
-    prov_id @KEY(32) NOT NULL UNIQUE,
-    name_kh TEXT NOT NULL,
-    name_en TEXT NOT NULL,
-    created_at @TS_DEFAULT,
-    updated_at @TS_DEFAULT,
-    deleted_at @TS_NULL
-);
-
-CREATE TABLE IF NOT EXISTS districts (
-    id @ID PRIMARY KEY DEFAULT @UUID_DEFAULT,
-    dist_id @KEY(32) NOT NULL UNIQUE,
-    province_id @ID NOT NULL @REF(provinces(id)),
-    type TEXT NOT NULL,
-    name_kh TEXT NOT NULL,
-    name_en TEXT NOT NULL,
-    created_at @TS_DEFAULT,
-    updated_at @TS_DEFAULT,
-    deleted_at @TS_NULL
-);
-
-CREATE TABLE IF NOT EXISTS communes (
-    id @ID PRIMARY KEY DEFAULT @UUID_DEFAULT,
-    comm_id @KEY(32) NOT NULL,
-    district_id @ID NOT NULL @REF(districts(id)),
-    name_kh TEXT NOT NULL,
-    name_en TEXT NOT NULL,
-    created_at @TS_DEFAULT,
-    updated_at @TS_DEFAULT,
-    deleted_at @TS_NULL
-);
-
-CREATE TABLE IF NOT EXISTS villages (
-    id @ID PRIMARY KEY DEFAULT @UUID_DEFAULT,
-    vill_id @KEY(32) NOT NULL,
-    commune_id @ID NOT NULL @REF(communes(id)),
-    name_kh TEXT NOT NULL,
-    name_en TEXT NOT NULL,
-    is_not_active TEXT NULL,
-    created_at @TS_DEFAULT,
-    updated_at @TS_DEFAULT,
-    deleted_at @TS_NULL
-);
-
--- ============================================================================
 -- 3. ORG UNITS, CUSTOMERS, USERS & RBAC
 -- ============================================================================
 
@@ -137,7 +88,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash @KEY(255) NOT NULL DEFAULT '',
     user_type_dict_id @ID NOT NULL DEFAULT 'CUSTOMER' @REF(dictionaries(id) ON DELETE RESTRICT),
     customer_id @ID NULL @REF(customers(id) ON DELETE RESTRICT),
-    village_id @ID NULL @REF(villages(id) ON DELETE RESTRICT),
+    village_id @ID NULL,
     status @INT NOT NULL DEFAULT 1 CHECK (status IN (1, 0, -1)),
     name @FULLNAME_GEN,
     profile_pic @BLOB NULL,
@@ -669,7 +620,7 @@ CREATE TABLE IF NOT EXISTS vendors (
     contact_name @KEY(191),
     phone TEXT,
     email TEXT,
-    village_id @ID @REF(villages(id) ON DELETE RESTRICT),
+    village_id @ID,
     default_currency @KEY(191) NOT NULL DEFAULT 'KHR' @REF(currencies(code) ON DELETE RESTRICT),
     payment_terms_days @INT NOT NULL DEFAULT 0 CHECK (payment_terms_days >= 0),
     is_active @INT NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
@@ -1111,7 +1062,7 @@ CREATE TABLE IF NOT EXISTS stakeholders (
     stakeholder_type @KEY(191) NOT NULL CHECK (stakeholder_type IN ('FOUNDER', 'EQUITY_INVESTOR', 'LENDER', 'BANK')),
     phone TEXT,
     email TEXT,
-    village_id @ID @REF(villages(id) ON DELETE RESTRICT),
+    village_id @ID,
     linked_user_id @ID @REF(users(id) ON DELETE RESTRICT),
     created_at @TS_DEFAULT
 );
@@ -1350,21 +1301,6 @@ LEFT JOIN (SELECT order_id,
            WHERE payment_status = 'COMPLETED'
            GROUP BY order_id) p ON p.order_id = o.id
 WHERE o.deleted_at IS NULL;
-
-CREATE VIEW IF NOT EXISTS v_geo_hierarchy AS
-SELECT
-    v.id AS id,
-    v.vill_id AS village_code,
-    v.name_kh AS village_name,
-    c.name_kh AS commune_name,
-    d.name_kh AS district_name,
-    p.name_kh AS province_name,
-    v.deleted_at AS deleted_at,
-    v.created_at AS created_at
-FROM villages v
-JOIN communes c ON v.commune_id = c.id
-JOIN districts d ON c.district_id = d.id
-JOIN provinces p ON d.province_id = p.id;
 
 CREATE VIEW IF NOT EXISTS v_finance_stock_flow_daily AS
 SELECT

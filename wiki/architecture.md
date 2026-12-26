@@ -166,8 +166,12 @@ PAGE_END(sc);                        // render_page_footer()
 | `src/http/route.c` | route table, URI/id parsing, traversal guard |
 | `src/http/utils.c` | form/query field lookup, shared helpers |
 | `src/http/id.h` | `Route_Id` classification (all-digits → integer tables) |
+| `src/platform/platform.h` | OS gate (`WEBC_WINDOWS`/`WEBC_POSIX`), socket/poll/time shims |
+| `src/core/{audit,debug,sha256}.c` | admin audit log, `--debug` session parser, FIPS 180-4 SHA-256 |
 | `src/core/webc_template.h` | `PAGE_BEGIN/END`, `SERVE_*` — the macro layer |
-| `src/db/db.c` | dialect selection, migration history, backup/restore |
+| `src/db/db.c` | `Db_Spec` store registry, unified pools, access/mismatch guardrails |
+| `src/db/schema.c` | portable DDL `@TOKEN` expander, prefix-scoped migrations |
+| `src/db/seed_{baseline,demo}.c` | Layer 2 baseline seeds + Layer 3 demo/geo TSV loaders |
 | `src/db/sql.h` + `src/db/sql.c` | dialect-neutral statement API |
 | `src/db/driver_sqlite.c` | SQLite (bundled amalgamation) |
 | `src/db/driver_mysql.c` | MySQL/MariaDB via libmariadb (optional - stub when built without it) |
@@ -202,14 +206,14 @@ PAGE_END(sc);                        // render_page_footer()
 
 ## Front-end
 
-`js/` holds four vanilla files: pagination, list expand, sidebar, theme.
+`js/` holds vanilla scripts (pagination, list expand, geo cascade, image upload, sidebar, scroll restore, fuzzy finder/dialogs, theme, gallery, report sheets, telescope).
 `css/output.css` is compiled from `css/input.css` by Tailwind at build time.
 
 Static serving is **two-tier**: `serve_resource()` first looks the path up in
 the build-time `resources[]` table and answers from the `bundle[]` byte array
 embedded in the binary; if it is not there (an uploaded avatar, say) it falls
-back to reading the file from disk. The bundle covers `css/output.css`, two
-images and the four JS files.
+back to reading the file from disk. The bundle covers `css/output.css`, 
+assets, JS files, seeds, and migrations.
 
 ## Build pipeline — `nob.c`
 

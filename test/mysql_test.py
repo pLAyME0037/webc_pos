@@ -43,6 +43,7 @@ class MysqlEnv:
         self.sock = os.path.join(self.datadir, "s.sock")
         self.err_log = os.path.join(self.datadir, "err.log")
         self.webc_log = os.path.join(tmp, "mysql_webc.log")
+        self.geo_db = os.path.join(tmp, "mysql_geo.db")
         self.daemon = None
         self.webc = None
 
@@ -98,6 +99,7 @@ class MysqlEnv:
         env["WEBC_DB"] = (
             "mysql:user=root;password=;database=webc;socket=" + self.sock
         )
+        env["WEBC_GEO_DB"] = self.geo_db
         log = open(self.webc_log, "w")
         try:
             self.webc = subprocess.Popen(
@@ -140,8 +142,21 @@ def run_checks(t, c, env):
     t.chk("notes page", c.get("/notes")[0], 200)
     t.chk("fresh install: history rows",
           env.q("SELECT COUNT(*) FROM Migrations"), "2")
-    t.chk("geo tables exist (0009 DDL)",
-          env.q("SHOW TABLES LIKE 'provinces'"), "provinces")
+    t.chk("primary DB isolates geo tables (Phase 7)",
+          env.q("SHOW TABLES LIKE 'provinces'"), "")
+    st, body, _ = c.get("/geo/villages?commune=missing")
+    t.chk("geo lazy endpoint works on mysql-backed primary",
+          (st, body), (200, b""))
+    import sqlite3
+    gconn = sqlite3.connect(env.geo_db, timeout=10)
+    try:
+        g = gconn.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' "
+            "AND name='provinces'").fetchone()[0]
+        ghist = gconn.execute("SELECT COUNT(*) FROM Migrations").fetchone()[0]
+    finally:
+        gconn.close()
+    t.chk("geo DB migrated separately", (g, ghist), (1, 1))
     t.chk("notes_demo table exists",
           env.q("SHOW TABLES LIKE 'notes_demo'"), "notes_demo")
     t.chk("users table exists", env.q("SHOW TABLES LIKE 'users'"), "users")

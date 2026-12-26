@@ -16,6 +16,50 @@
 // of any concrete page (see people.c for the /people composition).
 // =========================================================================
 
+// Tables that live in the isolated geo database (Phase 7). The engine keeps
+// two handles when a page mixes primary rows with geo lookups (e.g. users
+// -> village_id); geo pages run their master/child queries on the geo handle.
+static bool md_table_is_geo(const char *table) {
+    if (!table) return false;
+    return strcmp(table, "provinces") == 0
+        || strcmp(table, "districts") == 0
+        || strcmp(table, "communes") == 0
+        || strcmp(table, "villages") == 0
+        || strcmp(table, "v_geo_hierarchy") == 0;
+}
+
+static bool md_col_uses_geo(const MD_Column *col) {
+    if (!col) return false;
+    if (md_table_is_geo(col->fk_table)) return true;
+    if (col->chain) {
+        for (size_t i = 0; i < col->chain_count; ++i) {
+            if (md_table_is_geo(col->chain[i].table)) return true;
+        }
+    }
+    if (col->subcols) {
+        for (size_t i = 0; i < col->subcol_count; ++i) {
+            if (md_col_uses_geo(&col->subcols[i])) return true;
+        }
+    }
+    return false;
+}
+
+static bool md_config_needs_geo(const MD_MasterConfig *config) {
+    if (!config) return false;
+    if (md_table_is_geo(config->table)) return true;
+    for (size_t i = 0; i < config->cols.count; ++i) {
+        if (md_col_uses_geo(&config->cols.items[i])) return true;
+    }
+    for (size_t t = 0; t < config->children_count; ++t) {
+        const MD_ChildTab *ct = &config->children[t];
+        if (md_table_is_geo(ct->table)) return true;
+        for (size_t i = 0; i < ct->cols.count; ++i) {
+            if (md_col_uses_geo(&ct->cols.items[i])) return true;
+        }
+    }
+    return false;
+}
+
 // Query-param prefix for a child window (page/per_page): derived from the
 // child's URL so renaming a table (notes -> notes_demo) never breaks the
 // links already in templates, tests and bookmarks.
@@ -78,6 +122,15 @@ static const MD_Cascade md_cascades[] = {
         { "role_permissions", "role_id" },
         { "user_roles", "role_id" },
     }, 2 },
+    { "provinces", "id", NULL, {
+        { "districts", "province_id" },
+    }, 1 },
+    { "districts", "id", NULL, {
+        { "communes", "district_id" },
+    }, 1 },
+    { "communes", "id", NULL, {
+        { "villages", "commune_id" },
+    }, 1 },
 };
 
 static const MD_Cascade *md_cascade_find(const char *table) {
@@ -497,12 +550,13 @@ static bool md_id_backed(const MD_Column *col) {
 // for fk-backed columns (INPUT_SELECT caps at 200 - it ships as
 // <datalist> suggestions), else a plain INPUT_SELECT's own distinct
 // values in self_table (soft-delete scoped, capped at 200).
-static void md_col_load_options(db_t *db, MD_Column *col,
+static void md_col_load_options(db_t *db, db_t *geo_db, MD_Column *col,
                                 const char *self_table, int soft_delete) {
     if (col == NULL) return;
     if (col->subcols != NULL && col->subcol_count > 0) {
         for (size_t p = 0; p < col->subcol_count; ++p) {
-            md_col_load_options(db, &col->subcols[p], self_table, soft_delete);
+            md_col_load_options(db, geo_db, &col->subcols[p], self_table,
+                                soft_delete);
         }
         return;
     }
@@ -550,8 +604,13 @@ static void md_col_load_options(db_t *db, MD_Column *col,
     } else {
         return;
     }
+    db_t *lookup_db = db;
+    if (md_id_backed(col) && md_table_is_geo(col->fk_table)) {
+        lookup_db = geo_db;
+    }
+    if (!lookup_db) return;
     sql_stmt stmt = {0};
-    if (!sql_prepare(db, sql, &stmt)) {
+    if (!sql_prepare(lookup_db, sql, &stmt)) {
         return;
     }
     MD_Option *items = NULL;
@@ -598,16 +657,18 @@ static void md_col_load_options(db_t *db, MD_Column *col,
 // falls back to its own ungated query: a row that still points at a
 // soft-deleted parent - pre-cascade legacy data, or a parent the fk_where
 // filter hides - must render its name, not a raw uuid.
-static const char *md_fk_display(db_t *db, const MD_Column *col, const char *id) {
+static const char *md_fk_display(db_t *db, db_t *geo_db, const MD_Column *col,
+                                 const char *id) {
     if (!md_id_backed(col) || !id || !id[0]) return id;
     for (size_t i = 0; i < col->opt_count; ++i) {
         if (strcmp(id, col->opt[i].id) == 0) return col->opt[i].label;
     }
-    if (!db || !col->fk_label) return id;
+    db_t *lookup_db = md_table_is_geo(col->fk_table) ? geo_db : db;
+    if (!lookup_db || !col->fk_label) return id;
     char *sql = temp_sprintf("SELECT %s FROM %s WHERE id = ?;",
                              col->fk_label, col->fk_table);
     sql_stmt stmt = {0};
-    if (!sql_prepare_bind(db, sql, &stmt, SQL_SV(sv_from_cstr(id)))) {
+    if (!sql_prepare_bind(lookup_db, sql, &stmt, SQL_SV(sv_from_cstr(id)))) {
         return id;
     }
     const char *result = id;
@@ -691,12 +752,18 @@ static void md_implode_add(MD_MasterRow *row, const char *label,
 // entity names; the leaf's own table/label already live on the column. The
 // parts land in the row's implode list and the compact cell renders them as
 // a label/value stack (Village > Commune > District > Province).
-static void md_implode_chain(db_t *db, MD_MasterRow *row,
+static void md_implode_chain(db_t *db, db_t *geo_db, MD_MasterRow *row,
                              const MD_Column *col, const char *id)
 {
     if (col->fk_table == NULL || col->fk_label == NULL ||
         col->chain == NULL || col->chain_count == 0 ||
         id == NULL || id[0] == '\0') return;
+    bool chain_geo = md_table_is_geo(col->fk_table);
+    for (size_t ci = 0; ci < col->chain_count; ++ci) {
+        if (md_table_is_geo(col->chain[ci].table)) chain_geo = true;
+    }
+    db_t *lookup_db = chain_geo ? geo_db : db;
+    if (!lookup_db) return;
 
     String_Builder sql = {0};
     sb_appendf(&sql, "SELECT t0.%s", col->fk_label);
@@ -714,7 +781,7 @@ static void md_implode_chain(db_t *db, MD_MasterRow *row,
     sb_append_null(&sql);
 
     sql_stmt stmt = {0};
-    if (sql_prepare_bind(db, sql.items, &stmt, SQL_SV(sv_from_cstr(id)))) {
+    if (sql_prepare_bind(lookup_db, sql.items, &stmt, SQL_SV(sv_from_cstr(id)))) {
         if (sql_step(&stmt) == SQL_ROW) {
             md_implode_add(row, col->label, sql_column_text(&stmt, 0),
                            col->name);
@@ -745,7 +812,8 @@ static void md_form_cols_free(MD_FormCols *form_col) {
     }
 }
 
-static bool md_form_cols_load(db_t *db, const MD_MasterConfig *config,
+static bool md_form_cols_load(db_t *db, db_t *geo_db,
+                              const MD_MasterConfig *config,
                               bool lazy_cascade, MD_FormCols *out) {
     for (size_t i = 0; i < config->cols.count; ++i) {
         MD_FormCol fc = {
@@ -753,7 +821,7 @@ static bool md_form_cols_load(db_t *db, const MD_MasterConfig *config,
         };
         if (fc.col->subcols != NULL && fc.col->subcol_count > 0) {
             for (size_t p = 0; p < fc.col->subcol_count; ++p) {
-                md_col_load_options(db, &fc.col->subcols[p],
+                md_col_load_options(db, geo_db, &fc.col->subcols[p],
                                     config->table, config->soft_delete);
             }
         } else if (md_id_backed(fc.col) && fc.col->fk_label != NULL) {
@@ -762,11 +830,14 @@ static bool md_form_cols_load(db_t *db, const MD_MasterConfig *config,
                 skip_cascade = true;
             }
             if (!skip_cascade) {
+                db_t *lookup_db = md_table_is_geo(fc.col->fk_table)
+                    ? geo_db : db;
+                if (!lookup_db) return false;
                 char *sql = temp_sprintf("SELECT id, %s FROM %s%s ORDER BY %s ASC;",
                         fc.col->fk_label, fc.col->fk_table,
                         md_fk_options_where(fc.col), fc.col->fk_label);
                 sql_stmt stmt = {0};
-                if (!sql_prepare(db, sql, &stmt)) {
+                if (!sql_prepare(lookup_db, sql, &stmt)) {
                     return false;
                 }
                 Sql_Step ret;
@@ -830,6 +901,11 @@ typedef struct {
      * serve_master_child before the count/load queries run. */
     const char   *raw[MD_MAX_RAW_FILTERS];
     size_t        raw_count;
+    /* Flat bind list in placeholder order. Filled while md_where emits the
+     * SQL (token patterns, FK labels, and cross-DB geo key ids). */
+    const char  **binds;
+    size_t        bind_count;
+    size_t        bind_capacity;
 } MD_Search;
 
 // Append one ANDed term; the value is capped at 100 chars and split on
@@ -886,18 +962,83 @@ static void md_append_like_cast(String_Builder *sb, db_t *db, const char *expr) 
     sb_appendf(sb, " AS %s) LIKE ", t);
 }
 
-static void md_append_col_search(String_Builder *cond, db_t *db,
+static void md_search_add_bind(MD_Search *s, const char *val) {
+    if (!s || !val) return;
+    if (s->bind_count == s->bind_capacity) {
+        size_t next = s->bind_capacity ? s->bind_capacity * 2 : 32;
+        const char **grown = realloc(s->binds, next * sizeof(*grown));
+        if (!grown) return;
+        s->binds = grown;
+        s->bind_capacity = next;
+    }
+    s->binds[s->bind_count++] = val;
+}
+
+// Emit one column condition for one token pattern and record every bind in
+// emission order. FK columns normally compare their raw id and an EXISTS
+// against the FK table's label. When the FK table lives in the isolated geo
+// DB and the master table does not, a cross-db EXISTS is impossible: collect
+// the matching geo ids in C and emit a bound IN (...) list instead.
+static void md_append_col_search(String_Builder *cond, db_t *db, db_t *geo_db,
                                  const char *table_name,
-                                 const MD_Column *col, int *n)
+                                 const MD_Column *col, const char *pattern,
+                                 MD_Search *search)
 {
     bool plain_fk_lbl = col->fk_label != NULL
         && strchr(col->fk_label, '(') == NULL
         && strchr(col->fk_label, ' ') == NULL;
     if (md_id_backed(col) && plain_fk_lbl) {
+        bool fk_geo = md_table_is_geo(col->fk_table);
+        bool table_geo = md_table_is_geo(table_name);
+        if (fk_geo && !table_geo) {
+            sb_append_cstr(cond, "(");
+            md_append_like_cast(cond, db, col->name);
+            sb_append_cstr(cond, "? ESCAPE '!'");
+            md_search_add_bind(search, pattern);
+            if (geo_db) {
+                char *q = temp_sprintf("SELECT id FROM %s WHERE %s",
+                    col->fk_table,
+                    col->fk_no_soft_delete ? "" : "deleted_at IS NULL AND ");
+                const char *t = "TEXT";
+                if (geo_db->drv && geo_db->drv->meta.cast_text_type) {
+                    t = geo_db->drv->meta.cast_text_type;
+                }
+                String_Builder qb = {0};
+                sb_append_cstr(&qb, q);
+                sb_appendf(&qb, "CAST(%s AS %s) LIKE ? ESCAPE '!' LIMIT 500;",
+                           col->fk_label, t);
+                sb_append_null(&qb);
+                sql_stmt st = {0};
+                if (sql_prepare_bind(geo_db, qb.items, &st,
+                                     SQL_SV(sv_from_cstr(pattern)))) {
+                    String_Builder ids = {0};
+                    size_t nids = 0;
+                    while (sql_step(&st) == SQL_ROW) {
+                        const char *id = sql_col_text(&st, 0);
+                        if (!id || !id[0]) continue;
+                        if (nids++ > 0) sb_append_cstr(&ids, ", ");
+                        sb_append_cstr(&ids, "?");
+                        md_search_add_bind(search, temp_strdup(id));
+                    }
+                    sql_finalize(&st);
+                    if (nids > 0) {
+                        sb_append_cstr(cond, " OR ");
+                        sb_append_cstr(cond, col->name);
+                        sb_append_cstr(cond, " IN (");
+                        sb_append_buf(cond, ids.items, ids.count);
+                        sb_append_cstr(cond, ")");
+                    }
+                    sb_free(ids);
+                }
+                sb_free(qb);
+            }
+            sb_append_cstr(cond, ")");
+            return;
+        }
         sb_append_cstr(cond, "(");
         md_append_like_cast(cond, db, col->name);
         sb_append_cstr(cond, "? ESCAPE '!'");
-        ++*n;
+        md_search_add_bind(search, pattern);
         sb_append_cstr(cond, " OR EXISTS (SELECT 1 FROM ");
         sb_append_cstr(cond, col->fk_table);
         sb_append_cstr(cond, " mdq WHERE ");
@@ -911,28 +1052,27 @@ static void md_append_col_search(String_Builder *cond, db_t *db,
         sb_append_cstr(cond, " AND ");
         md_append_like_cast(cond, db, temp_sprintf("mdq.%s", col->fk_label));
         sb_append_cstr(cond, "? ESCAPE '!'");
-        ++*n;
+        md_search_add_bind(search, pattern);
         sb_append_cstr(cond, "))");
     } else {
         md_append_like_cast(cond, db, md_col_sql(col));
         sb_append_cstr(cond, "? ESCAPE '!'");
-        ++*n;
+        md_search_add_bind(search, pattern);
     }
 }
 
 // The whole WHERE for one master view: the soft-delete scope plus the
 // table search -- each search term emits one parenthesized cell group
 // PER TOKEN (LIKE over the scoped column, or every displayed one, and
-// for FK columns over the label the cell shows: a correlated EXISTS,
-// so "PAID" finds its orders without a join), the token groups ANDed
-// (every word must match some cell of the term's column). Returns ""
-// or " WHERE ..."; nbinds counts LIKE placeholders: bind each token's
-// pattern to the slots it owns right after sql_prepare
-// (md_bind_search).
-static const char *md_where(db_t *db, const MD_MasterConfig *config,
+// for FK columns over the label the cell shows). Token groups are ANDed.
+// Returns "" or " WHERE ..."; the flat bind values live on `search` and
+// are bound in order by md_bind_search() right after sql_prepare.
+static const char *md_where(db_t *db, db_t *geo_db,
+                            const MD_MasterConfig *config,
                             bool show_deleted, MD_Search *search,
                             int *nbinds)
 {
+    if (search) search->bind_count = 0;
     if (nbinds != NULL) {
         *nbinds = 0;
     }
@@ -951,44 +1091,41 @@ static const char *md_where(db_t *db, const MD_MasterConfig *config,
     if (md_search_on(search)) {
         for (size_t t = 0; t < search->term_count; ++t) {
             const MD_SearchTerm *term = &search->terms[t];
-            String_Builder cond = {0};
             int term_start = total_binds;
-            int ph = 0;
-
-            for (size_t ci = 0; ci < config->cols.count; ++ci) {
-                const MD_Column *col = &config->cols.items[ci];
-                if (!md_col_queryable(col)) continue;
-                if (term->col && term->col != col) continue;
-                if (cond.count > 0) sb_append_cstr(&cond, " OR ");
-
-                if (col->subcols != NULL && col->subcol_count > 0) {
-                    sb_append_cstr(&cond, "(");
-                    for (size_t p = 0; p < col->subcol_count; ++p) {
-                        if (p > 0) sb_append_cstr(&cond, " OR ");
-                        md_append_col_search(&cond, db, config->table, &col->subcols[p], &ph);
+            for (size_t k = 0; k < term->ntokens; ++k) {
+                String_Builder cond = {0};
+                const char *pattern = term->tokens[k].data;
+                for (size_t ci = 0; ci < config->cols.count; ++ci) {
+                    const MD_Column *col = &config->cols.items[ci];
+                    if (!md_col_queryable(col)) continue;
+                    if (term->col && term->col != col) continue;
+                    if (cond.count > 0) sb_append_cstr(&cond, " OR ");
+                    if (col->subcols != NULL && col->subcol_count > 0) {
+                        sb_append_cstr(&cond, "(");
+                        for (size_t p = 0; p < col->subcol_count; ++p) {
+                            if (p > 0) sb_append_cstr(&cond, " OR ");
+                            md_append_col_search(&cond, db, geo_db,
+                                                 config->table,
+                                                 &col->subcols[p], pattern,
+                                                 search);
+                        }
+                        sb_append_cstr(&cond, ")");
+                    } else {
+                        md_append_col_search(&cond, db, geo_db, config->table,
+                                             col, pattern, search);
                     }
-                    sb_append_cstr(&cond, ")");
-                } else {
-                    md_append_col_search(&cond, db, config->table, col, &ph);
                 }
-            }
-
-            if (cond.count > 0) {
-                // The cell group is identical for every token of this
-                // term; emit it once per token, ANDed. One token emits
-                // exactly the old single-group bytes.
-                for (size_t k = 0; k < term->ntokens; ++k) {
+                if (cond.count > 0) {
                     sb_append_cstr(&sb, joiner);
                     sb_append_cstr(&sb, "(");
                     sb_append_buf(&sb, cond.items, cond.count);
                     sb_append_cstr(&sb, ")");
                     joiner = " AND ";
                 }
-                total_binds += ph * (int)term->ntokens;
+                sb_free(cond);
             }
-
-            search->terms[t].nbinds = total_binds - term_start;
-            sb_free(cond);
+            search->terms[t].nbinds = (int) (search->bind_count) - term_start;
+            total_binds = (int) search->bind_count;
         }
     }
 
@@ -1014,29 +1151,21 @@ static const char *md_where(db_t *db, const MD_MasterConfig *config,
     return out;
 }
 
-// Bind each token's pattern to the LIKE slots it owns (md_where emits
-// one group per token with the same placeholder count, so the slots run
-// token-outer in order). A NULL search (the trash-badge count ignores
-// the filter) has no slots.
+// Bind the flat values collected by md_where() to the statement's
+// placeholders in emission order.
 static bool md_bind_search(sql_stmt *stmt, const MD_Search *search,
                            int nbinds) {
-    if (!search) return true;
-    int slot = 1;
-    for (size_t t = 0; t < search->term_count && slot <= nbinds; ++t) {
-        const MD_SearchTerm *term = &search->terms[t];
-        if (term->ntokens == 0 || term->nbinds <= 0) continue;
-        int per = term->nbinds / (int)term->ntokens;
-        for (size_t k = 0; k < term->ntokens && slot <= nbinds; ++k) {
-            for (int b = 0; b < per && slot <= nbinds; ++b, ++slot) {
-                if (!sql_bind(stmt, slot, SQL_SV(term->tokens[k])))
-                    return false;
-            }
-        }
+    if (!search) return nbinds == 0;
+    if ((int) search->bind_count != nbinds) return false;
+    for (size_t i = 0; i < search->bind_count; ++i) {
+        if (!sql_bind(stmt, (int) i + 1, SQL_SV(sv_from_cstr(search->binds[i]))))
+            return false;
     }
     return true;
 }
 
 static bool md_load_master_with_children(db_t                  *db,
+                                         db_t                  *geo_db,
                                          const MD_MasterConfig *config,
                                          MD_MasterRows         *rows,
                                          const Page_Info       *slice,
@@ -1068,7 +1197,7 @@ static bool md_load_master_with_children(db_t                  *db,
     }
     char *sql = temp_sprintf("SELECT %s FROM %s%s ORDER BY %s DESC%s;",
                              cl.items, config->table,
-                             md_where(db, config, show_deleted, search, &nbinds),
+                             md_where(db, geo_db, config, show_deleted, search, &nbinds),
                              "created_at", limit_offset);
     sb_free(cl);
     sql_stmt stmt = {0};
@@ -1144,11 +1273,13 @@ static bool md_load_master_with_children(db_t                  *db,
 
 // Total master rows (drives the pager; the window itself is applied by
 // md_load_master_with_children's LIMIT/OFFSET).
-static bool md_count_masters(db_t *db, const MD_MasterConfig *config,
+static bool md_count_masters(db_t *db, db_t *geo_db,
+                             const MD_MasterConfig *config,
                              bool show_deleted, MD_Search *search,
                              size_t *out) {
     int nbinds = 0;
-    const char *where = md_where(db, config, show_deleted, search, &nbinds);
+    const char *where = md_where(db, geo_db, config, show_deleted, search,
+                                 &nbinds);
     char *sql = temp_sprintf("SELECT count(*) FROM %s%s;",
             config->table, where);
     sql_stmt stmt = {0};
@@ -1224,11 +1355,21 @@ static void md_apply_flag_filters(const MD_MasterConfig *config,
 }
 
 void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) {
         serve_error(sc, 500);
         return;
     }
+    db_t *geo_db = NULL;
+    if (md_config_needs_geo(config)) {
+        geo_db = db_acquire_mode(DB_GEO, DB_ACCESS_RW);
+        if (!geo_db) {
+            db_release(db);
+            serve_error(sc, 500);
+            return;
+        }
+    }
+    db_t *data_db = md_table_is_geo(config->table) ? geo_db : db;
     bool fragment = page_fragment_requested(sc->query_string);
     bool nojs = form_find(sc->query_string, "nojs", NULL);
     bool lazy_cascade = !nojs;
@@ -1283,8 +1424,9 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
     Page_Info page_info = {0};
     md_apply_flag_filters(config, sc->query_string, &search);
     page_info_parse_session(&page_info, sc, sc->query_string, "page");
-    if (!md_count_masters(db, config, show_deleted, &search, &page_info.total)) {
-        db_close(db);
+    if (!md_count_masters(data_db, geo_db, config, show_deleted, &search, &page_info.total)) {
+        db_release(db);
+        if (geo_db) db_release(geo_db);
         serve_error(sc, 500);
         return;
     }
@@ -1292,7 +1434,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
 
     size_t trash_total = 0;
     if (config->soft_delete) {
-        md_count_masters(db, config, true, NULL, &trash_total);
+        md_count_masters(data_db, geo_db, config, true, NULL, &trash_total);
     }
 
     size_t child_slot_count = 1;
@@ -1309,17 +1451,20 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
 
     MD_MasterRows *rows = md_master_rows_new();
     MD_FormCols form_cols = {0};
-    bool ok = md_load_master_with_children(db, config, rows, &page_info,
-                                           child_pages, show_deleted, &search)
-              && md_form_cols_load(db, config, lazy_cascade, &form_cols);
+    bool ok = md_load_master_with_children(data_db, geo_db, config, rows,
+                                           &page_info, child_pages,
+                                           show_deleted, &search)
+              && md_form_cols_load(data_db, geo_db, config, lazy_cascade,
+                                   &form_cols);
     if (ok) {
         for (size_t i = 0; i < config->cols.count; ++i) {
-            md_col_load_options(db, &config->cols.items[i],
+            md_col_load_options(data_db, geo_db, &config->cols.items[i],
                                 config->table, config->soft_delete);
         }
         for (size_t ti = 0; ti < config->children_count; ++ti) {
             for (size_t cci = 0; cci < config->children[ti].cols.count; ++cci) {
-                md_col_load_options(db, &config->children[ti].cols.items[cci],
+                md_col_load_options(data_db, geo_db,
+                                    &config->children[ti].cols.items[cci],
                                     config->children[ti].table,
                                     config->children[ti].soft_delete);
             }
@@ -1337,7 +1482,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                         } else if (md_col_type(scol) == COL_TYPE_TIME) {
                             r->disp[slot] = (char *)md_time_input(r->values[slot]);
                         } else if (md_id_backed(scol)) {
-                            r->disp[slot] = (char *)md_fk_display(db, scol, r->values[slot]);
+                            r->disp[slot] = (char *)md_fk_display(data_db, geo_db, scol, r->values[slot]);
                         }
                     }
                     continue;
@@ -1348,7 +1493,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                 } else if (md_col_type(col) == COL_TYPE_TIME) {
                     r->disp[slot] = (char *)md_time_input(r->values[slot]);
                 } else {
-                    r->disp[slot] = (char *)md_fk_display(db, col, r->values[slot]);
+                    r->disp[slot] = (char *)md_fk_display(data_db, geo_db, col, r->values[slot]);
                 }
             }
             for (size_t ti = 0; ti < config->children_count; ++ti) {
@@ -1366,7 +1511,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                                 } else if (md_col_type(scol) == COL_TYPE_TIME) {
                                     cr->items[cj].disp[slot] = (char *)md_time_input(cr->items[cj].values[slot]);
                                 } else if (md_id_backed(scol)) {
-                                    cr->items[cj].disp[slot] = (char *)md_fk_display(db, scol, cr->items[cj].values[slot]);
+                                    cr->items[cj].disp[slot] = (char *)md_fk_display(data_db, geo_db, scol, cr->items[cj].values[slot]);
                                 }
                             }
                             continue;
@@ -1377,7 +1522,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                         } else if (md_col_type(col) == COL_TYPE_TIME) {
                             cr->items[cj].disp[slot] = (char *)md_time_input(cr->items[cj].values[slot]);
                         } else {
-                            cr->items[cj].disp[slot] = (char *)md_fk_display(db, col, cr->items[cj].values[slot]);
+                            cr->items[cj].disp[slot] = (char *)md_fk_display(data_db, geo_db, col, cr->items[cj].values[slot]);
                         }
                     }
                 }
@@ -1385,7 +1530,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
             for (size_t ci = 0; ci < config->cols.count; ++ci) {
                 const MD_Column *col = &config->cols.items[ci];
                 if (!md_col_fk_cascade(col)) continue;
-                md_implode_chain(db, r, col, r->values[md_col_slot(config->cols.items, ci)]);
+                md_implode_chain(data_db, geo_db, r, col, r->values[md_col_slot(config->cols.items, ci)]);
             }
         }
     }
@@ -1394,11 +1539,12 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
     if (!nojs) {
         for (size_t i = 0; i < config->cols.count && !geo_data; ++i) {
             if (md_col_fk_cascade(&config->cols.items[i])) {
-                geo_data = md_cascade_json(db, rows, config);
+                geo_data = md_cascade_json(geo_db, rows, config);
             }
         }
     }
-    db_close(db);
+    db_release(db);
+    if (geo_db) db_release(geo_db);
     if (!ok) {
         md_form_cols_free(&form_cols);
         md_master_rows_free(rows);

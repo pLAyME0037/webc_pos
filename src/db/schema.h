@@ -18,5 +18,8 @@ bool schema_expand_buf(const Sql_Driver *drv, const char *src, size_t len,
 // Inspect Migrations, upgrade legacy (applied_at, query) history in-place,
 // and apply every unresolved unit from bundled ./migrations/.
 Schema_Apply_Status schema_apply_and_upgrade(db_t *db, const char *label);
+Schema_Apply_Status schema_apply_and_upgrade_for(db_t *db, const char *label,
+                                                 const char *mig_prefix,
+                                                 bool allow_legacy_upgrade);
 
 #endif // !SRC_DB_SCHEMA_H_

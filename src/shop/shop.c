@@ -53,7 +53,7 @@ static size_t cart_entry_count(Serve_Context *sc) {
 
 const char *shop_name(void) {
     const char *name = NULL;
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (db) {
         sql_stmt stmt = {0};
         if (sql_prepare(db,
@@ -66,7 +66,7 @@ const char *shop_name(void) {
             }
             sql_finalize(&stmt);
         }
-        db_close(db);
+        db_release(db);
     }
     return name && name[0] ? name : "Temp Name";
 }
@@ -221,7 +221,7 @@ void serve_shop_index(Serve_Context *sc) {
         [SQL_POSTGRES] = count_pg,
     };
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     // Category chips (data only; the markup lives in the template).
@@ -299,7 +299,7 @@ void serve_shop_index(Serve_Context *sc) {
         }
         sql_finalize(&stmt);
     }
-    db_close(db);
+    db_release(db);
 
     String_Builder content = {0};
     shop_chrome_start(&content, sc, "/");
@@ -460,7 +460,7 @@ void serve_shop_product(Serve_Context *sc) {
     Route_Id id = sc->route_id;
     if (id.kind == ID_NONE) { serve_error(sc, 404); return; }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     // Product row + denormalized rating/comment counters. 0014 keeps
@@ -514,7 +514,7 @@ void serve_shop_product(Serve_Context *sc) {
         }
         sql_finalize(&stmt);
     }
-    if (!found) { db_close(db); serve_error(sc, 404); return; }
+    if (!found) { db_release(db); serve_error(sc, 404); return; }
 
     // Storefront activity: one VIEW row per product page load, anonymous
     // visitors included (visitor_id comes from the webc_vid device cookie).
@@ -798,7 +798,7 @@ void serve_shop_product(Serve_Context *sc) {
         sql_finalize(&stmt);
     }
 
-    db_close(db);
+    db_release(db);
 
     int stock_i = (int) (stock_milli / 1000);
     int sold_i = (int) sold;
@@ -844,7 +844,7 @@ void serve_shop_product_review(Serve_Context *sc) {
     Route_Id id = sc->route_id;
     if (id.kind == ID_NONE) { serve_error(sc, 404); return; }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     bool product_ok = false;
@@ -859,10 +859,10 @@ void serve_shop_product_review(Serve_Context *sc) {
         }
         sql_finalize(&stmt);
     }
-    if (!product_ok) { db_close(db); serve_error(sc, 404); return; }
+    if (!product_ok) { db_release(db); serve_error(sc, 404); return; }
 
     const char *pid_s = temp_sprintf("%.*s", (int) id.raw.count, id.raw.data);
-    if (shop_review_login_gate(sc, pid_s)) { db_close(db); return; }
+    if (shop_review_login_gate(sc, pid_s)) { db_release(db); return; }
     const Auth_User *viewer = auth_current_user();
 
     String_View body = form_text(sb_to_sv(sc->request), sb_to_sv(sc->body),
@@ -874,7 +874,7 @@ void serve_shop_product_review(Serve_Context *sc) {
 
     // Body: 1..SHOP_REVIEW_MAX chars with at least one non-space.
     if (body.count == 0 || body.count > SHOP_REVIEW_MAX) {
-        db_close(db);
+        db_release(db);
         serve_error(sc, 400);
         return;
     }
@@ -886,7 +886,7 @@ void serve_shop_product_review(Serve_Context *sc) {
             break;
         }
     }
-    if (!has_text) { db_close(db); serve_error(sc, 400); return; }
+    if (!has_text) { db_release(db); serve_error(sc, 400); return; }
 
     // Resolve the parent: it must be a live review of THIS product, and a
     // reply to a reply is flattened to its root (two-level display).
@@ -911,7 +911,7 @@ void serve_shop_product_review(Serve_Context *sc) {
             if (r != NULL) snprintf(resolved_root, sizeof(resolved_root), "%s", r);
         }
         sql_finalize(&stmt);
-        if (!parent_ok) { db_close(db); serve_error(sc, 400); return; }
+        if (!parent_ok) { db_release(db); serve_error(sc, 400); return; }
         if (resolved_root[0] != '\0') {
             snprintf(parent_id, sizeof(parent_id), "%s", resolved_root);
         } else {
@@ -929,7 +929,7 @@ void serve_shop_product_review(Serve_Context *sc) {
     if (rating_sv.count > 0) {
         if (parent_id[0] != '\0' || rating_sv.count != 1
             || rating_sv.data[0] < '1' || rating_sv.data[0] > '5') {
-            db_close(db);
+            db_release(db);
             serve_error(sc, 400);
             return;
         }
@@ -953,7 +953,7 @@ void serve_shop_product_review(Serve_Context *sc) {
             duplicate = true;
         }
         sql_finalize(&stmt);
-        if (duplicate) { db_close(db); serve_error(sc, 409); return; }
+        if (duplicate) { db_release(db); serve_error(sc, 409); return; }
     }
 
     static const char ins[SQL_LANG_COUNT][512] = {
@@ -1011,7 +1011,7 @@ void serve_shop_product_review(Serve_Context *sc) {
                                               : SHOP_ACT_REVIEW,
                                  shop_activity_payload(keys, vals, 4));
     }
-    db_close(db);
+    db_release(db);
     if (!ok) { serve_error(sc, 500); return; }
     http_render_redirect(sc, 303, temp_sprintf("/product/%s", pid_s));
 }
@@ -1024,7 +1024,7 @@ void serve_shop_review_like(Serve_Context *sc) {
     Route_Id id = sc->route_id;
     if (id.kind == ID_NONE) { serve_error(sc, 404); return; }
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) { serve_error(sc, 500); return; }
 
     char pid[48] = {0};
@@ -1041,13 +1041,13 @@ void serve_shop_review_like(Serve_Context *sc) {
         }
         sql_finalize(&stmt);
     }
-    if (pid[0] == '\0') { db_close(db); serve_error(sc, 404); return; }
+    if (pid[0] == '\0') { db_release(db); serve_error(sc, 404); return; }
 
-    if (shop_review_login_gate(sc, pid)) { db_close(db); return; }
+    if (shop_review_login_gate(sc, pid)) { db_release(db); return; }
     const Auth_User *viewer = auth_current_user();
 
     if (!sql_txn_begin(db)) {
-        db_close(db);
+        db_release(db);
         serve_error(sc, 500);
         return;
     }
@@ -1108,7 +1108,7 @@ void serve_shop_review_like(Serve_Context *sc) {
         (void) shop_activity_log(db, sc, SHOP_ACT_LIKE,
                                  shop_activity_payload(keys, vals, 3));
     }
-    db_close(db);
+    db_release(db);
     if (!ok) { serve_error(sc, 500); return; }
     http_render_redirect(sc, 303, temp_sprintf("/product/%s", pid));
 }

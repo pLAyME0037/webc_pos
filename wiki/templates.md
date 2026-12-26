@@ -195,11 +195,10 @@ Sub-columns define their own `.nullable` flag. Form generators render `<select>`
 
 ## Fragment mode
 
-`SERVE_READ` supports `?fragment=all`: the handler skips `PAGE_BEGIN`/
-`PAGE_END` and emits only the body region. Templates are written with
-`<c> if (!fragment) { </c>` guards around shell markup so the same file serves
-both the full page and the bare pagination store that
-`js/PaginationSwitcher.js` fetches to flip pages client-side.
+`SERVE_READ` and `serve_master_child` support `?fragment=1`: the handler skips
+`PAGE_BEGIN`/`PAGE_END` and emits only `<div id="pg-frag">` for the requested
+page (`<tbody id>` + nav), which `js/PaginationSwitcher.js` fetches on demand
+through a 3-entry LRU cache.
 
 ## Client-side widgets — scripts and data attributes
 

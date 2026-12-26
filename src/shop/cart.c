@@ -65,7 +65,7 @@ void shop_cart_load(Serve_Context *sc, Shop_Cart *cart) {
     }
 
     // Enrich with live DB data (name/price/stock) - one open, N statements.
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) return;
     static const char sql[] =
         "SELECT p.name, p.sku, p.base_price_minor, p.cost_price_minor, "
@@ -104,7 +104,7 @@ void shop_cart_load(Serve_Context *sc, Shop_Cart *cart) {
         }
         sql_finalize(&stmt);
     }
-    db_close(db);
+    db_release(db);
 }
 
 void shop_cart_save(Serve_Context *sc, const Shop_Cart *cart) {
@@ -150,7 +150,7 @@ static bool form_pid(Serve_Context *sc, String_View *pid) {
 // included) so the admin tracker can see intent, not just completed sales.
 static void log_cart_activity(Serve_Context *sc, String_View pid,
                               int qty, const char *action) {
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) return;
     const char *keys[] = { "product_id", "qty", "action" };
     const char *vals[] = {
@@ -160,7 +160,7 @@ static void log_cart_activity(Serve_Context *sc, String_View pid,
     };
     (void) shop_activity_log(db, sc, SHOP_ACT_CART_TOUCH,
                              shop_activity_payload(keys, vals, 3));
-    db_close(db);
+    db_release(db);
 }
 
 // ---------------------------------------------------------------------------
@@ -199,7 +199,7 @@ static bool load_posted_product(Serve_Context *sc, String_View *pid,
                                "qty");
     *qty = qty_parse(qv, 1);
 
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire(DB_PRIMARY);
     if (!db) return false;
     static const char sql[] =
         "SELECT p.name, p.sku, p.base_price_minor, p.cost_price_minor, "
@@ -224,7 +224,7 @@ static bool load_posted_product(Serve_Context *sc, String_View *pid,
         found = true;
     }
     sql_finalize(&stmt);
-    db_close(db);
+    db_release(db);
     return found;
 }
 

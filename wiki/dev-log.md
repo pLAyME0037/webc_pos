@@ -14,6 +14,24 @@ Status vocabulary:
 **blocked** = needs something first
 
 ---
+## 2026-12-25 — Unified DB store registry, RO guardrails & plan sync — **wip**
+
+- Replaced disconnected `open_webc_db()` / `webc_open_db_spec()` /
+  `open_geo_db()`, `Db_Cfg.geo_dsn`, `Schema_Scope`, and `geo_db_close()`
+  design with unified `Db_Spec` store registry (`db_register`, `DB_PRIMARY`,
+  `DB_GEO`, `db_acquire`, `db_acquire_mode`, `db_release`, `db_with_txn`).
+- Added hard guardrails: `DB_GEO` defaults to `DB_ACCESS_RO` (enforced in
+  `sql_prepare` / `sql_exec_script` / `sql_txn_begin` + SQLite `PRAGMA
+  query_only = ON`), `SERVE_GEO_*` elevates explicitly to `DB_ACCESS_RW`.
+- Scoped mismatch rebuild policy per store: `WEBC_ALLOW_REBUILD=1` unlocks
+  `.bak` rebuild on `DB_PRIMARY` only; `DB_GEO` stays `DB_MISMATCH_ABORT`,
+  and failed `restore_backup()` fails closed (`NULL`) instead of serving an
+  empty schema.
+- Added universal `db->open_stmts` statement-leak tracking across all drivers
+  and prefix-based migration scoping (`mig_prefix`) in `schema.c`.
+- Synced `wiki/db_feature_refactor.md` (marked Phase 7 done, added Phase 8)
+  and updated `wiki/{database,architecture,cli,decisions,testing,WIKI}.md`.
+
 ## 2026-11-13 — Memory-efficient SQL paging, XSS fix, & single-row edit lookup — **pending test run**
 
 - Fixed Reflected XSS in `page_href()` (`src/layout/paging.c`): percent-encoded

@@ -20,14 +20,11 @@ static const Sql_Fields dist_fields = SQL_FIELDS_INIT(
     { "province_id", FLD_OPT|SQLF_TEXT },
 );
 
-
 static const Sql_Fields prov_fields = SQL_FIELDS_INIT(
     { "prov_id", FLD_NONEMPTY|SQLF_TEXT },
     { "name_kh", SQLF_TEXT },
     { "name_en", SQLF_TEXT },
 );
-
-
 
 // ---- /pos/provinces -----------------------------------------------------
 
@@ -141,9 +138,9 @@ void serve_pos_provinces(Serve_Context *sc) {
     serve_master_child(sc, &config);
 }
 
-SERVE_CREATE(pos_provinces, province, prov_fields)
-SERVE_UPDATE(pos_provinces, province, prov_fields)
-SERVE_SOFT_DELETE(pos_provinces, province)
+SERVE_GEO_CREATE(pos_provinces, province, prov_fields)
+SERVE_GEO_UPDATE(pos_provinces, province, prov_fields)
+SERVE_GEO_SOFT_DELETE(pos_provinces, province)
 
 // ---- /pos/districts -----------------------------------------------------
 
@@ -255,9 +252,9 @@ void serve_pos_districts(Serve_Context *sc) {
     serve_master_child(sc, &config);
 }
 
-SERVE_CREATE(pos_districts, district, dist_fields)
-SERVE_UPDATE(pos_districts, district, dist_fields)
-SERVE_SOFT_DELETE(pos_districts, district)
+SERVE_GEO_CREATE(pos_districts, district, dist_fields)
+SERVE_GEO_UPDATE(pos_districts, district, dist_fields)
+SERVE_GEO_SOFT_DELETE(pos_districts, district)
 
 // ---- /pos/communes ------------------------------------------------------
 
@@ -359,9 +356,9 @@ void serve_pos_communes(Serve_Context *sc) {
     serve_master_child(sc, &config);
 }
 
-SERVE_CREATE(pos_communes, commune, comm_fields)
-SERVE_UPDATE(pos_communes, commune, comm_fields)
-SERVE_SOFT_DELETE(pos_communes, commune)
+SERVE_GEO_CREATE(pos_communes, commune, comm_fields)
+SERVE_GEO_UPDATE(pos_communes, commune, comm_fields)
+SERVE_GEO_SOFT_DELETE(pos_communes, commune)
 
 // ---- /pos/villages (read_only catalog) ----------------------------------
 // 14,858 seeded rows: browse + search the windowed list only, the module
@@ -555,6 +552,57 @@ const char *md_cascade_json(db_t *db, const MD_MasterRows *rows,
     return ret;
 }
 
+static bool geo_cascade_chosen_one(db_t *db, String_Builder *sb,
+                                   const char *village_id)
+{
+    sb_append_cstr(sb, "{");
+    if (village_id && village_id[0]) {
+        sql_stmt stmt = {0};
+        if (!sql_prepare(db, "SELECT commune_id FROM villages WHERE id = ?;",
+                         &stmt)) {
+            return false;
+        }
+        bool bound = sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(village_id)));
+        Sql_Step ret = bound ? sql_step(&stmt) : SQL_ERROR;
+        if (ret == SQL_ROW) {
+            geo_json_str(sb, village_id);
+            sb_append_cstr(sb, ":");
+            geo_json_str(sb, sql_column_text(&stmt, 0));
+        } else if (ret != SQL_DONE) {
+            sql_finalize(&stmt);
+            return false;
+        }
+        sql_finalize(&stmt);
+    }
+    sb_append_cstr(sb, "}");
+    return true;
+}
+
+const char *geo_cascade_json_for_village(db_t *db, const char *village_id) {
+    if (!db) return NULL;
+    String_Builder sb = {0};
+    bool ok = true;
+    sb_append_cstr(&sb, "{\"p\":");
+    ok = ok && geo_cascade_level(db, &sb, "provinces", NULL);
+    sb_append_cstr(&sb, ",\"d\":");
+    ok = ok && geo_cascade_level(db, &sb, "districts", "province_id");
+    sb_append_cstr(&sb, ",\"c\":");
+    ok = ok && geo_cascade_level(db, &sb, "communes", "district_id");
+    sb_append_cstr(&sb, ",\"s\":");
+    ok = ok && geo_cascade_chosen_one(db, &sb, village_id);
+    sb_append_cstr(&sb, "}");
+    if (!ok) {
+        sb_free(sb);
+        return NULL;
+    }
+    sb_append_null(&sb);
+    const char *ret;
+    if (sb.items) ret = temp_strdup(sb.items);
+    else ret = "{\"p\":[],\"d\":[],\"c\":[],\"s\":{}}";
+    sb_free(sb);
+    return ret;
+}
+
 /* GET /geo/villages?commune=<id> -- the lazy half of the cascade. Answers
  * bare <option> lines for one commune so the caller drops them straight
  * into the village select. A missing or over-long commune answers an empty
@@ -567,7 +615,7 @@ void serve_geo_villages_options(Serve_Context *sc) {
                              sv_from_cstr(""));
         return;
     }
-    db_t *db = open_webc_db();
+    db_t *db = db_acquire_mode(DB_GEO, DB_ACCESS_RW);
     if (!db) { serve_error(sc, 500); return; }
 
     String_Builder sb = {0};
@@ -576,7 +624,7 @@ void serve_geo_villages_options(Serve_Context *sc) {
     if (!sql_prepare(db, "SELECT id, name_kh FROM villages "
                          "WHERE commune_id = ? AND deleted_at IS NULL "
                          "ORDER BY name_kh ASC;", &stmt)) {
-        db_close(db);
+        db_release(db);
         serve_error(sc, 500);
         return;
     }
@@ -590,8 +638,23 @@ void serve_geo_villages_options(Serve_Context *sc) {
         sb_append_cstr(&sb, "</option>\n");
     }
     sql_finalize(&stmt);
-    db_close(db);
+    db_release(db);
     if (!bound) { sb_free(sb); serve_error(sc, 500); return; }
     http_render_response(sc, 200, "text/html; charset=utf-8", sb_to_sv(sb));
     sb_free(sb);
+}
+
+/* Phase 7: validate a village_id foreign key against the isolated geo DB. */
+bool geo_village_valid(String_View id) {
+    if (!id.data || id.count == 0) return true;
+    db_t *gdb = db_acquire_mode(DB_GEO, DB_ACCESS_RW);
+    if (!gdb) return false;
+    sql_stmt st = {0};
+    bool ok = sql_prepare_bind(gdb,
+            "SELECT 1 FROM villages WHERE id = ? AND deleted_at IS NULL LIMIT 1;",
+            &st, SQL_SV(id))
+           && sql_step(&st) == SQL_ROW;
+    sql_finalize(&st);
+    db_release(gdb);
+    return ok;
 }
