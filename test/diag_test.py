@@ -186,12 +186,7 @@ def test_webc_debug_and_missing_tr(tmp):
     t.chk("missing tr warns with key and fallback",
           warn_key in log_text, True)
     t.chk("missing tr warning names seed add locations",
-          all(p in log_text for p in (
-              "seeds/baseline.sqlite3.sql",
-              "seeds/baseline.mysql.sql",
-              "seeds/baseline.postgres.sql",
-              "migrations/0001_schema.sql",
-          )), True)
+          "resource/i18n.tsv" in log_text, True)
     t.chk("missing tr warning deduplicated per process",
           sum(1 for line in lines if warn_key in line), 1)
 

@@ -73,8 +73,6 @@ static void csv_field(String_Builder *sb, const char *s) {
     sb_append_buf(sb, "\"", 1);
 }
 
-// -- provenance (0019_import_provenance, UI/UX drive Stage D) ------------
-
 // Event id for the provenance tables: first 128 bits of
 // sha256(kind | payload-hash | extra | time | counter) as 32 hex chars.
 // The app binds this explicitly so no dialect needs last_insert_id()
@@ -153,7 +151,7 @@ void serve_pos_stocks_export_csv(Serve_Context *sc) {
                "s.quantity_milli, s.min_threshold_milli, "
                "s.max_threshold_milli, "
                "(SELECT COALESCE(SUM((l.qty_remaining_milli * "
-                "l.unit_cost_khr + 500) / 1000), 0) "
+                "l.unit_cost_khr + 500) @DIV 1000), 0) "
                 "FROM stock_cost_lots l "
                 "WHERE l.org_unit_id = s.org_unit_id "
                   "AND l.product_id = s.product_id) "
@@ -658,7 +656,7 @@ static const char *csv_validate(db_t *db, String_View content,
             static const char with_var[] =  
                 "SELECT id, quantity_milli FROM inventory_stocks "
                     "WHERE org_unit_id = ? AND product_id = ? "
-                      "AND variant_id IS ? AND deleted_at IS NULL;";
+                      "AND variant_id @IS_NULL_EQ ? AND deleted_at IS NULL;";
             static const char any_var[] =  
                 "SELECT id, quantity_milli FROM inventory_stocks "
                     "WHERE org_unit_id = ? AND product_id = ? "
@@ -1169,8 +1167,8 @@ void serve_pos_stocks_import_apply(Serve_Context *sc) {
     // 1. status flip FIRST, guarded atomically (SoD + pending in WHERE).
     static const char upd[] =  
         "UPDATE import_batches SET status = 'applied', checker_id = ?, "
-            "checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), "
-            "applied_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+            "checked_at = @NOW_UTC, "
+            "applied_at = @NOW_UTC "
             "WHERE id = ? AND status = 'pending' AND maker_id <> ?;";
     sql_stmt st = {0};
     bool flipped = sql_prepare(db, upd, &st)
@@ -1260,7 +1258,7 @@ void serve_pos_stocks_import_reject(Serve_Context *sc) {
     const Auth_User *au = auth_current_user();
     static const char upd[] =  
         "UPDATE import_batches SET status = 'rejected', checker_id = ?, "
-            "checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+            "checked_at = @NOW_UTC "
             "WHERE id = ? AND status = 'pending' AND maker_id <> ?;";
     sql_stmt st = {0};
     bool ok = sql_prepare(db, upd, &st)

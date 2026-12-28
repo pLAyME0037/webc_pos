@@ -1362,7 +1362,7 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
     }
     db_t *geo_db = NULL;
     if (md_config_needs_geo(config)) {
-        geo_db = db_acquire_mode(DB_GEO, DB_ACCESS_RW);
+        geo_db = db_acquire_mode(DB_GEO, DB_ACCESS_RO);
         if (!geo_db) {
             db_release(db);
             serve_error(sc, 500);

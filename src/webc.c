@@ -46,7 +46,7 @@
  *
  * Dialect = the DSN prefix (`mysql:` / `postgres:`, else sqlite), or the
  * WEBC_DEFAULT_SQL env pin. Tests set WEBC_DB, so they win over this. */
-static const char *WEBC_DEFAULT_DSN = "~/sqlite3/webc_c/db";
+static const char *WEBC_DEFAULT_DSN = "~/sqlite3/webc_pos/main";
 // Alternative (uncomment, comment the line above):
 // static const char *WEBC_DEFAULT_DSN = "mysql:user=root;"
 //                                       "password=;"
@@ -327,14 +327,15 @@ bool help_run(Command *self, const char *program_name, int argc, char **argv);
 
 static bool primary_seed_cb(db_t *db, void *ctx) {
     (void) ctx;
-    if (!seed_baseline_run(db)) return false;
-    if (webc_demo_enabled() && !seed_demo_run(db)) return false;
-    return true;
+	unsigned trig = SEED_ONCE;
+	if (webc_dev_mode()) trig |= SEED_DEV;
+	if (webc_demo_enabled()) trig |= SEED_DEMO;
+	return seed_run_store(db, DB_PRIMARY, trig, SEED_OPT_NONE);
 }
 
 static bool geo_seed_cb(db_t *db, void *ctx) {
     (void) ctx;
-    return seed_geo_run(db);
+    return seed_run_store(db, DB_GEO, SEED_ONCE, SEED_OPT_NONE);
 }
 
 static bool env_flag_enabled(const char *name) {
@@ -365,34 +366,105 @@ static const char *derive_geo_dir(const char *primary_dsn) {
     return ".";
 }
 
-// `webc seed`: Layer 3 demo + geo load (plan Phase 4). The actual seeding
-// happens inside the bootstrap transaction when WEBC_DEMO is on (src/db/db.c),
-// so the command just turns the gate on and opens the database once.
 bool seed_run(Command *self, const char *program_name, int argc, char **argv) {
-    UNUSED(self);
-    UNUSED(program_name);
-    UNUSED(argc);
-    UNUSED(argv);
+	UNUSED(self);
+	UNUSED(program_name);
+
+	if (argc == 0) {
 #ifdef WEBC_WINDOWS
-    _putenv("WEBC_DEMO=1");
+		_putenv("WEBC_DEMO=1");
 #else
-    setenv("WEBC_DEMO", "1", 1);
+		setenv("WEBC_DEMO", "1", 1);
 #endif
-    db_t *db = db_acquire(DB_PRIMARY);
-    if (!db) {
-        fprintf(stderr, "seed: database unavailable (see errors above)\n");
-        return false;
-    }
-    db_t *geo = db_acquire(DB_GEO);
-    if (!geo) {
-        fprintf(stderr, "seed: geo database unavailable (see errors above)\n");
-        db_release(db);
-        return false;
-    }
-    db_release(geo);
-    nob_log(NOB_INFO, "seed: baseline + demo data are in place");
-    db_release(db);
-    return true;
+		db_t *db = db_acquire(DB_PRIMARY);
+		if (!db) {
+			fprintf(stderr, "seed: database unavailable (see errors above)\n");
+			return false;
+		}
+		db_t *geo = db_acquire(DB_GEO);
+		if (!geo) {
+			fprintf(stderr, "seed: geo database unavailable (see errors above)\n");
+			db_release(db);
+			return false;
+		}
+		db_release(geo);
+		nob_log(NOB_INFO, "seed: baseline + demo data are in place");
+		db_release(db);
+		return true;
+	}
+
+	const char *sub = shift(argv, argc);
+	if (strcmp(sub, "list") == 0) {
+		for (size_t i = 0; i < seed_count(); ++i) {
+			const Seed_Spec *s = seed_at(i);
+			printf("%-12s modes=0x%x src=%s\n",
+				   s->name, s->modes,
+				   s->source_path ? s->source_path : "(dialect sql)");
+		}
+		return true;
+	}
+	if (argc == 0) {
+		fprintf(stderr, "ERROR: usage: webc seed [list | run <name> [--force] | export <name> [path] | diff <name> [path]]\n");
+		return false;
+	}
+	const char *name = shift(argv, argc);
+	const Seed_Spec *spec = seed_find(name);
+	if (spec == NULL) {
+		fprintf(stderr, "ERROR: unknown seed `%s`\n", name);
+		return false;
+	}
+
+	if (strcmp(sub, "run") == 0) {
+		unsigned opts = SEED_OPT_NONE;
+		if (argc > 0 && strcmp(argv[0], "--force") == 0) {
+			opts |= SEED_OPT_FORCE;
+		}
+		db_t *db = db_acquire_mode(*spec->store, DB_ACCESS_RW);
+		if (db == NULL) {
+			return false;
+		}
+		bool ok = sql_txn_begin(db);
+		if (ok) {
+			ok = seed_run_one(db, name, opts);
+			if (ok) {
+				ok = sql_txn_commit(db);
+			} else {
+				sql_txn_rollback(db);
+			}
+		}
+		db_release(db);
+		return ok;
+	}
+	if (strcmp(sub, "export") == 0) {
+		const char *path = NULL;
+		if (argc > 0) {
+			path = shift(argv, argc);
+		}
+		db_t *db = db_acquire_mode(*spec->store, DB_ACCESS_RO);
+		if (db == NULL) {
+			return false;
+		}
+		bool ok = seed_export(db, name, path);
+		db_release(db);
+		return ok;
+	}
+	if (strcmp(sub, "diff") == 0) {
+		const char *path = NULL;
+		if (argc > 0) {
+			path = shift(argv, argc);
+		}
+		db_t *db = db_acquire_mode(*spec->store, DB_ACCESS_RO);
+		if (db == NULL) {
+			return false;
+		}
+		bool has_diff = false;
+		bool ok = seed_diff(db, name, path, &has_diff);
+		db_release(db);
+		return ok && !has_diff;
+	}
+
+	fprintf(stderr, "ERROR: unknown seed subcommand `%s`\n", sub);
+	return false;
 }
 
 static Command commands[] = {
@@ -408,8 +480,8 @@ static Command commands[] = {
         .run = dev_run,
     }, {
         .name = "seed",
-        .signature = NULL,
-        .description = "Seed baseline + demo data (users, products, geo) into the configured database",
+		.signature = "[list | run <name> [--force] | export <name> [path] | diff <name> [path]]",
+		.description = "Run, list, export, or diff registered seed specs",
         .run = seed_run,
     }, {
         .name = "help",

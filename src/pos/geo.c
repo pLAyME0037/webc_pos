@@ -51,24 +51,12 @@ static bool update_province(db_t *db, String_View *values, size_t count,
                             String_View id)
 {
     if (count < prov_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE provinces SET "
+    static const char q[] = "UPDATE provinces SET "
                          "prov_id = COALESCE(NULLIF(?, ''), prov_id), "
                          "name_kh = COALESCE(NULLIF(?, ''), name_kh), "
                          "name_en = COALESCE(NULLIF(?, ''), name_en) "
-                         "WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE provinces SET "
-                         "prov_id = COALESCE(NULLIF(?, ''), prov_id), "
-                         "name_kh = COALESCE(NULLIF(?, ''), name_kh), "
-                         "name_en = COALESCE(NULLIF(?, ''), name_en) "
-                         "WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE provinces SET "
-                         "prov_id = COALESCE(NULLIF($1, ''), prov_id), "
-                         "name_kh = COALESCE(NULLIF($2, ''), name_kh), "
-                         "name_en = COALESCE(NULLIF($3, ''), name_en) "
-                         "WHERE id = $4;",
-    };
-    return sql_exec(db, q[db->lang],
+                         "WHERE id = ?;";
+    return sql_exec(db, q,
         SQL_SV(values[0]),
         SQL_SV(values[1]),
         SQL_SV(values[2]),
@@ -76,25 +64,15 @@ static bool update_province(db_t *db, String_View *values, size_t count,
 }
 
 static bool soft_delete_province(db_t *db, String_View id) {
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE provinces "
-                         "SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
-                         "WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE provinces SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE provinces SET deleted_at = now() WHERE id = $1;",
-    };
-    return sql_exec(db, q[db->lang],
-        SQL_SV(id));
+    static const char q[] = "UPDATE provinces "
+                         "SET deleted_at = @NOW_UTC "
+                         "WHERE id = ?;";
+    return sql_exec(db, q, SQL_SV(id));
 }
 
 static bool restore_province(db_t *db, String_View id) {
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE provinces SET deleted_at = NULL WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE provinces SET deleted_at = NULL WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE provinces SET deleted_at = NULL WHERE id = $1;",
-    };
-    return sql_exec(db, q[db->lang],
-        SQL_SV(id));
+    static const char q[] = "UPDATE provinces SET deleted_at = NULL WHERE id = ?;";
+    return sql_exec(db, q, SQL_SV(id));
 }
 
 void serve_pos_provinces(Serve_Context *sc) {
@@ -180,30 +158,14 @@ static bool update_district(db_t *db, String_View *values, size_t count,
                             String_View id)
 {
     if (count < dist_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE districts SET "
+    static const char q[] = "UPDATE districts SET "
                          "dist_id = COALESCE(NULLIF(?, ''), dist_id), "
                          "name_kh = COALESCE(NULLIF(?, ''), name_kh), "
                          "name_en = COALESCE(NULLIF(?, ''), name_en), "
                          "type = COALESCE(NULLIF(?, ''), type), "
                          "province_id = COALESCE(NULLIF(?, ''), province_id) "
-                         "WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE districts SET "
-                         "dist_id = COALESCE(NULLIF(?, ''), dist_id), "
-                         "name_kh = COALESCE(NULLIF(?, ''), name_kh), "
-                         "name_en = COALESCE(NULLIF(?, ''), name_en), "
-                         "type = COALESCE(NULLIF(?, ''), type), "
-                         "province_id = COALESCE(NULLIF(?, ''), province_id) "
-                         "WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE districts SET "
-                         "dist_id = COALESCE(NULLIF($1, ''), dist_id), "
-                         "name_kh = COALESCE(NULLIF($2, ''), name_kh), "
-                         "name_en = COALESCE(NULLIF($3, ''), name_en), "
-                         "type = COALESCE(NULLIF($4, ''), type), "
-                         "province_id = COALESCE(NULLIF($5, ''), province_id) "
-                         "WHERE id = $6;",
-    };
-    return sql_exec(db, q[db->lang],
+                         "WHERE id = ?;";
+    return sql_exec(db, q,
         SQL_SV(values[0]),
         SQL_SV(values[1]),
         SQL_SV(values[2]),
@@ -213,25 +175,15 @@ static bool update_district(db_t *db, String_View *values, size_t count,
 }
 
 static bool soft_delete_district(db_t *db, String_View id) {
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE districts "
-                         "SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
-                         "WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE districts SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE districts SET deleted_at = now() WHERE id = $1;",
-    };
-    return sql_exec(db, q[db->lang],
-        SQL_SV(id));
+    static const char q[] = "UPDATE districts "
+                         "SET deleted_at = @NOW_UTC "
+                         "WHERE id = ?;";
+    return sql_exec(db, q, SQL_SV(id));
 }
 
 static bool restore_district(db_t *db, String_View id) {
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE districts SET deleted_at = NULL WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE districts SET deleted_at = NULL WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE districts SET deleted_at = NULL WHERE id = $1;",
-    };
-    return sql_exec(db, q[db->lang],
-        SQL_SV(id));
+    static const char q[] = "UPDATE districts SET deleted_at = NULL WHERE id = ?;";
+    return sql_exec(db, q, SQL_SV(id));
 }
 
 void serve_pos_districts(Serve_Context *sc) {
@@ -288,27 +240,13 @@ static bool update_commune(db_t *db, String_View *values, size_t count,
                            String_View id)
 {
     if (count < comm_fields.count) return false;
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE communes SET "
+    static const char q[] = "UPDATE communes SET "
                          "comm_id = COALESCE(NULLIF(?, ''), comm_id), "
                          "name_kh = COALESCE(NULLIF(?, ''), name_kh), "
                          "name_en = COALESCE(NULLIF(?, ''), name_en), "
                          "district_id = COALESCE(NULLIF(?, ''), district_id) "
-                         "WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE communes SET "
-                         "comm_id = COALESCE(NULLIF(?, ''), comm_id), "
-                         "name_kh = COALESCE(NULLIF(?, ''), name_kh), "
-                         "name_en = COALESCE(NULLIF(?, ''), name_en), "
-                         "district_id = COALESCE(NULLIF(?, ''), district_id) "
-                         "WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE communes SET "
-                         "comm_id = COALESCE(NULLIF($1, ''), comm_id), "
-                         "name_kh = COALESCE(NULLIF($2, ''), name_kh), "
-                         "name_en = COALESCE(NULLIF($3, ''), name_en), "
-                         "district_id = COALESCE(NULLIF($4, ''), district_id) "
-                         "WHERE id = $5;",
-    };
-    return sql_exec(db, q[db->lang],
+                         "WHERE id = ?;";
+    return sql_exec(db, q,
         SQL_SV(values[0]),
         SQL_SV(values[1]),
         SQL_SV(values[2]),
@@ -317,25 +255,15 @@ static bool update_commune(db_t *db, String_View *values, size_t count,
 }
 
 static bool soft_delete_commune(db_t *db, String_View id) {
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE communes "
-                         "SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
-                         "WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE communes SET deleted_at = UTC_TIMESTAMP() WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE communes SET deleted_at = now() WHERE id = $1;",
-    };
-    return sql_exec(db, q[db->lang],
-        SQL_SV(id));
+    static const char q[] = "UPDATE communes "
+                         "SET deleted_at = @NOW_UTC "
+                         "WHERE id = ?;";
+    return sql_exec(db, q, SQL_SV(id));
 }
 
 static bool restore_commune(db_t *db, String_View id) {
-    static const char *const q[SQL_LANG_COUNT] = {
-        [SQL_SQLITE]   = "UPDATE communes SET deleted_at = NULL WHERE id = ?;",
-        [SQL_MYSQL]    = "UPDATE communes SET deleted_at = NULL WHERE id = ?;",
-        [SQL_POSTGRES] = "UPDATE communes SET deleted_at = NULL WHERE id = $1;",
-    };
-    return sql_exec(db, q[db->lang],
-        SQL_SV(id));
+    static const char q[] = "UPDATE communes SET deleted_at = NULL WHERE id = ?;";
+    return sql_exec(db, q, SQL_SV(id));
 }
 
 void serve_pos_communes(Serve_Context *sc) {
@@ -615,7 +543,7 @@ void serve_geo_villages_options(Serve_Context *sc) {
                              sv_from_cstr(""));
         return;
     }
-    db_t *db = db_acquire_mode(DB_GEO, DB_ACCESS_RW);
+    db_t *db = db_acquire_mode(DB_GEO, DB_ACCESS_RO);
     if (!db) { serve_error(sc, 500); return; }
 
     String_Builder sb = {0};
@@ -647,7 +575,7 @@ void serve_geo_villages_options(Serve_Context *sc) {
 /* Phase 7: validate a village_id foreign key against the isolated geo DB. */
 bool geo_village_valid(String_View id) {
     if (!id.data || id.count == 0) return true;
-    db_t *gdb = db_acquire_mode(DB_GEO, DB_ACCESS_RW);
+    db_t *gdb = db_acquire_mode(DB_GEO, DB_ACCESS_RO);
     if (!gdb) return false;
     sql_stmt st = {0};
     bool ok = sql_prepare_bind(gdb,

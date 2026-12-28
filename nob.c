@@ -168,6 +168,8 @@ int build_bundle(bool *changed) {
     } resources[128] = {
         { .file_path = "./css/output.css" },
         { .file_path = "./resource/image/company_icon.png" },
+        { .file_path = "./resource/geo_admin.tsv" },
+        { .file_path = "./resource/i18n.tsv" },
         { .file_path = "./js/ListExpandSwitcher.js" },
         { .file_path = "./js/PaginationSwitcher.js" },
         { .file_path = "./js/GeoCascade.js" },
@@ -179,7 +181,6 @@ int build_bundle(bool *changed) {
         { .file_path = "./js/ProductGallery.js" },
         { .file_path = "./js/ReportSheets.js" },
         { .file_path = "./js/Telescope.js" },
-        { .file_path = "./resource/geo_admin.tsv" },
         { .file_path = "./seeds/baseline.sqlite3.sql" },
         { .file_path = "./seeds/baseline.mysql.sql" },
         { .file_path = "./seeds/baseline.postgres.sql" },

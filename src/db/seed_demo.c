@@ -1,15 +1,3 @@
-// Phase 4 Layer 3: demo rows + geo hierarchy (see src/db/seed.h).
-//
-// Enabled by WEBC_DEMO=1 (test/run.sh exports it) or by the `webc seed`
-// subcommand, which sets it before opening the database:
-//
-//   1. seeds/demo.<dialect>.sql - verbatim port of the old demo data
-//      statements (0004 seed_pos, 0005/0007/0008 users, 0012 product
-//      content, 0014/0016 backfills, 0017 role cleanup, 0019 grants),
-//      gated on the sd-ou-phm org unit.
-//   2. resource/geo_admin.tsv -> provinces, districts, communes, villages,
-//      gated on an empty `provinces` table.
-
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,43 +8,6 @@
 #include "seed.h"
 #include "src/http/serve.h"
 
-bool webc_demo_enabled(void) {
-    const char *v = getenv("WEBC_DEMO");
-    return v && v[0] && strcmp(v, "0") != 0;
-}
-
-static const char *demo_seed_path(const db_t *db) {
-    switch (db->lang) {
-    case SQL_MYSQL:    return "./seeds/demo.mysql.sql";
-    case SQL_POSTGRES: return "./seeds/demo.postgres.sql";
-    default:           return "./seeds/demo.sqlite3.sql";
-    }
-}
-
-static bool seed_demo_data_run(db_t *db) {
-    bool empty = false;
-    if (!seed_gate_empty(db,
-                         "SELECT COUNT(*) FROM org_units "
-                         "WHERE id = 'sd-ou-phm';",
-                         &empty)) {
-        return false;
-    }
-    if (!empty) return true;
-
-    const unsigned char *data = NULL;
-    size_t size = 0;
-    const char *path = demo_seed_path(db);
-    if (!bundle_find_data(path, &data, &size)) {
-        nob_log(NOB_ERROR, "seed_demo: %s is not in the bundle", path);
-        return false;
-    }
-    if (!sql_exec_script(db, (const char *) data)) {
-        nob_log(NOB_ERROR, "seed_demo: %s: %s", path, db_errmsg(db));
-        return false;
-    }
-    nob_log(NOB_INFO, "seed: demo rows in place");
-    return true;
-}
 
 // ---- geo_admin.tsv loader ------------------------------------------------
 // TSV row shapes (type-tagged, tab separated):
@@ -148,47 +99,47 @@ static bool seed_geo_insert(db_t *db, const char *table, const char *cols,
     return ok;
 }
 
-bool seed_geo_run(db_t *db) {
-    bool empty = false;
-    if (!seed_gate_empty(db, "SELECT COUNT(*) FROM provinces;", &empty)) {
-        return false;
-    }
-    if (!empty) return true;
-
-    const unsigned char *data = NULL;
-    size_t size = 0;
-    if (!bundle_find_data("./resource/geo_admin.tsv", &data, &size)) {
-        nob_log(NOB_ERROR,
-                "seed_geo: resource/geo_admin.tsv is not in the bundle");
-        return false;
-    }
-    // P -> D -> C -> V keeps every parent row ahead of its children for
-    // dialects that enforce FOREIGN KEYs during the bootstrap transaction.
-    if (!seed_geo_insert(db, "provinces", "id, prov_id, name_kh, name_en",
-                         4, 'P', data, size)) {
-        return false;
-    }
-    if (!seed_geo_insert(db, "districts",
-                         "id, dist_id, province_id, type, name_kh, name_en",
-                         6, 'D', data, size)) {
-        return false;
-    }
-    if (!seed_geo_insert(db, "communes",
-                         "id, comm_id, district_id, name_kh, name_en",
-                         5, 'C', data, size)) {
-        return false;
-    }
-    if (!seed_geo_insert(db, "villages",
-                         "id, vill_id, commune_id, name_kh, name_en, "
-                         "is_not_active",
-                         6, 'V', data, size)) {
-        return false;
-    }
-    nob_log(NOB_INFO, "seed: geo_admin rows in place");
-    return true;
+static bool geo_apply(db_t *db, const Seed_Ctx *ctx) {
+	const unsigned char *data = (const unsigned char *)ctx->data;
+	size_t size = ctx->size;
+	if (!seed_geo_insert(db, "provinces", "id, prov_id, name_kh, name_en",
+						 4, 'P', data, size)) {
+		return false;
+	}
+	if (!seed_geo_insert(db, "districts",
+						 "id, dist_id, province_id, type, name_kh, name_en",
+						 6, 'D', data, size)) {
+		return false;
+	}
+	if (!seed_geo_insert(db, "communes",
+						 "id, comm_id, district_id, name_kh, name_en",
+						 5, 'C', data, size)) {
+		return false;
+	}
+	if (!seed_geo_insert(db, "villages",
+						 "id, vill_id, commune_id, name_kh, name_en, "
+						 "is_not_active",
+						 6, 'V', data, size)) {
+		return false;
+	}
+	return true;
 }
 
-bool seed_demo_run(db_t *db) {
-    if (!db) return false;
-    return seed_demo_data_run(db);
-}
+const Seed_Spec seed_spec_demo = {
+	.name     = "demo",
+	.store    = &DB_PRIMARY,
+	.modes    = SEED_DEMO | SEED_CLI,
+	.gate     = SEED_GATE_EMPTY_SQL,
+	.gate_arg = "SELECT COUNT(*) FROM org_units WHERE id = 'sd-ou-phm';",
+};
+
+const Seed_Spec seed_spec_geo = {
+	.name        = "geo",
+	.store       = &DB_GEO,
+	.modes       = SEED_ONCE | SEED_CLI,
+	.gate        = SEED_GATE_EMPTY_SQL,
+	.gate_arg    = "SELECT COUNT(*) FROM provinces;",
+	.source_path = "./resource/geo_admin.tsv",
+	.apply       = geo_apply,
+};
+

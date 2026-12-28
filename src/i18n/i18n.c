@@ -13,7 +13,6 @@
 #define LANG_COOKIE "webc_lang"
 #define LANG_COOKIE_MAX_AGE (365 * 24 * 60 * 60)
 
-#define I18N_MAX_ROWS 512   // per language, generous for ~70 seed keys
 #define I18N_MAX_LANGS 50   // languages.limit in the list query
 
 typedef struct {
@@ -32,10 +31,12 @@ typedef struct {
     bool           resolved; // cookie + languages table already read
     char           active[16]; // chosen language code ("" = none)
     char           def[16];    // default language code (fallback level)
-    Trans_Row      rows[I18N_MAX_ROWS];
+    Trans_Row     *rows;
     size_t         nrows;
-    Trans_Row      drows[I18N_MAX_ROWS]; // default-language rows, if any
+    size_t         rows_cap;
+    Trans_Row     *drows; // default-language rows, if any
     size_t         ndrows;
+    size_t         drows_cap;
     Lang_Row       langs[I18N_MAX_LANGS];
     size_t         nlangs;
 } I18n_State;
@@ -71,17 +72,15 @@ static void i18n_report_missing(const char *key, const char *diagnostic) {
     g_missing_key_count += 1;
     fprintf(stderr,
             "WARN i18n: missing translation key `%s`; using fallback "
-            "\"%s\". Add rows for this key to the translations table "
-            "(migrations/0001_schema.sql) in seeds/baseline.sqlite3.sql, "
-            "seeds/baseline.mysql.sql and seeds/baseline.postgres.sql "
-            "for every seeded language.\n",
+			"\"%s\". Add rows for this key to resource/i18n.tsv "
+			"(or edit via /pos/i18n in dev).\n",
             key, diagnostic ? diagnostic : "");
     fflush(stderr);
 }
 
 void i18n_begin(Serve_Context *sc) {
-    // Row pointers reference the previous request's temp-arena strings:
-    // zero the counts before anything can read them.
+    free(g_i18n.rows);
+    free(g_i18n.drows);
     memset(&g_i18n, 0, sizeof(g_i18n));
     g_i18n.sc = sc;
 }
@@ -98,20 +97,34 @@ static bool lang_code_ok(String_View c) {
 }
 
 // Load one language's rows. Returns the number stored in `out`.
-static size_t load_rows(db_t *db, const char *lang_id, Trans_Row *out) {
+static size_t load_rows(db_t *db, const char *lang_id,
+                        Trans_Row **out, size_t *out_cap)
+{
     size_t n = 0;
     static const char q[] = "SELECT trans_key, trans_value FROM translations "
                           "WHERE language_id = ? AND deleted_at IS NULL "
-                          "ORDER BY trans_key LIMIT 512;";
+                          "ORDER BY trans_key;";
     sql_stmt stmt = {0};
     if (sql_prepare(db, q, &stmt) &&
         sql_bind(&stmt, 1, SQL_SV(sv_from_cstr(lang_id)))) {
-        while (sql_step(&stmt) == SQL_ROW && n < I18N_MAX_ROWS) {
+        while (sql_step(&stmt) == SQL_ROW) {
             const char *k = sql_col_text(&stmt, 0);
             const char *v = sql_col_text(&stmt, 1);
             if (!k || !k[0] || !v) continue;
-            out[n].key = temp_strdup(k);
-            out[n].val = temp_strdup(v);
+			if (n == *out_cap) {
+				size_t next_cap = 128;
+				if (*out_cap != 0) {
+					next_cap = (*out_cap) * 2;
+				}
+				Trans_Row *grown = realloc(*out, next_cap * sizeof(*grown));
+				if (grown == NULL) {
+					break;
+				}
+				*out = grown;
+				*out_cap = next_cap;
+			}
+			(*out)[n].key = temp_strdup(k);
+			(*out)[n].val = temp_strdup(v);
             ++n;
         }
     }
@@ -180,11 +193,13 @@ static void i18n_resolve(void) {
     // (skipped when they are the same language - one SELECT per request).
     for (size_t i = 0; i < g_i18n.nlangs; ++i) {
         if (strcmp(g_i18n.langs[i].code, g_i18n.active) != 0) continue;
-        g_i18n.nrows = load_rows(db, g_i18n.langs[i].id, g_i18n.rows);
+		g_i18n.nrows = load_rows(db, g_i18n.langs[i].id,
+								 &g_i18n.rows, &g_i18n.rows_cap);
         break;
     }
     if (strcmp(g_i18n.active, g_i18n.def) != 0) {
-        g_i18n.ndrows = load_rows(db, g_i18n.langs[0].id, g_i18n.drows);
+        g_i18n.ndrows = load_rows(db, g_i18n.langs[0].id,
+                                  &g_i18n.drows, &g_i18n.drows_cap);
     }
     if (webc_debug_enabled(WEBC_DEBUG_TOPIC_TR)) {
         webc_debug_log("i18n active=%s default=%s languages=%zu rows=%zu fallback_rows=%zu",
@@ -232,7 +247,7 @@ const char *i18n_lang_form_html(const char *back) {
 
     String_Builder content = {0};
     String_Builder *sb = &content;
-#include "build/h_to_html/i18n/lang_form.h"
+#   include "build/h_to_html/i18n/lang_form.h"
     sb_append_null(&content);
     const char *html = temp_strdup(content.items ? content.items : "");
     sb_free(content);

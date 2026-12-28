@@ -1,0 +1,637 @@
+# trans_key	lang_code	trans_value
+account.change_password	en	Change password
+account.change_password	km	ប្តូរពាក្យសម្ងាត់
+account.confirm_password	en	Confirm password
+account.confirm_password	km	បញ្ជាក់ពាក្យសម្ងាត់
+account.current_password	en	Current password
+account.current_password	km	ពាក្យសម្ងាត់បច្ចុប្បន្ន
+account.delete	en	Delete account
+account.delete	km	លុបគណនី
+account.delete_note	en	This action cannot be undone
+account.delete_note	km	សកម្មភាពនេះមិនអាចត្រឡប់វិញបានទេ
+account.err_fill	en	Please fill in your name and username
+account.err_fill	km	សូមបំពេញឈ្មោះ និងឈ្មោះអ្នកប្រើ
+account.err_password	en	Current password is incorrect
+account.err_password	km	ពាក្យសម្ងាត់បច្ចុប្បន្នមិនត្រឹមត្រូវ
+account.err_password_fill	en	Please fill in all password fields
+account.err_password_fill	km	សូមបំពេញពាក្យសម្ងាត់ទាំងអស់
+account.err_password_match	en	Passwords do not match
+account.err_password_match	km	ពាក្យសម្ងាត់មិនត្រូវគ្នាទេ
+account.err_password_short	en	Password must be at least 6 characters
+account.err_password_short	km	ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច៦អក្ខរា
+account.err_sys	en	Could not save changes
+account.err_sys	km	មិនអាចរក្សាទុកបានទេ
+account.err_taken	en	That username, email, or phone is already in use
+account.err_taken	km	ឈ្មោះ អ៊ីមែល ឬលេខទូរស័ព្ទនេះបានប្រើរួមហើយ
+account.female	en	Female
+account.female	km	ស្រី
+account.gender	en	Gender
+account.gender	km	ភេទ
+account.male	en	Male
+account.male	km	ប្រុស
+account.new_password	en	New password
+account.new_password	km	ពាក្យសម្ងាត់ថ្មី
+account.no_orders	en	No orders yet
+account.no_orders	km	មិនទាន់មានការបញ្ជាទិញនៅឡើយ
+account.non	en	Other
+account.non	km	ផ្សេង
+account.orders	en	Order history
+account.orders	km	ប្រវត្តិការបញ្ជាទិញ
+account.photo	en	Profile photo
+account.photo	km	រូបថត
+account.points	en	Points
+account.points	km	ពិន្ទុ
+account.profile	en	Profile
+account.profile	km	ព័ត៌មានផ្ទាល់ខ្លួន
+account.save	en	Save
+account.save	km	រក្សាទុក
+account.tier	en	Tier
+account.tier	km	ថ្នាក់អតិថិជន
+account.title	en	My account
+account.title	km	គណនីរបស់ខ្ញុំ
+auth.acct_add	en	Add account
+auth.acct_add	km	បន្ថែមគណនី
+auth.acct_current	en	Current
+auth.acct_current	km	ឥឡូវនេះ
+auth.acct_remove	en	Remove
+auth.acct_remove	km	លុប
+auth.acct_sub	en	Signed in on this device
+auth.acct_sub	km	ចូលហើយក្នុងកម្មវិធីនេះ
+auth.acct_switch	en	Switch
+auth.acct_switch	km	ប្តូរ
+auth.acct_title	en	Accounts
+auth.acct_title	km	គណនី
+auth.back	en	Back to store
+auth.back	km	ត្រឡប់ទៅហាង
+auth.err_bad	en	Wrong username or password
+auth.err_bad	km	ឈ្មោះឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ
+auth.err_fill	en	Please fill in username and password
+auth.err_fill	km	សូមបំពេញឈ្មោះនិងពាក្យសម្ងាត់
+auth.label_password	en	Password
+auth.label_password	km	ពាក្យសម្ងាត់
+auth.label_username	en	Username
+auth.label_username	km	ឈ្មោះអ្នកប្រើ
+auth.page_title	en	Log in
+auth.page_title	km	ចូលគណនី
+auth.signup_link	en	Create account
+auth.signup_link	km	បង្កើតគណនីថ្មី
+auth.signup_title	en	Create account
+auth.signup_title	km	បង្កើតគណនីថ្មី
+auth.su_err_fill	en	Please fill in all fields
+auth.su_err_fill	km	សូមបំពេញព័ត៌មានទាំងអស់
+auth.su_err_phone	en	That phone number is already registered
+auth.su_err_phone	km	លេខទូរស័ព្ទនេះបានចុះឈ្មោះរួមហើយ
+auth.su_err_short	en	Password must be at least 6 characters
+auth.su_err_short	km	ពាក្យសម្ងាត់ត្រូវមានយ៉ាងតិច៦អក្ខរា
+auth.su_err_sys	en	Could not create the account
+auth.su_err_sys	km	មិនអាចបង្កើតគណនីបានទេ
+auth.su_err_taken	en	That username, email or phone is already taken
+auth.su_err_taken	km	ឈ្មោះ អ៊ីមែល ឬលេខទូរស័ព្ទនេះបានប្រើរួមហើយ
+auth.su_have	en	Already have an account? Sign in
+auth.su_have	km	មានគណនីហើយ? ចូល
+auth.su_submit	en	Create account
+auth.su_submit	km	បង្កើតគណនី
+auth.submit	en	Sign in
+auth.submit	km	ចូល
+auth.title	en	Sign in
+auth.title	km	កត់ឈ្មោះចូល
+cart.checkout	en	Checkout
+cart.checkout	km	បង់ប្រាក់
+cart.continue	en	Continue shopping
+cart.continue	km	បន្តទិញ
+cart.edit	en	Update
+cart.edit	km	កែ
+cart.empty	en	Your cart is empty
+cart.empty	km	រទេះទំនិញទំនេរ
+cart.low_stock	en	Not enough stock
+cart.low_stock	km	ស្តុកមិនគ្រប់គ្រាន់
+cart.remove	en	Remove
+cart.remove	km	លុប
+cart.subtotal	en	Subtotal
+cart.subtotal	km	សរុប
+cart.title	en	Shopping cart
+cart.title	km	រទេះទំនិញ
+cart.view_products	en	Browse products
+cart.view_products	km	មើលផលិតផល
+checkout.err_address	en	Please fill in your address
+checkout.err_address	km	សូមបំពេញអាសយដ្ឋាន
+checkout.err_currency	en	Cannot mix currencies in a single order
+checkout.err_currency	km	មិនអាចកាន់រូបិយប័ណ្ណចម្រុះក្នុងការបញ្ជាទិញតែមួយបានទេ
+checkout.err_customer	en	Could not create the customer account
+checkout.err_customer	km	មិនអាចបង្កើតគណនីអតិថិជនបានទេ
+checkout.err_dec_stock	en	Could not update the stock
+checkout.err_dec_stock	km	មិនអាចកែប្រែស្តុកបានទេ
+checkout.err_delivery	en	Could not set up the delivery
+checkout.err_delivery	km	មិនអាចកំណត់ការដឹកជញ្ជូនបានទេ
+checkout.err_fifo	en	Could not apply FIFO cost
+checkout.err_fifo	km	មិនអាចប្រើថ្លៃដើម FIFO បានទេ
+checkout.err_journal	en	Could not record the sale in the journal
+checkout.err_journal	km	មិនអាចកត់ត្រាការលក់ក្នុងបញ្ជីរួមបានទេ
+checkout.err_ledger	en	Could not write the stock ledger
+checkout.err_ledger	km	មិនអាចកត់ត្រាបញ្ជីស្តុកបានទេ
+checkout.err_link	en	Could not link the customer account
+checkout.err_link	km	មិនអាចភ្ជាប់គណនីអតិថិជនបានទេ
+checkout.err_low_stock	en	Not enough stock for this order
+checkout.err_low_stock	km	ស្តុកមិនគ្រប់គ្រាន់សម្រាប់ការបញ្ជាទិញនេះ
+checkout.err_name	en	Please fill in your name
+checkout.err_name	km	សូមបំពេញឈ្មោះ
+checkout.err_org	en	Could not determine the store
+checkout.err_org	km	មិនអាចកំណត់ហាងបានទេ
+checkout.err_phone	en	Please enter a valid phone number
+checkout.err_phone	km	សូមបញ្ចូលលេខទូរស័ព្ទត្រឹមត្រូវ
+checkout.err_read_stock	en	Could not read the stock
+checkout.err_read_stock	km	មិនអាចអានស្តុកបានទេ
+checkout.err_save_line	en	Could not save the order line
+checkout.err_save_line	km	មិនអាចរក្សាទុកខ្សែទំនិញបានទេ
+checkout.err_save_order	en	Could not save the order
+checkout.err_save_order	km	មិនអាចរក្សាទុកការបញ្ជាទិញបានទេ
+checkout.label_address	en	Address
+checkout.label_address	km	អាសយដ្ឋាន
+checkout.label_name	en	Name
+checkout.label_name	km	ឈ្មោះ
+checkout.label_note	en	Note (optional)
+checkout.label_note	km	មតិ (ស្រេចចិត្ត)
+checkout.label_phone	en	Phone
+checkout.label_phone	km	លេខទូរស័ព្ទ
+checkout.order_note	en	Order
+checkout.order_note	km	កម្មង់
+checkout.order_title	en	Your order
+checkout.order_title	km	ការបញ្ជាទិញរបស់អ្នក
+checkout.page_title	en	Checkout
+checkout.page_title	km	ការបង់ប្រាក់
+checkout.submit	en	Place order
+checkout.submit	km	បញ្ជាទិញ
+checkout.total	en	Total
+checkout.total	km	សរុប
+checkout.total_due	en	Total to pay
+checkout.total_due	km	សរុបត្រូវបង់
+common.back	en	Back
+common.back	km	ត្រឡប់ក្រោយ
+finance.err_lock_draft	en	Cannot lock: this period still has DRAFT entries.
+finance.err_lock_draft	km	មិនអាចចាក់សោបានទេ៖ រយៈពេលនេះនៅមានសេចក្តីព្រាង (DRAFT)។
+finance.lock_btn	en	Lock
+finance.lock_btn	km	ចាក់សោ
+finance.nav.ap_aging	en	Vendor Debt Aging
+finance.nav.ap_aging	km	អាយុកាលបំណុលអ្នកផ្គត់ផ្គង់
+finance.nav.ar_aging	en	Customer Debt Aging
+finance.nav.ar_aging	km	អាយុកាលបំណុលអតិថិជន
+finance.nav.balance_sheet	en	Financial Position
+finance.nav.balance_sheet	km	ស្ថានភាពហិរញ្ញវត្ថុ
+finance.nav.budget_vs_actual	en	Budget vs Actual
+finance.nav.budget_vs_actual	km	ថវិកាប្រឆាំងនឹងពិតប្រាកដ
+finance.nav.income_statement	en	Income & Expenses
+finance.nav.income_statement	km	ចំណូលចំណាយ
+finance.nav.payroll_run	en	Payroll Run
+finance.nav.payroll_run	km	ការទូទាត់ប្រាក់ខែ
+finance.nav.periods	en	Fiscal Periods
+finance.nav.periods	km	រយៈពេលហិរញ្ញវត្ថុ
+finance.nav.trial_balance	en	Trial Balance
+finance.nav.trial_balance	km	តារាងតុល្យបញ្ជី
+finance.status_closed	en	Closing
+finance.status_closed	km	កំពុងបិទ
+finance.status_locked	en	Locked
+finance.status_locked	km	ចាក់សោ
+finance.status_open	en	Open
+finance.status_open	km	បើក
+nav.API	en	API
+nav.API	km	API
+nav.Access	en	Access
+nav.Access	km	ការចូលប្រើ
+nav.Alerts	en	Alerts
+nav.Alerts	km	ការជូនដំណឹង
+nav.Audit	en	Audit
+nav.Audit	km	សវនកម្ម
+nav.CAM-Geo	en	CAM-Geo
+nav.CAM-Geo	km	ភូមិសាស្ត្រកម្ពុជា
+nav.Catalog	en	Catalog
+nav.Catalog	km	កាតាឡុក
+nav.Categories	en	Categories
+nav.Categories	km	ប្រភេទ
+nav.Communes	en	Communes
+nav.Communes	km	ឃុំ
+nav.Config	en	Config
+nav.Config	km	ការកំណត់
+nav.Configs	en	Configs
+nav.Configs	km	ការកំណត់
+nav.Customers	en	Customers
+nav.Customers	km	អតិថិជន
+nav.Dashboard	en	Dashboard
+nav.Dashboard	km	ផ្ទាំងគ្រប់គ្រង
+nav.Demo	en	Demo
+nav.Demo	km	សាកល្បង
+nav.Demo Users	en	Demo Users
+nav.Demo Users	km	អ្នកប្រើសាកល្បង
+nav.Dictionaries	en	Dictionaries
+nav.Dictionaries	km	វចនានុក្រម
+nav.Districts	en	Districts
+nav.Districts	km	ស្រុក
+nav.Finance	en	Finance
+nav.Finance	km	ហិរញ្ញវត្ថុ
+nav.Inventory	en	Inventory
+nav.Inventory	km	ស្តុក
+nav.Languages	en	Languages
+nav.Languages	km	ភាសា
+nav.Monitoring	en	Monitoring
+nav.Monitoring	km	ការឃ្លាំមើល
+nav.New Sale	en	New Sale
+nav.New Sale	km	ការលក់ថ្មី
+nav.Notes	en	Notes
+nav.Notes	km	កំណត់ចំណាំ
+nav.Orders	en	Orders
+nav.Orders	km	ការបញ្ជាទិញ
+nav.Org Units	en	Org Units
+nav.Org Units	km	អង្គភាព
+nav.Overview	en	Overview
+nav.Overview	km	ទិដ្ឋភាពទូទៅ
+nav.Party	en	Party
+nav.Party	km	ដៃគូ
+nav.People	en	People
+nav.People	km	មនុស្ស
+nav.Periods	en	Periods
+nav.Periods	km	រយៈពេល
+nav.Permissions	en	Permissions
+nav.Permissions	km	សិទ្ធិ
+nav.Products	en	Products
+nav.Products	km	ផលិតផល
+nav.Provinces	en	Provinces
+nav.Provinces	km	ខេត្ត
+nav.Reports	en	Reports
+nav.Reports	km	របាយការណ៍
+nav.Roles	en	Roles
+nav.Roles	km	តួនាទី
+nav.Sales	en	Sales
+nav.Sales	km	ការលក់
+nav.Shifts	en	Shifts
+nav.Shifts	km	វេន
+nav.Staff	en	Staff
+nav.Staff	km	បុគ្គលិក
+nav.Stocks	en	Stocks
+nav.Stocks	km	ស្តុក
+nav.Users	en	Users
+nav.Users	km	អ្នកប្រើ
+nav.Version	en	Version
+nav.Version	km	កំណែ
+nav.Villages	en	Villages
+nav.Villages	km	ភូមិ
+order.contact_note	en	We will contact you to confirm your order.
+order.contact_note	km	យើងនឹងទាក់ទងលោកអ្នកដើម្បីបញ្ជាក់ការបញ្ជាទិញ។
+order.number	en	Order number
+order.number	km	លេខបញ្ជាទិញ
+order.status_now	en	Current status
+order.status_now	km	ស្ថានភាពបច្ចុប្បន្ន
+order.thanks	en	Thank you for your order!
+order.thanks	km	អរគុណសម្រាប់ការបញ្ជាទិញ!
+report.ap_aging.col.0	en	Invoice No.
+report.ap_aging.col.0	km	លេខវិក្កយបត្រ
+report.ap_aging.col.1	en	Vendor
+report.ap_aging.col.1	km	អ្នកផ្គត់ផ្គង់
+report.ap_aging.col.2	en	Due Date
+report.ap_aging.col.2	km	កាលបរិច្ឆេទដល់
+report.ap_aging.col.3	en	Balance Due
+report.ap_aging.col.3	km	បំណុលនៅសល់
+report.ap_aging.col.4	en	Days Overdue
+report.ap_aging.col.4	km	ថ្ងៃហួសកាល
+report.ap_aging.col.5	en	Age Group
+report.ap_aging.col.5	km	ក្រុមអាយុកាល
+report.ap_aging.title	en	Accounts Payable Aging
+report.ap_aging.title	km	អាយុកាលបំណុលអ្នកផ្គត់ផ្គង់
+report.apply	en	Apply
+report.apply	km	អនុវត្ត
+report.ar_aging.col.0	en	Invoice No.
+report.ar_aging.col.0	km	លេខវិក្កយបត្រ
+report.ar_aging.col.1	en	Customer
+report.ar_aging.col.1	km	អតិថិជន
+report.ar_aging.col.2	en	Due Date
+report.ar_aging.col.2	km	កាលបរិច្ឆេទដល់
+report.ar_aging.col.3	en	Credit Remaining
+report.ar_aging.col.3	km	ឥណទាននៅសល់
+report.ar_aging.col.4	en	Days Overdue
+report.ar_aging.col.4	km	ថ្ងៃហួសកាល
+report.ar_aging.col.5	en	Age Group
+report.ar_aging.col.5	km	ក្រុមអាយុកាល
+report.ar_aging.title	en	Accounts Receivable Aging
+report.ar_aging.title	km	អាយុកាលបំណុលអតិថិជន
+report.balance_sheet.col.0	en	Account Type
+report.balance_sheet.col.0	km	ប្រភេទគណនី
+report.balance_sheet.col.1	en	Account No.
+report.balance_sheet.col.1	km	លេខគណនី
+report.balance_sheet.col.2	en	Account Name
+report.balance_sheet.col.2	km	ឈ្មោះគណនី
+report.balance_sheet.col.3	en	Amount
+report.balance_sheet.col.3	km	ចំនួនទឹកប្រាក់
+report.balance_sheet.title	en	Balance Sheet
+report.balance_sheet.title	km	តារាងស្ថានភាពហិរញ្ញវត្ថុ
+report.budget_vs_actual.col.0	en	Period
+report.budget_vs_actual.col.0	km	រយៈពេល
+report.budget_vs_actual.col.1	en	Cost Center
+report.budget_vs_actual.col.1	km	មូលដ្ឋានចំណាយ
+report.budget_vs_actual.col.2	en	Cost Center Name
+report.budget_vs_actual.col.2	km	ឈ្មោះមូលដ្ឋានចំណាយ
+report.budget_vs_actual.col.3	en	Account No.
+report.budget_vs_actual.col.3	km	លេខគណនី
+report.budget_vs_actual.col.4	en	Account Name
+report.budget_vs_actual.col.4	km	ឈ្មោះគណនី
+report.budget_vs_actual.col.5	en	Budget
+report.budget_vs_actual.col.5	km	ថវិកា
+report.budget_vs_actual.col.6	en	Actual
+report.budget_vs_actual.col.6	km	ពិតប្រាកដ
+report.budget_vs_actual.col.7	en	Remaining
+report.budget_vs_actual.col.7	km	នៅសល់
+report.budget_vs_actual.title	en	Budget vs Actual
+report.budget_vs_actual.title	km	ថវិកាប្រឆាំងនឹងពិតប្រាកដ
+report.daily_orders.col.0	en	Order No.
+report.daily_orders.col.0	km	លេខបញ្ជាទិញ
+report.daily_orders.col.1	en	Date
+report.daily_orders.col.1	km	កាលបរិច្ឆេទ
+report.daily_orders.col.2	en	Total
+report.daily_orders.col.2	km	តម្លៃសរុប
+report.daily_orders.col.3	en	Status
+report.daily_orders.col.3	km	ស្ថានភាព
+report.daily_orders.title	en	Daily Orders Report
+report.daily_orders.title	km	របាយការណ៍បញ្ជាទិញប្រចាំថ្ងៃ
+report.doc_hint	en	PDF/DOCX generated via LibreOffice · A4 · Khmer
+report.doc_hint	km	ឯកសារ PDF/DOCX បង្កើតតាមរយៈ LibreOffice · A4 · ភាសាខ្មែរ
+report.frm_from	en	From date
+report.frm_from	km	ពីថ្ងៃ
+report.frm_to	en	To date
+report.frm_to	km	ដល់ថ្ងៃ
+report.hdr.foot_left	en	POS Shop Management System · Internal Use Document Only
+report.hdr.foot_left	km	ប្រព័ន្ធគ្រប់គ្រងហាង POS · ឯកសារសម្រាប់ប្រើប្រាស់ខាងក្នុងប៉ុណ្ណោះ
+report.hdr.foot_mid	en	Prepared by the Technical Team
+report.hdr.foot_mid	km	រៀបចំដោយក្រុមបច្ចេកទេស
+report.hdr.left	en	POS Shop · POS Shopping · Dara Kampong Cham Branch, Kandal Province\nDara Kampong Cham Branch · Tel 012 998 666\n
+report.hdr.left	km	ហាង POS · POS Shopping សាខាក្រុងតាខ្មៅ ខេត្តកណ្តាល\nសាខាក្រុងតាខ្មៅ ខេត្តកណ្តាល ទូរស័ព្ទលេខ ០១២ ៩៩៨ ៦៦៦\n
+report.hdr.mid	en	Internal Report
+report.hdr.mid	km	របាយការណ៏ផ្ទៃក្នុង
+report.hdr.right_fmt	en	Pulled: %s · Rows: %zu
+report.hdr.right_fmt	km	ថ្ងៃទាញយក: %s · ចំនួនស៊េរី: %zu
+report.income_statement.col.0	en	Period
+report.income_statement.col.0	km	រយៈពេល
+report.income_statement.col.1	en	Branch
+report.income_statement.col.1	km	សាខា
+report.income_statement.col.2	en	Account Type
+report.income_statement.col.2	km	ប្រភេទគណនី
+report.income_statement.col.3	en	Account No.
+report.income_statement.col.3	km	លេខគណនី
+report.income_statement.col.4	en	Account Name
+report.income_statement.col.4	km	ឈ្មោះគណនី
+report.income_statement.col.5	en	Amount
+report.income_statement.col.5	km	ចំនួនទឹកប្រាក់
+report.income_statement.title	en	Income Statement
+report.income_statement.title	km	របាយការណ៍ចំណូលចំណាយ
+report.lh_country	en	Kingdom of Cambodia
+report.lh_country	km	ព្រះរាជាណាចក្រកម្ពុជា
+report.lh_from	en	From: Technical Team
+report.lh_from	km	ពី ក្រុមបច្ចេកទេស
+report.lh_motto	en	Nation, Religion, King
+report.lh_motto	km	ជាតិ សាសនា ព្រះមហាក្សត្រ
+report.lh_to	en	To: Management Office
+report.lh_to	km	ទៅ ខណះគ្រប់គ្រង
+report.low_stock.col.0	en	Product
+report.low_stock.col.0	km	ផលិតផល
+report.low_stock.col.1	en	SKU
+report.low_stock.col.1	km	SKU
+report.low_stock.col.2	en	Quantity
+report.low_stock.col.2	km	ចំនួនសល់
+report.low_stock.col.3	en	Min Threshold
+report.low_stock.col.3	km	កម្រិតអប្បបរមា
+report.low_stock.col.4	en	Max Threshold
+report.low_stock.col.4	km	កម្រិតអតិបរមា
+report.low_stock.title	en	Low Stock Report
+report.low_stock.title	km	របាយការណ៍ស្តុកទាប
+report.no_date_note	en	This report is a current-day snapshot · no date options.
+report.no_date_note	km	របាយការណ៍នេះជាការសន្និដ្ឋានសព្វថ្ងៃ · មិនមានជម្រើសកាលបរិច្ឆេទ។
+report.payroll_run.col.0	en	Job No.
+report.payroll_run.col.0	km	លេខការងារ
+report.payroll_run.col.1	en	Period
+report.payroll_run.col.1	km	រយៈពេល
+report.payroll_run.col.10	en	Status
+report.payroll_run.col.10	km	ស្ថានភាព
+report.payroll_run.col.2	en	Staff No.
+report.payroll_run.col.2	km	លេខបុគ្គលិក
+report.payroll_run.col.3	en	Name
+report.payroll_run.col.3	km	ឈ្មោះ
+report.payroll_run.col.4	en	Base Salary
+report.payroll_run.col.4	km	ប្រាក់ខែគោល
+report.payroll_run.col.5	en	Gross Salary
+report.payroll_run.col.5	km	ប្រាក់ខែសរុប
+report.payroll_run.col.6	en	Salary Tax
+report.payroll_run.col.6	km	ពន្ធលើប្រាក់ខែ
+report.payroll_run.col.7	en	NSSF Employee
+report.payroll_run.col.7	km	NSSF បុគ្គលិក
+report.payroll_run.col.8	en	Net Salary
+report.payroll_run.col.8	km	ប្រាក់ខែទទួលបាន
+report.payroll_run.col.9	en	Total Company Cost
+report.payroll_run.col.9	km	ចំណាយសរុបរបស់ក្រុមហ៊ុន
+report.payroll_run.title	en	Payroll Run
+report.payroll_run.title	km	ការទូទាត់ប្រាក់ខែ
+report.period	en	Period
+report.period	km	ការរាប់ប្រចាំ
+report.product_ranking.col.0	en	Product
+report.product_ranking.col.0	km	ផលិតផល
+report.product_ranking.col.1	en	Units Sold
+report.product_ranking.col.1	km	ចំនួនលក់
+report.product_ranking.col.2	en	Revenue
+report.product_ranking.col.2	km	ប្រាក់ចំណូល
+report.product_ranking.title	en	Product Ranking
+report.product_ranking.title	km	ចំណាត់ថ្នាក់កំពូលផលិតផល
+report.q_lastm	en	Last month
+report.q_lastm	km	ខែមុន
+report.q_month	en	This month
+report.q_month	km	ខែនេះ
+report.q_today	en	Today
+report.q_today	km	ថ្ងៃនេះ
+report.q_year	en	This year
+report.q_year	km	ឆ្នាំនេះ
+report.sales_summary.col.0	en	Order No.
+report.sales_summary.col.0	km	លេខបញ្ជាទិញ
+report.sales_summary.col.1	en	Date
+report.sales_summary.col.1	km	កាលបរិច្ឆេទ
+report.sales_summary.col.2	en	Branch
+report.sales_summary.col.2	km	សាខា
+report.sales_summary.col.3	en	Customer
+report.sales_summary.col.3	km	អតិថិជន
+report.sales_summary.col.4	en	Cashier
+report.sales_summary.col.4	km	អ្នកលក់
+report.sales_summary.col.5	en	Total
+report.sales_summary.col.5	km	តម្លៃសរុប
+report.sales_summary.col.6	en	Paid
+report.sales_summary.col.6	km	បានបង់
+report.sales_summary.col.7	en	Delivery
+report.sales_summary.col.7	km	ដឹកជញ្ជូន
+report.sales_summary.title	en	Sales and Delivery Report
+report.sales_summary.title	km	របាយការណ៍លក់និងដឹកជញ្ជូន
+report.shop_default	en	POS Shop
+report.shop_default	km	ហាង POS
+report.stock_flow.bucket.day	en	Day
+report.stock_flow.bucket.day	km	ថ្ងៃ
+report.stock_flow.bucket.month	en	Month
+report.stock_flow.bucket.month	km	ខែ
+report.stock_flow.bucket.week	en	Week
+report.stock_flow.bucket.week	km	សប្តាហ៍
+report.stock_flow.bucket.year	en	Year
+report.stock_flow.bucket.year	km	ឆ្នាំ
+report.stock_flow.col.0	en	Period
+report.stock_flow.col.0	km	រយៈពេល
+report.stock_flow.col.1	en	Purchases
+report.stock_flow.col.1	km	ទិញចូល
+report.stock_flow.col.2	en	COGS
+report.stock_flow.col.2	km	ថ្លៃដើមលក់
+report.stock_flow.col.3	en	Damage
+report.stock_flow.col.3	km	ខូចខាត
+report.stock_flow.title	en	Stock Flow
+report.stock_flow.title	km	សន្តិបាទចរន្តស្តុក
+report.stock_reconciliation.col.0	en	Branch
+report.stock_reconciliation.col.0	km	សាខា
+report.stock_reconciliation.col.1	en	SKU
+report.stock_reconciliation.col.1	km	SKU
+report.stock_reconciliation.col.2	en	Model
+report.stock_reconciliation.col.2	km	ម៉ូដ
+report.stock_reconciliation.col.3	en	Stock by Ledger
+report.stock_reconciliation.col.3	km	ស្តុកតាមបញ្ជី
+report.stock_reconciliation.col.4	en	Stock by Catalog
+report.stock_reconciliation.col.4	km	ស្តុកតាមកាតាឡុក
+report.stock_reconciliation.col.5	en	Variance
+report.stock_reconciliation.col.5	km	ផលខុស
+report.stock_reconciliation.title	en	Stock Reconciliation
+report.stock_reconciliation.title	km	ផ្ទៀងផ្ទាត់ស្តុក
+report.stock_value.col.0	en	SKU
+report.stock_value.col.0	km	SKU
+report.stock_value.col.1	en	Product
+report.stock_value.col.1	km	ផលិតផល
+report.stock_value.col.2	en	Branch
+report.stock_value.col.2	km	សាខា
+report.stock_value.col.3	en	Model
+report.stock_value.col.3	km	ម៉ូដ
+report.stock_value.col.4	en	Quantity
+report.stock_value.col.4	km	ចំនួនសល់
+report.stock_value.col.5	en	FIFO Cost
+report.stock_value.col.5	km	តម្លៃ FIFO
+report.stock_value.title	en	FIFO Stock Value
+report.stock_value.title	km	តម្លៃស្តុក FIFO
+report.th_format	en	Format
+report.th_format	km	ទម្រង់
+report.th_id	en	ID
+report.th_id	km	ID
+report.th_name	en	Report
+report.th_name	km	របាយការណ៍
+report.total	en	Total
+report.total	km	សរុប
+report.trial_balance.col.0	en	Account No.
+report.trial_balance.col.0	km	លេខគណនី
+report.trial_balance.col.1	en	Account Name
+report.trial_balance.col.1	km	ឈ្មោះគណនី
+report.trial_balance.col.2	en	Account Type
+report.trial_balance.col.2	km	ប្រភេទគណនី
+report.trial_balance.col.3	en	Normal Balance
+report.trial_balance.col.3	km	ទិសធម្មតា
+report.trial_balance.col.4	en	Total Debit
+report.trial_balance.col.4	km	សរុបឥណទាន
+report.trial_balance.col.5	en	Total Credit
+report.trial_balance.col.5	km	សរុបឥណពន្ធ
+report.trial_balance.col.6	en	Balance
+report.trial_balance.col.6	km	តុល្យសេសសល់
+report.trial_balance.title	en	Trial Balance
+report.trial_balance.title	km	តារាងតុល្យបញ្ជី
+report.view_link	en	View
+report.view_link	km	មើល
+shop.account_link	en	My account
+shop.account_link	km	គណនីខ្ញុំ
+shop.accounts_link	en	Account
+shop.accounts_link	km	គណនី
+shop.add_to_cart	en	Add to cart
+shop.add_to_cart	km	ដាក់ក្នុងរទេះ
+shop.admin_link	en	Dashboard
+shop.admin_link	km	ផ្ទៃគ្រប់គ្រង
+shop.all	en	All
+shop.all	km	ទាំងអស់
+shop.back	en	« Back to store
+shop.back	km	« ត្រឡប់ទៅហាង
+shop.back_list	en	« Back to products
+shop.back_list	km	« ត្រឡប់ទៅបញ្ជីផលិតផល
+shop.buy_now	en	Buy now
+shop.buy_now	km	ទិញឥឡូវនេះ
+shop.cart_link	en	Cart
+shop.cart_link	km	រទេះ
+shop.clear_filters	en	Clear filters
+shop.clear_filters	km	លុបតម្រង
+shop.comments	en	comments
+shop.comments	km	មតិ
+shop.fmt_khr	en	%lld៛
+shop.fmt_khr	km	%lld៛
+shop.footer	en	POS · Retail store
+shop.footer	km	POS · ហាងលក់រាយ
+shop.in_stock	en	In stock: 
+shop.in_stock	km	នៅសល់: 
+shop.login_to_comment	en	Sign in to post comments and LIKE
+shop.login_to_comment	km	ចូលគណនីដើម្បីផ្សាយមតិ និង LIKE
+shop.logout_link	en	Log out
+shop.logout_link	km	ចេញ
+shop.no_comments	en	No comments yet
+shop.no_comments	km	មិនទាន់មានមតិនៅឡើយ
+shop.no_products	en	No products found
+shop.no_products	km	មិនមានផលិតផលទេ
+shop.no_rating	en	No rating
+shop.no_rating	km	គ្មានចំណាត់ថ្នាក់
+shop.no_recommended	en	No data yet
+shop.no_recommended	km	មិនទាន់មានទិន្នន័យ
+shop.no_related	en	No related products
+shop.no_related	km	មិនមានផលិតផលទាក់ទង
+shop.out_notice	en	This product is out of stock
+shop.out_notice	km	ផលិតផលនេះអស់ពីរាក់
+shop.out_of_stock	en	Out of stock
+shop.out_of_stock	km	អស់ពីរាក់
+shop.pager	en	Page %d/%d
+shop.pager	km	ទំព័រ %d/%d
+shop.post_comment	en	Post
+shop.post_comment	km	ផ្សាយ
+shop.ratings	en	ratings
+shop.ratings	km	ចំណាត់ថ្នាក់
+shop.recommended	en	Best-selling products
+shop.recommended	km	ផលិតផលដែលគេទិញច្រើន
+shop.related	en	Related products
+shop.related	km	ផលិតផលទាក់ទង
+shop.reply	en	Reply
+shop.reply	km	ឆ្លើយតប
+shop.results_for	en	Results for
+shop.results_for	km	លទ្ធផលសម្រាប់
+shop.reviews	en	Reviews
+shop.reviews	km	មតិយោបល់
+shop.search.button	en	Search
+shop.search.button	km	ស្វែងរក
+shop.search.placeholder	en	Search products...
+shop.search.placeholder	km	ស្វែងរកផលិតផល...
+shop.signin_link	en	Sign in
+shop.signin_link	km	ចូល
+shop.signup_link	en	Sign up
+shop.signup_link	km	ចុះឈ្មោះ
+shop.sold_count	en	sold
+shop.sold_count	km	បានលក់
+shop.theme_auto	en	Auto
+shop.theme_auto	km	ស្វ័យប្រវត្តិ
+shop.theme_dark	en	Dark
+shop.theme_dark	km	ងងឹត
+shop.theme_light	en	Light
+shop.theme_light	km	ស្រាល
+shop.title_products	en	Products
+shop.title_products	km	ផលិតផល
+shop.user_stats	en	User reviews
+shop.user_stats	km	មតិអ្នកប្រើប្រាស់
+shop.write_comment	en	Write your comment...
+shop.write_comment	km	សរសេរមតិរបស់អ្នក...
+shop.write_reply	en	Write a reply...
+shop.write_reply	km	ឆ្លើយតប...
+status.CANCELLED	en	Cancelled
+status.CANCELLED	km	បានលុបចោល
+status.DELIVERED	en	Delivered
+status.DELIVERED	km	បានដឹកជញ្ជូន
+status.PACKED	en	Packed
+status.PACKED	km	បានផ្គត់ផ្គង់
+status.PAID	en	Paid
+status.PAID	km	បានបង់ប្រាក់
+status.PENDING	en	Pending
+status.PENDING	km	កំពុងរង់ចាំ
+status.SHIPPED	en	Shipped
+status.SHIPPED	km	បានផ្ញើ
+table_create.record_fields	en	Record Fields
+table_create.record_fields	km	បំពេញទិន្ន័យតាមចន្លោះ

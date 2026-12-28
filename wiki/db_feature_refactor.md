@@ -1,22 +1,21 @@
-Updated Implementation Plan reflecting completed work and upcoming tasks.
+Updated plan reflects Part 1 bug fixes, Step 9a seed registry/i18n sync, and Step 9b remaining.
 
-```
+```markdown
+# Implementation Plan: WebC Refactor & Modernization
+
 + Completed: 1 (Bug fixes, Postgres int binds)
 + Completed: 2 (Sql_Fields, sql_exec, MD_Columns Option B across modules)
 + Completed: 3 (Open driver registry, CRUD hooks, multi-file migrations)
 + Completed: 4 (3-layer split: schema, baseline seeds, demo CLI)
 + Completed: 5 (C-side invariants, drop triggers, C-side UUID inserts, audit cleanup)
-+ Completed: 6 (Portability audit, query token expansion, strict audit zero findings)
++ Completed: 6 (Portability audit, query token expansion, strict static audit: 0 findings)
 + Completed: 7 (Geo DB isolation)
-+ Completed: 8 (Unified DB Store Registry, Pool & Guardrails)
-- Next: 9 (i18n and languages UX improvement)
++ Completed: 8 (Unified DB Store Registry, Pool & Guardrails + RO fixes)
+~ In Progress: 9 (9a done: Seed Registry + TSV engine + i18n.tsv + CLI; 9b next: UX + dev auto-export hooks)
 - Next: 10 (Roles & Permissions in DB)
 - Next: 11 (Documentation & Codebase Finalization)
-```
 
 ---
-
-# Implementation Plan: WebC Refactor & Modernization
 
 ## 1: Fix Broken Code & Postgres Integer Bind Bugs `[COMPLETED]`
 - Fixed `src/core/webc_template.h` trailing space macro continuations and closed `if (!has_nonempty_)` block in `SERVE_UPDATE`.
@@ -50,7 +49,7 @@ Updated Implementation Plan reflecting completed work and upcoming tasks.
   - Review counters in `src/shop/shop.c` and interaction edge rows in `customer_interactions.c`.
   - Balanced double-entry and open fiscal period validation in `src/pos/journal.c`.
   - Shift review separation-of-duties in `src/pos/shifts.c`.
-- Switched all creation routes to C-side UUIDs:
+- Switched primary creation routes to C-side UUIDs:
   - `webc_uuid()` generated before `INSERT` in `SERVE_CREATE`, `serve_notes_api()`, `product_images.c`, `stock_flow.c`.
   - Handlers updated to `create_*(db, id, values, count)`.
   - Removed `audit_last_insert_id()` from `src/core/audit.{h,c}`.
@@ -60,221 +59,138 @@ Updated Implementation Plan reflecting completed work and upcoming tasks.
 - Added runtime SQL dialect token rewriting in `src/db/sql.c`:
   - Token replacement for `@NOW_UTC`, `@NOW_PLUS_7D`, `@DIV`, `@IS_NULL_EQ`, `@INSERT_IGNORE`, `@ON_CONFLICT_IGNORE`.
   - Automatic `?` to `$N` rewriting.
-  - Collapsed `q[SQL_LANG_COUNT]` in `auth.c`, `audit.c`, `i18n.c`, `user.c`, `notes.c`, `pos/*.c`.
+  - Collapsed `q[SQL_LANG_COUNT]` in `auth.c`, `audit.c`, `i18n.c`, `user.c`, `notes.c`, and selected `pos/*.c`.
 
-## 6: Portability, Security Audit & Static Fixes `[CURRENT]`
+## 6: Portability, Security Audit & Static Fixes `[COMPLETED]`
 - Fixed dialect syntax issues:
   - MySQL 8 `CAST(... AS SIGNED)` and Postgres `(due_date)::date` in `schema.c`.
   - Fixed subquery parenthesis syntax in `src/report/report.c` (`stock_value`).
   - Fixed column alignment in `src/pos/sale.c` (`led_pg`).
   - Fixed timestamp casting in `src/pos/stock_csv.c` movements query.
+  - Replaced raw SQLite syntax in `src/pos/stock_csv.c` (`@DIV`, `@IS_NULL_EQ`, `@NOW_UTC`).
   - Initialized `drv_mysql.meta` and fixed stub syntax.
   - Added `pg_drv_column_name` and `.cast_text_type` to `drv_postgres`.
-- Fixed security audit findings (`test/audit_test.py`):
+- Fixed security audit findings (`test/audit_test.py --static-only`: 0 findings):
   - Replaced `sprintf()` hex encoders in `src/core/sha256.c` and `src/auth/auth.c` with static table lookups.
   - Replaced `strcat`/`strncat` in `src/pos/stock_csv.c` with bound checks.
   - Escaped wildcards in `src/layout/master_child.c` using `ESCAPE '!'`.
   - Fixed file path resolution bug in `test/audit_test.py`.
-- Task remaining:
-  - Clear remaining `MEDIUM` findings (`dashboard.c`, `cells.c`, `checkout.c`).
+- Note: Residual legacy code items handled opportunistically during upcoming steps.
 
-## 7: Multiple database connection handlers API (Dedicated Geo Database) Isolation
-- Decouple static geo admin data (16,841 rows, ~2.4 MB) from primary application database.
-- Database routing:
-  - Add `open_geo_db()` / `geo_db_close()` to `src/db/db.{h,c}`.
-  - Target configured via `WEBC_GEO_DB` or default `<db_dir>/geo.db`.
-- Schema separation:
-  - Move `provinces`, `districts`, `communes`, `villages`, and `v_geo_hierarchy` to `migrations/geo/`.
-  - Remove foreign key references `@REF(villages(id))` from primary schema tables (`users`, `vendors`, `stakeholders`).
-  - Validate `village_id` validity in C layer via `geo_db` lookup during form writes.
-- Master-detail engine adjustments:
-  - Route `md_cascade_json()`, `serve_geo_villages_options()`, and geo lookup queries in `src/layout/master_child.c` to `open_geo_db()`.
-  - Replace cross-database subquery `EXISTS (SELECT 1 FROM villages ...)` in `md_append_col_search()` with application-level key collection and `IN (...)` parameter binding.
-- Seeding & migration pipeline:
-  - Run geo schema migration and TSV batch insert into isolated geo DB only when marker table is empty.
+## 7: Dedicated Geo Database Isolation `[COMPLETED]`
+- Decoupled static geo admin data (16,841 rows, ~2.4 MB) from primary application database.
+- Schema separation: `provinces`, `districts`, `communes`, `villages`, `v_geo_hierarchy` moved to `migrations/geo/0001_geo.sql`.
+- Removed `@REF(villages(id))` FKs from primary schema (`users`, `vendors`, `stakeholders`).
+- Added C-layer `geo_village_valid()` validation on form writes.
+- Routed `md_cascade_json()`, `serve_geo_villages_options()`, and geo lookups in `src/layout/master_child.c` to `DB_GEO`.
+- Replaced cross-DB subquery in `md_append_col_search()` with app-level ID collection and `IN (...)` binding.
 
-## 9: i18n and Languages UX/UI Improvement
+## 8: Unified DB Store Registry, Pool & Guardrails `[COMPLETED]`
+- Implemented `Db_Spec` store registry (`db_register()`, `db_find()`, `db_acquire()`, `db_acquire_mode()`, `db_release()`, `db_with_txn()`).
+- Added connection pooling (`DB_POOL_SIZE`), transaction-leak rollback, and statement-leak recycling.
+- Added `DB_ACCESS_RO` enforcement via `sql_query_is_read_only()` and driver `set_read_only()`.
+- Hardened latent bugs found during audit:
+  - `auth_gate()` (`src/auth/auth.c`) fails closed when `au` or `au->user_type` is `NULL`/empty.
+  - Switched read-only `DB_GEO` acquisitions to `DB_ACCESS_RO` in `src/auth/auth.c`, `src/pos/geo.c`, and `src/layout/master_child.c`.
 
-### Decision: `languages` table vs `dictionaries`
-- **Recommended:** Keep dedicated `languages` table. It has typed columns `is_default` and `is_active`, `UNIQUE(code)`, and cascade entry in `md_cascades[]` (`src/layout/master_child.c`).
-- **If moving to `dictionaries`:** Use `category = 'LANGUAGE'`, `code = 'km' | 'en'`, `label = 'ខ្មែរ' | 'English'`, and `metadata = '{"is_default":1,"is_active":1}'`. Update all of:
-  - `i18n_resolve()` (`src/i18n/i18n.c`)
-  - `src/pos/i18n.c` and `src/pos/translations.c`
-  - `md_cascades[]` (`src/layout/master_child.c`) — cascade `dictionaries -> translations` only when `category = 'LANGUAGE'`
-  - Migration backfill mapping old `lang_km`/`lang_en` IDs to new `dictionaries.id` before switching FK.
+## 9: Generic Seed Registry + i18n TSV Sync & UX `[IN PROGRESS]`
 
-### Best Seed File Format: One Dialect-Neutral TSV (`resource/i18n.tsv`)
-- Do **not** use SQL files (forces 3 dialect copies: `sqlite3`/`mysql`/`postgres`).
-- Match existing `resource/geo_admin.tsv` pattern (`src/db/seed_demo.c` already bundles one TSV in `nob.c` and escapes `'`, plus `\` on MySQL via `sb_sql_text()`).
-- Long format (recommended — adding a new language does not rewrite every line, git diffs stay clean):
-  ```tsv
-  # trans_key<TAB>lang_code<TAB>trans_value
-  auth.submit	en	Sign in
-  auth.submit	km	ចូល
-  shop.name	en	Delina Cafe
-  shop.name	km	ហាង Delina Cafe
-  ```
-- Escape rules: encode `\`, `\t`, `\n`, `\r` as `\\`, `\t`, `\n`, `\r`. Decode on load.
-- Sort deterministically by `(trans_key, lang_code)` so git diffs stay minimal.
+### Decision: Keep `languages` table
+- Dedicated `languages` table kept (typed `is_default` and `is_active`, `UNIQUE(code)`, cascade in `md_cascades[]`).
 
-### Safe Sync & Disk Export Rules
-- **Startup sync (new `src/db/seed_i18n.c`, NOT in `migrations/`):**
-  - Run inside bootstrap transaction in `src/db/db.c` for all deployments (do **not** gate on `WEBC_DEMO` or empty `currencies`).
-  - Gate on stored SHA-256 of `resource/i18n.tsv` (e.g. `system_configs` row `sys.i18n_seed_sha256`).
-  - Insert missing `(language_id, trans_key)` rows only (`@INSERT_IGNORE ... @ON_CONFLICT_IGNORE`). Never overwrite operator-edited `trans_value` in prod.
-  - Never auto-hard-delete rows absent from TSV. If removal is needed, mark explicit tombstone column/flag (e.g. `D\t<key>\t<lang>` row in TSV -> soft-delete `deleted_at` only if not operator-modified).
-- **Dev export (never run in prod):**
-  - Never let normal HTTP requests write `resource/i18n.tsv` in production (read-only FS, race between coroutines, dirty tree).
-  - Gate auto-export on `webc_dev_mode()` (`WEBC_DEV=1`) **or** add CLI command `webc i18n export` / `webc i18n diff` in `src/webc.c` (same pattern as `webc seed`).
-  - Write atomically: write temp file -> `rename()` over `resource/i18n.tsv`.
-  - Rebuild (`./build/bin/nob`) re-bundles `resource/i18n.tsv` into `build/bundle.h`.
-  - Update `i18n_report_missing()` (`src/i18n/i18n.c`) and `test/diag_test.py` to point at `resource/i18n.tsv`.
-- **Raise row cap:** `I18N_MAX_ROWS 512` in `src/i18n/i18n.c` silently truncates keys (`LIMIT 512`). Switch to dynamic array or raise cap + log warning when hit.
-- **Cross-request cache (optional):** Cache resolved rows per language with a `g_i18n_version` counter bumped on any `/pos/i18n` or `/pos/translations` write.
+### 9a: Seed Registry, TSV Engine, `resource/i18n.tsv`, & Dynamic `i18n.c` `[DONE]`
+- **Generic Seed Registry (`src/db/seed.{h,c}` — mirrors `src/db/db.{h,c}`):**
+  - Per-seed `modes` bitmask: `SEED_ONCE | SEED_DEV | SEED_DEMO | SEED_CLI` (no global enum).
+  - Explicit gates: `SEED_GATE_NONE`, `SEED_GATE_EMPTY_SQL` (used by `baseline`, `demo`, `geo` since `geo.db` has no `system_configs`), `SEED_GATE_SHA256` (used by `DB_PRIMARY` TSV seeds).
+  - Registry/runner API: `seed_register()`, `seed_find()`, `seed_count()`, `seed_at()`, `seed_run_store()`, `seed_run_one()`, `seed_export()`, `seed_diff()`.
+  - Shared helpers: `seed_load_source()` (disk-first in `WEBC_DEV=1`, bundle-first in prod), `seed_exec_dialect_sql()`, `seed_sha_get()` / `seed_sha_set()`, `seed_tsv_iter()`, `seed_tsv_escape_append()`, `seed_tsv_write_atomic()`.
+- **Registered seed specs:**
+  - `seed_spec_baseline` (`DB_PRIMARY`, `SEED_ONCE | SEED_CLI`, `EMPTY_SQL`) in `src/db/seed_baseline.c`.
+  - `seed_spec_demo` (`DB_PRIMARY`, `SEED_DEMO | SEED_CLI`, `EMPTY_SQL`) and `seed_spec_geo` (`DB_GEO`, `SEED_ONCE | SEED_CLI`, `EMPTY_SQL`, `./resource/geo_admin.tsv`) in `src/db/seed_demo.c`.
+  - `seed_spec_i18n` (`DB_PRIMARY`, `SEED_ONCE | SEED_DEV | SEED_CLI`, `SHA256` key `sys.i18n_seed_sha256`, `./resource/i18n.tsv`) in `src/db/seed_i18n.c`.
+- **Safe sync rules for `resource/i18n.tsv`:**
+  - Long format sorted by `(trans_key, lang_code)`: `trans_key<TAB>lang_code<TAB>trans_value`.
+  - Escape `\\`, `\t`, `\n`, `\r`; decode on load.
+  - Non-destructive `@INSERT_IGNORE ... @ON_CONFLICT_IGNORE` (never overwrites operator edits).
+  - Tombstones `D<TAB>trans_key<TAB>lang_code` soft-delete only unmodified rows (`updated_at = created_at`).
+- **CLI & bundle integration:**
+  - `src/webc.c`: `primary_seed_cb()` / `geo_seed_cb()` delegate to `seed_run_store()`.
+  - CLI: `webc seed` (backward compatible demo + geo), `webc seed list`, `webc seed run <name> [--force]`, `webc seed export <name> [path]`, `webc seed diff <name> [path]`.
+  - `nob.c`: bundle `./resource/i18n.tsv`.
+  - `src/i18n/i18n.c`: replaced fixed `I18N_MAX_ROWS 512` with dynamic `rows`/`drows` arrays; updated `i18n_report_missing()` warning path to `resource/i18n.tsv` (and updated `test/diag_test.py`).
+  - Defined `i18n_dev_export_if_enabled()` in `src/db/seed_i18n.c` (atomic temp-file + `rename()` write, gated on `WEBC_DEV=1`).
 
-### Corrected Insert/Update Workflow
-1. Enter `trans_key` (required, non-empty, validate `[A-Za-z0-9._-]+`).
-2. Render one input per active language (`km`, `en`, ...).
-3. Submit once: inside a single DB transaction, for each non-empty value, upsert `(language_id, trans_key, trans_value)` (resolving `lang_code -> language_id` first; reject duplicates on create with HTTP 409).
-4. Optional `WEBC_DEV=1`: write sorted `resource/i18n.tsv` atomically after commit.
-5. Soft-delete on a key stamps `deleted_at` across all its language rows inside the same transaction.
+### 9b: Auto-Export Hooks, Insert/Update Workflow, & Pivoted UI `[NEXT]`
+- **Wire dev auto-export post-commit (never run in prod):**
+  - Call `i18n_dev_export_if_enabled()` after commit on `/pos/translations/*` and `/pos/i18n/*` writes when `WEBC_DEV=1`.
+  - Note: prod continues to use explicit `webc seed export i18n` / `webc seed diff i18n`.
+  - Optional: add `g_i18n_version` cache invalidation counter if cross-request caching is added.
+- **Corrected Insert/Update Workflow:**
+  1. Enter `trans_key` (required, non-empty, validate `[A-Za-z0-9._-]+`).
+  2. Render one input per active language (`km`, `en`, ...).
+  3. Submit once: in one DB transaction, upsert each non-empty `(language_id, trans_key, trans_value)` (reject duplicate key on create with HTTP 409).
+  4. Post-commit in `WEBC_DEV=1`: run `i18n_dev_export_if_enabled()`.
+  5. Soft-delete on a key stamps `deleted_at` across all its language rows inside the same transaction.
+- **Dynamic Pivoted Cells in `master_child`:**
+  - Do **not** push dynamic languages into static `MD_Column.subcols[]`.
+  - Add pivot metadata on `MD_MasterRow` (same pattern as `implode` lines in `src/layout/master_child.h`); load active languages once per request and pivot in C (dialect-neutral).
+  - Two responsive templates under `display/component/`:
+    - Matrix (`hidden md:table`) for desktop (`<= 4` languages).
+    - KV Stack (`md:hidden grid grid-cols-[auto_1fr]`) for mobile and `> 4` languages.
+  - Extend `md_append_col_search()` (`src/layout/master_child.c`) with `EXISTS` subquery against `translations.trans_value`.
+  - Add `crud_contract_test.py` coverage if create/edit form shape changes.
 
-### New UI component for `master_child`: Dynamic Pivoted Cells
-- Do **not** push dynamic languages into static `MD_Column.subcols[]` — `md_col_slot()` assumes fixed compile-time count, and mutating static `MD_Columns` leaks state across requests.
-- Add pivot metadata on `MD_MasterRow` (same pattern as `implode` lines in `src/layout/master_child.h`). Load active languages once per request; pivot `translations` by `trans_key` in C (portable across SQLite/MySQL/Postgres; no dialect-specific pivot SQL).
-- Two cell render styles (new templates under `display/component/`):
-  - **Matrix (`table` inside cell)** — best for `<= 4` languages on desktop (`md:`):
-    ```text
-    | Languages   |
-    | km   | en   |
-    | គ    | AA   |
-    ```
-  - **KV Stack (`stack` inside cell)** — best default for mobile and `> 4` languages:
-    ```text
-    | Languages   |
-    | km | កក     |
-    | en | AA     |
-    ```
-  - Render matrix on `md:` and auto-collapse to KV stack under `md:` (`hidden md:table` / `md:hidden grid grid-cols-[auto_1fr]`). Avoids horizontal overflow and keeps `data-label` mobile cards intact.
-- Search support: extend `md_append_col_search()` (`src/layout/master_child.c`) with an `EXISTS` subquery against `translations.trans_value` (same pattern as FK label search).
-- Add `crud_contract_test.py` coverage if create/edit form shape changes.
-
----
-
-## 10: Roles & Permissions Fully Controlled in DB (Revised)
+## 10: Roles & Permissions Fully Controlled in DB `[NEXT]`
 
 ### Schema: Keep `system_configs` Intact, Add Normalized Route Tables
-Add as a **new migration** (e.g. `migrations/0002_route_rbac.sql`) so `test/golden/0001_schema.sql` stays intact unless intentionally updated together.
-
-```sql
--- Keep system_configs unchanged (preserves json_payload, pos.theme, tests).
-
--- One row per registered route policy (matches route.c + auth.c + sidebar + telescope).
-CREATE TABLE IF NOT EXISTS app_routes (
-    id @ID PRIMARY KEY DEFAULT @UUID_DEFAULT,
-    path_prefix @KEY(191) NOT NULL UNIQUE,   -- e.g. '/pos/users' (no trailing slash except '/')
-    match_kind @KEY(16) NOT NULL DEFAULT 'PREFIX'
-        CHECK (match_kind IN ('EXACT', 'PREFIX', 'ID_ACTION')),
-    access_level @KEY(16) NOT NULL DEFAULT 'ADMIN'
-        CHECK (access_level IN ('PUBLIC', 'AUTH', 'ADMIN')),
-    require_mode @KEY(8) NOT NULL DEFAULT 'ANY'
-        CHECK (require_mode IN ('ANY', 'ALL')),
-    group_dict_id @ID NULL @REF(dictionaries(id) ON DELETE RESTRICT), -- category = 'NAV_GROUP'
-    title_key @KEY(191) NOT NULL,            -- i18n key, e.g. 'nav.Users'
-    icon_svg TEXT NULL,                      -- optional sidebar SVG path
-    sort_order @INT NOT NULL DEFAULT 0,
-    is_enabled @INT NOT NULL DEFAULT 1 CHECK (is_enabled IN (0, 1)),
-    is_locked @INT NOT NULL DEFAULT 0 CHECK (is_locked IN (0, 1)),   -- 1 = cannot disable/delete
-    show_in_nav @INT NOT NULL DEFAULT 1 CHECK (show_in_nav IN (0, 1)),
-    dev_only @INT NOT NULL DEFAULT 0 CHECK (dev_only IN (0, 1)),
-    created_at @TS_DEFAULT,
-    updated_at @TS_DEFAULT,
-    deleted_at @TS_NULL
-);
-
--- M:N join: one route can require many permissions (same shape as role_permissions).
-CREATE TABLE IF NOT EXISTS route_permissions (
-    id @ID PRIMARY KEY DEFAULT @UUID_DEFAULT,
-    route_id @ID NOT NULL @REF(app_routes(id) ON DELETE RESTRICT),
-    permission_id @ID NOT NULL @REF(permissions(id) ON DELETE RESTRICT),
-    created_at @TS_DEFAULT,
-    updated_at @TS_DEFAULT,
-    deleted_at @TS_NULL,
-    UNIQUE(route_id, permission_id)
-);
-
-CREATE INDEX @IF_NOT_EXISTS idx_route_perms_route ON route_permissions(route_id, deleted_at);
-CREATE INDEX @IF_NOT_EXISTS idx_route_perms_perm ON route_permissions(permission_id, deleted_at);
-```
-
-Notes:
-- Use `@ID` for all FKs, `@KEY(191)` only for indexed unique strings, `--` for SQL comments.
-- Enforce `CHECK` values in C handlers too (MariaDB parses and ignores some `CHECK` constraints).
-- Route policy seed rows belong in **Layer 2 baseline** (`seed_route_policy_run()` or `baseline`), never `WEBC_DEMO` — production needs routes and permissions with demo off.
+Add as a new migration (`migrations/0002_route_rbac.sql`):
+- `app_routes`: `id`, `path_prefix` (UNIQUE), `match_kind` (`EXACT|PREFIX|ID_ACTION`), `access_level` (`PUBLIC|AUTH|ADMIN`), `require_mode` (`ANY|ALL`), `group_dict_id` (`NAV_GROUP`), `title_key`, `icon_svg`, `sort_order`, `is_enabled`, `is_locked`, `show_in_nav`, `dev_only`, timestamps, `deleted_at`.
+- `route_permissions`: M:N join (`route_id`, `permission_id`, UNIQUE pair, timestamps, `deleted_at`) + indexes.
+- Enforce `CHECK` values in C handlers too (MariaDB ignores some `CHECK` constraints).
+- Seed route policies as a **Layer 2 `Seed_Spec`** (`SEED_ONCE | SEED_DEV | SEED_CLI`, reusing `seed_tsv_iter` + `seed_tsv_write_atomic`), never `WEBC_DEMO`.
 
 ### Move `pos.shop_name` to `translations`
 1. Seed `shop.name` in `resource/i18n.tsv` for `km` and `en`.
-2. Update `shop_name()` (`src/shop/shop.c` — check callers) and `report_shop_name()` (`src/report/report.c`) to call `tr("shop.name", "Delina Cafe")` instead of querying `system_configs`.
-3. Keep `legacy_name_for_query()` in `src/db/schema.c` untouched (only maps old pre-Phase-4 DB history).
-4. Optional transition: remove `sd-cfg-shop-name` from baseline seeds after updating `test/pos_test.py` (which currently pins `sd-cfg-shop-name` and `pos.shop_name`).
+2. Update `shop_name()` (`src/shop/shop.c`) and `report_shop_name()` (`src/report/report.c`) to call `tr("shop.name", "Delina Cafe")`.
+3. Keep `legacy_name_for_query()` in `src/db/schema.c` untouched.
+4. Remove `sd-cfg-shop-name` from baseline seeds after updating `test/pos_test.py`.
 
 ### Policy Engine & Single Source of Truth
-C handlers stay registered statically in `src/http/route.c` (DB cannot invent C function pointers). DB owns **policy** and replaces 4 duplicated lists:
+C handlers stay statically registered in `src/http/route.c`. DB policy replaces 4 duplicated lists:
 1. `auth_guarded_uri()` (`src/auth/auth.c`)
 2. `perm_rules[]` (`src/auth/auth.c`)
 3. `nav_items_add(...)` (`display/component/sidebar.h.tt`)
 4. `tel_routes[]` (`src/layout/header.c`)
 
 Required runtime invariants:
-- **Longest-prefix match on path boundary:** Sort loaded `app_routes` by `strlen(path_prefix) DESC, path_prefix ASC`. Match `uri == p || (uri starts with p + '/')`. Fixes shadowing (`/pos/finance/periods` vs `/pos/finance`, `/pos/stocks/provenance` vs `/pos/stocks`).
-- **Fail closed:**
-  - DB/policy load error -> deny guarded routes (500/503), never allow.
-  - `is_enabled == 0` or (`dev_only == 1 && !webc_dev_mode()`) -> return `404` (matches current `/pos/receive` behavior).
-  - `access_level == 'ADMIN'` with no active `route_permissions` -> deny (`403`) unless explicitly whitelisted (e.g. `/dashboard`, `/pos/deliveries`) — or seed a marker permission / explicit `perm_mode = 'OPEN_TO_LEVEL'`.
-- **Self-lockout guard (enforced in C):**
-  - Routes with `is_locked = 1` (`/login`, `/logout`, `/lang`, `/dashboard`, `/pos/roles`, `/pos/permissions`, `/pos/routes`) cannot be disabled (`is_enabled = 0`), soft-deleted, or have their access level downgraded.
-  - Reject removing `SD.USER.MGMT` from the last active role holding it (prevents admin bricking).
-  - Static assets (`/css/`, `/js/`, `/resource/`, `/favicon.ico`) bypass DB policy lookup completely.
-- **Fix `auth_resolve()` (`src/auth/auth.c`) first:**
-  - Remove `LIMIT 1` role cutoff; join all live `user_roles` -> `roles` -> `role_permissions` -> `permissions` for `u.id` (still keep primary `role`/`role_code` for dashboard dispatch via deterministic `ORDER BY`).
-  - Replace fixed `char perms[640]` with dynamic `String_Builder` (or heap list freed/temp-allocated per request) so grants never silently truncate.
-- **In-memory cache + invalidation:**
-  - Load `app_routes` + `route_permissions` into one read-only snapshot struct (`Route_Policy_Cache`).
-  - Invalidate (`policy_reload()` / bump version) inside post-commit hook of `/pos/routes`, `/pos/route_permissions`, `/pos/roles`, `/pos/permissions`, `/pos/role_permissions`, `/pos/user_roles` handlers.
-  - Note: single-process safe (coroutine server). Multi-process deployments need a DB version row (`sys.policy_version`) checked periodically.
-- **HTTP method:** Keep prefix-level gating by default (so `/pos/stocks/import/apply` inherits `/pos/stocks`). Add optional `method` column (`*`, `GET`, `POST`, `PUT`, `DELETE`) only if read/write split per route is needed later.
-- **Cascade & Audit:**
-  - Add `app_routes -> route_permissions` to `md_cascades[]` (`src/layout/master_child.c`).
-  - Add `pos_routes -> app_routes` and `pos_route_permissions -> route_permissions` to `audit_tables[]` (`src/core/audit.c`).
-  - Mark `app_routes` and `route_permissions` as `critical_table` in `audit_severity_for()` (`CRITICAL` on delete, `WARN` on update).
-  - Route toggle endpoint must be `POST` only (never `GET`), gated by `SD.USER.MGMT` (or new `SD.ROUTE.MGMT`).
+- Longest-prefix match on path boundary (`strlen DESC, path_prefix ASC`).
+- Fail closed: load/DB error denies guarded routes; disabled or inactive `dev_only` returns `404`; `ADMIN` without active `route_permissions` denies (`403`) unless explicitly whitelisted.
+- Self-lockout guard in C: locked routes (`is_locked = 1`) cannot be disabled, soft-deleted, or downgraded; reject removing `SD.USER.MGMT` from the last active role holding it; static assets bypass DB policy lookup.
+- Fix `auth_resolve()` (`src/auth/auth.c`) first: remove `LIMIT 1` role cutoff (union all live `user_roles` -> `roles` -> `role_permissions` -> `permissions`) and replace fixed `char perms[640]` with dynamic `String_Builder`.
+- In-memory `Route_Policy_Cache` invalidated post-commit on `/pos/routes`, `/pos/route_permissions`, `/pos/roles`, `/pos/permissions`, `/pos/role_permissions`, `/pos/user_roles` (note `sys.policy_version` for future multi-process setups).
+- Cascade & audit: `app_routes -> route_permissions` in `md_cascades[]`; `pos_routes` / `pos_route_permissions` in `audit_tables[]` and `critical_table` in `audit_severity_for()`; route toggle endpoint `POST` only.
 
----
-
-## Rollout Order & Verification
-
-1. Fix `auth_resolve()` multi-role query + dynamic `perms` buffer (`src/auth/auth.c`).
-2. Add `resource/i18n.tsv` + `src/db/seed_i18n.c` (hash-gated, non-destructive upsert) + `webc i18n export`; update `nob.c`, `src/i18n/i18n.c`, `test/diag_test.py`.
-3. Move `pos.shop_name` -> `shop.name` in `translations`; update `shop_name()`, `report_shop_name()`, `test/pos_test.py`.
-4. Add pivoted matrix/KV-stack cell renderers in `master_child` + `EXISTS` search.
-5. Add `migrations/0002_route_rbac.sql` (`app_routes`, `route_permissions`), baseline seed rows, `Route_Policy_Cache`, and wire `auth_gate()`, `perm_gate()`, `sidebar.h.tt`, and `tel_routes` (`src/layout/header.c`) to it.
-6. Add `/pos/routes` master page + `route_permissions` child tab (with `is_locked` guard + audit entries + cascade).
-7. Update `test/pos_test.py` (table count, `shop_name`, replace regex scrape of `perm_rules[]`/`nav_items_add` with DB-vs-policy checks) and `test/role_test.py` (toggle `is_enabled = 0` -> 404, locked route -> 400/403, multi-role user union of grants).
-
-## 11: Documentation & Codebase Finalization
+## 11: Documentation & Codebase Finalization `[NEXT]`
 - Delete obsolete `test/test_endpoints.sh`.
-- Remove `sql_lang_t` enum, `SQL_LANG_COUNT`, and `db->lang` once all code paths rely on `Sql_Driver` metadata and dynamic rewriting.
-  - Requires collapsing remaining `q[SQL_LANG_COUNT]` / `q[db->lang]` tables in 23 `src/pos/*.c` files (`alerts.c`, `categories.c`, `config.c`, `customers.c`, `deliveries.c`, `fifo.c`, `geo.c`, `i18n.c`, `journal.c`, `order_items.c`, `orders.c`, `org.c`, `payments.c`, `permissions.c`, `pos.c`, `products.c`, `roles.c`, `shifts.c`, `stock_flow.c`, `stocks.c`, `translations.c`, `user_roles.c`, `variants.c`).
+- Remove `sql_lang_t` enum, `SQL_LANG_COUNT`, and `db->lang` once all code paths use `Sql_Driver` metadata and dynamic rewriting (collapse remaining `q[SQL_LANG_COUNT]` / `q[db->lang]` in `src/pos/*.c` and `src/shop/*.c`).
 - Update `wiki/` documentation:
-  - Multi-database architecture (`Db_Spec` store registry, Primary DB vs Geo DB, `DB_ACCESS_RO` guardrails).
-  - Open driver registration API for SQL and NoSQL engines.
-  - System reference lookup structure via `dictionaries`.
-  - Seeding conventions and migration lifecycle.
-- Run complete test verification:
+  - Multi-database architecture (`Db_Spec` store registry, Primary vs Geo DB, `DB_ACCESS_RO` guardrails).
+  - Open driver registration API.
+  - Generic `Seed_Spec` registry, modes/gates, `resource/i18n.tsv`, and `webc seed` CLI (`wiki/cli.md`, `wiki/database.md`).
+  - `dictionaries` reference lookups and migration lifecycle.
+- Run full verification:
   - `./build/bin/nob`
   - `SKIP_BUILD=1 ./test/run.sh`
   - `python3 test/audit_test.py --static-only --strict`
 
+---
 
-
-
+## Remaining Rollout Order
+1. Finish Step 9b: wire `i18n_dev_export_if_enabled()` post-commit hooks, add grouped `trans_key` upsert + atomic multi-lang soft-delete, add pivoted matrix/KV-stack cell renderers in `master_child` + `EXISTS` search.
+2. Start Step 10: fix `auth_resolve()` multi-role union + dynamic `perms` buffer (`src/auth/auth.c`).
+3. Move `pos.shop_name` -> `shop.name` in `resource/i18n.tsv` (`shop_name()`, `report_shop_name()`, `test/pos_test.py`).
+4. Add `migrations/0002_route_rbac.sql` (`app_routes`, `route_permissions`), baseline route policy `Seed_Spec`, `Route_Policy_Cache`, and wire `auth_gate()`, `perm_gate()`, `sidebar.h.tt`, and `tel_routes`.
+5. Add `/pos/routes` master page + `route_permissions` child tab (`is_locked` guard, cascade, audit).
+6. Update `test/pos_test.py` and `test/role_test.py`.
+7. Execute Step 11 cleanup, wiki updates, and full verification suite.
+```

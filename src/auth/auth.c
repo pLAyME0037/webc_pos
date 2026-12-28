@@ -313,17 +313,14 @@ bool auth_gate(Serve_Context *sc) {
     if (!auth_guarded_uri(sc->uri)) return false;
     char uid[64];
     if (session_user_id(sc, uid, sizeof(uid))) {
-        // signup: a live CUSTOMER session never enters the staff
-        // areas - it goes back to the storefront instead of the login
-        // form (a live ADMIN session sails through to the page itself).
-        const Auth_User *au = auth_current_user();
-        if (au != NULL && au->user_type != NULL && au->user_type[0] != '\0') {
-            if (strcmp(au->user_type, "ADMIN") != 0) {
-                http_render_redirect(sc, 303, "/");
-                return true;
-            }
-        }
-        return false;
+		const Auth_User *au = auth_current_user();
+		if (au != NULL) {
+			if (au->user_type != NULL && strcmp(au->user_type, "ADMIN") == 0) {
+				return false;
+			}
+			http_render_redirect(sc, 303, "/");
+			return true;
+		}
     }
 
     char raw[700];
