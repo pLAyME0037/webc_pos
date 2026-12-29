@@ -1,4 +1,6 @@
 # trans_key	lang_code	trans_value
+Languages	en	Languages
+Languages	km	ភាសា
 account.change_password	en	Change password
 account.change_password	km	ប្តូរពាក្យសម្ងាត់
 account.confirm_password	en	Confirm password
@@ -193,6 +195,8 @@ finance.status_locked	en	Locked
 finance.status_locked	km	ចាក់សោ
 finance.status_open	en	Open
 finance.status_open	km	បើក
+hello.test	en	Test 001
+hello.test	km	តេស ០០១
 nav.API	en	API
 nav.API	km	API
 nav.Access	en	Access
@@ -635,3 +639,5 @@ status.SHIPPED	en	Shipped
 status.SHIPPED	km	បានផ្ញើ
 table_create.record_fields	en	Record Fields
 table_create.record_fields	km	បំពេញទិន្ន័យតាមចន្លោះ
+test.hello	en	hi2
+test.hello	km	km2

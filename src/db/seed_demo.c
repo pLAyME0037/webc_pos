@@ -139,7 +139,14 @@ const Seed_Spec seed_spec_geo = {
 	.modes       = SEED_ONCE | SEED_CLI,
 	.gate        = SEED_GATE_EMPTY_SQL,
 	.gate_arg    = "SELECT COUNT(*) FROM provinces;",
-	.source_path = "./resource/geo_admin.tsv",
+	.source_path = "./seeds/geo_admin.tsv",
 	.apply       = geo_apply,
 };
 
+const Seed_Spec seed_spec_baseline = {
+	.name     = "baseline",
+	.store    = &DB_PRIMARY,
+	.modes    = SEED_ONCE | SEED_CLI,
+	.gate     = SEED_GATE_EMPTY_SQL,
+	.gate_arg = "SELECT COUNT(*) FROM currencies;",
+};

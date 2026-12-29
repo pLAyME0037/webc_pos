@@ -1,0 +1,25 @@
+<c>
+const char *pv_pfx = "val_";
+if (fw->pivot != NULL && fw->pivot->field_prefix != NULL && fw->pivot->field_prefix[0] != '\0') {
+	pv_pfx = fw->pivot->field_prefix;
+}
+</c>
+<div class="flex flex-col gap-1.5 w-full">
+	<c> for (size_t pi = 0; pi < fw_pivot_dim_count; ++pi) {
+		const char *pv_val = "";
+		if (fw_pivot_row != NULL && fw_pivot_row->vals != NULL && fw_pivot_row->vals[pi] != NULL) {
+			pv_val = fw_pivot_row->vals[pi];
+		}
+		const char *pv_name = temp_sprintf("%s%s", pv_pfx, fw_pivot_dims[pi].code);
+	</c>
+	<label class="flex flex-col gap-0.5 text-xs cat:text-gray-600">
+		<span class="font-mono uppercase"><c> ESCAPED(fw_pivot_dims[pi].code); </c> &middot; <c> ESCAPED(fw_pivot_dims[pi].label); </c></span>
+		<input
+			<c> if (fw_form != NULL && fw_form[0] != '\0') { </c> form="<c> ESCAPED(fw_form); </c>"<c> } </c>
+			type="text"
+			name="<c> ESCAPED(pv_name); </c>"
+			value="<c> ESCAPED(pv_val); </c>"
+			class="<c> ESCAPED(fw_cls); </c>">
+	</label>
+	<c> } </c>
+</div>

@@ -9,7 +9,7 @@
 #include "src/http/serve.h"
 #include "src/http/utils.h"
 
-#define I18N_TSV_PATH "./resource/i18n.tsv"
+#define I18N_TSV_PATH "./seeds/i18n.tsv"
 #define I18N_TSV_HEADER "# trans_key\tlang_code\ttrans_value"
 
 typedef struct {

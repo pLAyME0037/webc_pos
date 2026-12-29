@@ -293,3 +293,110 @@ const char *md_cell_render(const MD_Column *col, char *const *values, size_t slo
     sb_free(sb);
     return out;
 }
+
+static size_t utf8_char_len(unsigned char c) {
+	if ((c & 0xE0) == 0xC0) return 2;
+	if ((c & 0xF0) == 0xE0) return 3;
+	if ((c & 0xF8) == 0xF0) return 4;
+	return 1;
+}
+
+const char *md_wrap_utf8_lines(const char *s, size_t max_chars) {
+	if (s == NULL || s[0] == '\0' || max_chars == 0) {
+		return "";
+	}
+	String_Builder sb = {0};
+	const unsigned char *p = (const unsigned char *)s;
+	size_t line_chars = 0;
+	size_t last_space_out = 0;
+	size_t last_space_chars = 0;
+	bool has_space = false;
+
+	while (*p != '\0') {
+		size_t n = utf8_char_len(*p);
+		for (size_t k = 1; k < n; ++k) {
+			if (p[k] == '\0') {
+				n = k;
+				break;
+			}
+		}
+		if (*p == '\n') {
+			sb_append_buf(&sb, "\n", 1);
+			line_chars = 0;
+			has_space = false;
+			p += n;
+			continue;
+		}
+		if (*p == ' ' && n == 1) {
+			last_space_out = sb.count;
+			last_space_chars = line_chars;
+			has_space = true;
+		}
+		sb_append_buf(&sb, (const char *)p, n);
+		p += n;
+		++line_chars;
+
+		if (line_chars >= max_chars && *p != '\0' && *p != '\n') {
+			if (has_space && last_space_chars > max_chars / 2) {
+				sb.items[last_space_out] = '\n';
+				line_chars = line_chars - last_space_chars - 1;
+			} else {
+				sb_append_buf(&sb, "\n", 1);
+				line_chars = 0;
+			}
+			has_space = false;
+		}
+	}
+	sb_append_null(&sb);
+	const char *out = temp_strdup(sb.items);
+	sb_free(sb);
+	return out;
+}
+
+const char *md_table_header_cls(const MD_Table_Style *st, bool is_child) {
+	const char *bg = "cat:bg-gray-200";
+	const char *txt = "cat:text-gray-700";
+	const char *sz = "text-sm";
+	if (is_child) {
+		sz = "text-xs";
+	}
+	if (st != NULL) {
+		if (st->header_bg != NULL && st->header_bg[0] != '\0') bg = st->header_bg;
+		if (st->header_text != NULL && st->header_text[0] != '\0') txt = st->header_text;
+		if (st->header_size != NULL && st->header_size[0] != '\0') sz = st->header_size;
+	}
+	return temp_sprintf("%s %s %s", bg, txt, sz);
+}
+
+const char *md_table_cell_cls(const MD_Table_Style *st, bool is_child) {
+	(void)is_child;
+	const char *bg = "";
+	const char *txt = "cat:text-gray-700";
+	const char *sz = "text-sm";
+	if (st != NULL) {
+		if (st->cell_bg != NULL && st->cell_bg[0] != '\0') bg = st->cell_bg;
+		if (st->cell_text != NULL && st->cell_text[0] != '\0') txt = st->cell_text;
+		if (st->cell_size != NULL && st->cell_size[0] != '\0') sz = st->cell_size;
+	}
+	return temp_sprintf("%s %s %s", bg, txt, sz);
+}
+
+const char *md_pivot_cell_render(const MD_Column *col, const MD_Row_Pivot *pivot) {
+	if (col == NULL || pivot == NULL || pivot->dim_count == 0) {
+		return "";
+	}
+	bool use_table = true;
+	if (col->style != NULL && strcmp(col->style, "stack") == 0) {
+		use_table = false;
+	}
+	if (pivot->dim_count > 4) {
+		use_table = false;
+	}
+	String_Builder buf = {0};
+	String_Builder *sb = &buf;
+#   include "build/h_to_html/component/md_cell_pivot.h"
+	sb_append_null(&buf);
+	const char *out = temp_strdup(buf.items);
+	sb_free(buf);
+	return out;
+}

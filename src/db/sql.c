@@ -1,3 +1,5 @@
+#include "sql.h"
+
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,12 +14,9 @@
 #define NOB_STRIP_PREFIX
 #include "third_party/nob/nob.h"
 
-#include "sql.h"
-
 extern const Sql_Driver drv_sqlite;
 extern const Sql_Driver drv_mysql;
 extern const Sql_Driver drv_postgres;
-
 
 #define SQL_MAX_DRIVERS 16
 static const Sql_Driver *g_drivers[SQL_MAX_DRIVERS];

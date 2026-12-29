@@ -116,18 +116,50 @@ bool seed_exec_dialect_sql(db_t *db, const char *stem) {
 		return false;
 	}
 	const char *dialect = seed_sql_dialect_name(db);
-	const char *path = temp_sprintf("./seeds/%s.%s.sql", stem, dialect);
-	const unsigned char *data = NULL;
+	const char *dialect_path = temp_sprintf("./seeds/%s.%s.sql", stem, dialect);
+	String_Builder disk_buf = {0};
+	const char *data = NULL;
 	size_t size = 0;
-	if (!bundle_find_data(path, &data, &size)) {
-		nob_log(NOB_ERROR, "seed: %s is not in the bundle", path);
-		return false;
+	bool prefer_disk = webc_dev_mode();
+	bool is_portable = false;
+
+	if (!seed_load_source(dialect_path, prefer_disk, &disk_buf, &data, &size)) {
+		const char *portable_path = temp_sprintf("./seeds/%s.sql", stem);
+		if (!seed_load_source(portable_path, prefer_disk,
+							  &disk_buf, &data, &size)) {
+			nob_log(NOB_ERROR, "seed: neither %s nor %s found",
+					dialect_path, portable_path);
+			sb_free(disk_buf);
+			return false;
+		}
+		is_portable = true;
 	}
-	if (!sql_exec_script(db, (const char *)data)) {
-		nob_log(NOB_ERROR, "seed: %s: %s", path, db_errmsg(db));
-		return false;
+
+	String_Builder script = {0};
+	sb_append_buf(&script, data, size);
+	sb_append_null(&script);
+
+	bool ok = false;
+	if (is_portable) {
+		char *rewritten = sql_rewrite_query(db->drv, script.items);
+		const char *sql = rewritten;
+		if (sql == NULL) {
+			sql = script.items;
+		}
+		ok = sql_exec_script(db, sql);
+		if (!ok) {
+			nob_log(NOB_ERROR, "seed: ./seeds/%s.sql: %s", stem, db_errmsg(db));
+		}
+		free(rewritten);
+	} else {
+		ok = sql_exec_script(db, script.items);
+		if (!ok) {
+			nob_log(NOB_ERROR, "seed: %s: %s", dialect_path, db_errmsg(db));
+		}
 	}
-	return true;
+	sb_free(script);
+	sb_free(disk_buf);
+	return ok;
 }
 
 bool seed_load_source(const char *path, bool prefer_disk,
@@ -478,14 +510,14 @@ bool seed_diff(db_t *db, const char *name, const char *path, bool *has_diff) {
 	return spec->diff_tsv(db, target, has_diff);
 }
 
-bool seed_baseline_run(db_t *db) {
-	return seed_run_one(db, "baseline", SEED_OPT_NONE);
-}
-
-bool seed_demo_run(db_t *db) {
-	return seed_run_one(db, "demo", SEED_OPT_NONE);
-}
-
-bool seed_geo_run(db_t *db) {
-	return seed_run_one(db, "geo", SEED_OPT_NONE);
-}
+// bool seed_baseline_run(db_t *db) {
+// 	return seed_run_one(db, "baseline", SEED_OPT_NONE);
+// }
+//
+// bool seed_demo_run(db_t *db) {
+// 	return seed_run_one(db, "demo", SEED_OPT_NONE);
+// }
+//
+// bool seed_geo_run(db_t *db) {
+// 	return seed_run_one(db, "geo", SEED_OPT_NONE);
+// }

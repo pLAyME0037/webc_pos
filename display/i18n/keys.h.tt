@@ -1,0 +1,151 @@
+<div class="flex flex-col gap-3">
+	<div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+		<div class="inline-flex border cat:border-gray-300 divide-x cat:divide-gray-300">
+			<a href="/pos/i18n/keys"
+			   class="px-2 py-1.5 font-medium <c> if (!show_deleted) { </c>cat:bg-blue cat:text-gray-50<c> } else { </c>cat:text-gray-600 cat:hover:bg-gray-300<c> } </c>">
+				Live
+			</a>
+			<a href="/pos/i18n/keys?deleted=1"
+			   class="px-2 py-1.5 font-medium <c> if (show_deleted) { </c>cat:bg-red cat:text-gray-50<c> } else { </c>cat:text-gray-600 cat:hover:bg-gray-300<c> } </c>">
+				Trash (<c> INT(trash_total); </c>)
+			</a>
+		</div>
+		<div class="flex items-center gap-2">
+			<form method="GET" action="/pos/i18n/keys" class="flex items-center gap-1">
+				<c> if (show_deleted) { </c>
+				<input type="hidden" name="deleted" value="1">
+				<c> } </c>
+				<input type="search" name="q" value="<c> ESCAPED(q_text); </c>"
+					   placeholder="Search key or text..."
+					   aria-label="Search translations"
+					   class="px-2 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700">
+				<button type="submit"
+						class="px-2 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-100 cat:hover:bg-gray-300">
+					Search
+				</button>
+			</form>
+			<a href="/pos/i18n"
+			   class="px-2 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-100 cat:hover:bg-gray-300">
+				Languages
+			</a>
+		</div>
+	</div>
+
+	<c> if (!show_deleted && nlangs > 0) { </c>
+	<form method="POST" action="/pos/i18n/keys/create"
+		  class="border cat:border-gray-300 cat:bg-gray-100 p-3 flex flex-col gap-2">
+		<div class="text-xs font-semibold uppercase tracking-wide cat:text-gray-500">
+			Add Translation Key
+		</div>
+		<div class="flex flex-wrap gap-2 items-end">
+			<label class="flex flex-col gap-0.5 text-xs cat:text-gray-600 min-w-52">
+				<span>Key ([A-Za-z0-9._-]+)</span>
+				<input type="text" name="trans_key" required pattern="[A-Za-z0-9._-]+"
+					   placeholder="module.label"
+					   class="px-2 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700 font-mono">
+			</label>
+			<c> for (size_t li = 0; li < nlangs; ++li) { </c>
+			<label class="flex flex-col gap-0.5 text-xs cat:text-gray-600 flex-1 min-w-44">
+				<span><c> ESCAPED(langs[li].code); </c> &middot; <c> ESCAPED(langs[li].name); </c></span>
+				<input type="text" name="val_<c> ESCAPED(langs[li].code); </c>"
+					   class="px-2 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700">
+			</label>
+			<c> } </c>
+			<button type="submit"
+					class="px-3 py-1.5 text-sm font-medium cat:bg-blue cat:text-gray-50 hover:brightness-90">
+				Add
+			</button>
+		</div>
+	</form>
+	<c> } </c>
+
+	<div class="cat:bg-gray-100 cat:border-gray-300 overflow-x-auto border">
+		<table class="w-full text-left border-collapse text-sm">
+			<thead class="cat:bg-gray-200 cat:text-gray-700">
+				<tr class="border-b cat:border-gray-300">
+					<th class="py-1.5 pl-3 font-semibold w-12">&numero;</th>
+					<th class="py-1.5 pl-3 font-semibold">Key</th>
+					<th class="py-1.5 pl-3 font-semibold">Languages</th>
+					<th class="py-1.5 pl-3 font-semibold w-28">Actions</th>
+				</tr>
+			</thead>
+			<tbody class="divide-y cat:divide-gray-300">
+				<c> if (nrows == 0) { </c>
+				<tr>
+					<td colspan="4" class="py-4 text-center cat:text-gray-500">
+						No translation keys found.
+					</td>
+				</tr>
+				<c> } else {
+					const I18n_Key_Lang *pivot_langs = langs;
+					size_t pivot_lang_count = nlangs;
+					for (size_t ri = 0; ri < nrows; ++ri) {
+						char **pivot_vals = rows[ri].vals;
+				</c>
+				<tr class="<c> if (show_deleted) { </c>bg-red-50 dark:bg-red-900/40<c> } else { </c>cat:hover:bg-gray-300<c> } </c>"
+					data-i18n-key="<c> ESCAPED(rows[ri].key); </c>">
+					<td class="py-1.5 pl-3 align-top cat:text-gray-500">
+						<c> INT(page_info.offset + ri + 1); </c>
+					</td>
+					<td class="py-1.5 pl-3 align-top font-mono text-xs break-all">
+						<c> ESCAPED(rows[ri].key); </c>
+					</td>
+					<td class="py-1.5 px-2 align-top">
+						<c> #include "../component/md_cell_pivot.h" </c>
+					</td>
+					<td class="py-1.5 px-2 align-top whitespace-nowrap">
+						<c> if (show_deleted) { </c>
+						<form method="POST" action="/pos/i18n/keys/restore" class="inline">
+							<input type="hidden" name="trans_key" value="<c> ESCAPED(rows[ri].key); </c>">
+							<button type="submit"
+									class="px-2 py-1 text-xs cat:bg-green cat:text-gray-50">
+								Restore
+							</button>
+						</form>
+						<c> } else { </c>
+						<div class="flex items-center gap-1">
+							<details class="inline">
+								<summary class="px-2 py-1 text-xs border cat:border-gray-300 cat:bg-gray-50 cursor-pointer list-none">
+									Edit
+								</summary>
+								<form method="POST" action="/pos/i18n/keys/update"
+									  class="mt-1 p-2 border cat:border-gray-300 cat:bg-gray-50 flex flex-col gap-1.5 min-w-64">
+									<input type="hidden" name="trans_key" value="<c> ESCAPED(rows[ri].key); </c>">
+									<c> for (size_t li = 0; li < nlangs; ++li) {
+										const char *ev = "";
+										if (rows[ri].vals[li] != NULL) {
+											ev = rows[ri].vals[li];
+										}
+									</c>
+									<label class="flex flex-col gap-0.5 text-xs cat:text-gray-600">
+										<span class="font-mono uppercase"><c> ESCAPED(langs[li].code); </c></span>
+										<input type="text" name="val_<c> ESCAPED(langs[li].code); </c>"
+											   value="<c> ESCAPED(ev); </c>"
+											   class="px-1.5 py-1 text-xs border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700">
+									</label>
+									<c> } </c>
+									<button type="submit"
+											class="self-start px-2 py-1 text-xs font-medium cat:bg-blue cat:text-gray-50">
+										Save
+									</button>
+								</form>
+							</details>
+							<form method="POST" action="/pos/i18n/keys/delete" class="inline">
+								<input type="hidden" name="trans_key" value="<c> ESCAPED(rows[ri].key); </c>">
+								<button type="submit"
+										class="px-2 py-1 text-xs cat:bg-red cat:text-gray-50">
+									Delete
+								</button>
+							</form>
+						</div>
+						<c> } </c>
+					</td>
+				</tr>
+				<c> }
+                } </c>
+			</tbody>
+		</table>
+	</div>
+
+	<c> #include "../component/pagination.h" </c>
+</div>

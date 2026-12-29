@@ -1,0 +1,56 @@
+<c> if (use_table) {
+	int col_pct = (int)(100 / pivot->dim_count);
+</c>
+<table class="hidden md:table table-fixed w-full border-collapse text-xs">
+	<colgroup>
+		<c> for (size_t pi = 0; pi < pivot->dim_count; ++pi) { </c>
+		<col style="width: <c> INT(col_pct); </c>%">
+		<c> } </c>
+	</colgroup>
+	<thead>
+		<tr class="border-b cat:border-gray-300">
+			<c> for (size_t pi = 0; pi < pivot->dim_count; ++pi) { </c>
+			<th class="px-1.5 py-0.5 text-left font-mono uppercase cat:text-gray-500 border-r last:border-r-0 cat:border-gray-300 truncate">
+				<c> ESCAPED(pivot->dims[pi].code); </c>
+			</th>
+			<c> } </c>
+		</tr>
+	</thead>
+	<tbody>
+		<tr>
+			<c> for (size_t pi = 0; pi < pivot->dim_count; ++pi) {
+				const char *pv = "";
+				if (pivot->vals != NULL && pivot->vals[pi] != NULL) {
+					pv = pivot->vals[pi];
+				}
+				const char *wrapped = md_wrap_utf8_lines(pv, 40);
+			</c>
+			<td class="px-1.5 py-0.5 align-top border-r last:border-r-0 cat:border-gray-300 whitespace-pre-wrap break-words">
+				<c> if (wrapped[0] != '\0') { ESCAPED(wrapped); } else { </c><span class="cat:text-gray-400">&mdash;</span><c> } </c>
+			</td>
+			<c> } </c>
+		</tr>
+	</tbody>
+</table>
+<c> } </c>
+<div class="<c> if (use_table) { </c>md:hidden <c> } </c>grid grid-cols-[3rem_1fr] gap-x-2 gap-y-0.5 text-xs w-full">
+	<c> for (size_t pi = 0; pi < pivot->dim_count; ++pi) {
+		const char *pv = "";
+		if (pivot->vals != NULL && pivot->vals[pi] != NULL) {
+			pv = pivot->vals[pi];
+		}
+		const char *wrapped = md_wrap_utf8_lines(pv, 40);
+	</c>
+	<span class="font-mono uppercase cat:text-gray-500 truncate">
+        <c> ESCAPED(pivot->dims[pi].code); </c>
+    </span>
+	<span class="whitespace-pre-wrap break-words min-w-0">
+        <c>
+        if (wrapped[0] != '\0') {
+            ESCAPED(wrapped); 
+        } else { </c>
+            <span class="cat:text-gray-400">&mdash;</span>
+        <c> } </c>
+    </span>
+	<c> } </c>
+</div>

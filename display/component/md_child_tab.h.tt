@@ -11,15 +11,15 @@ String_View page_query = sc->query_string;
      data-tab="<c> STR(config->children[ti].table); </c>"
      data-master-id="<c> STR(rows->items[rc].id); </c>">
     <table class="w-full text-left border-collapse text-sm child-table">
-        <thead class="cat:bg-gray-200 cat:text-gray-700">
+		<thead class="<c> STR(md_table_header_cls(&config->children[ti].style, true)); </c>">
             <tr class="border-b cat:border-gray-300">
                 <c> for (size_t cci = 0; cci < config->children[ti].cols.count; ++cci) { </c>
-                <th class="px-3 py-1.5 font-medium text-xs uppercase tracking-wide cat:text-gray-500">
+				<th class="px-3 py-1.5 font-medium uppercase tracking-wide">
                     <c> ESCAPED(tr(config->children[ti].cols.items[cci].label,
                                    config->children[ti].cols.items[cci].label)); </c>
                 </th>
                 <c> } </c>
-                <th class="px-3 py-1.5 font-medium text-xs uppercase tracking-wide cat:text-gray-500 w-20">
+				<th class="px-3 py-1.5 font-medium uppercase tracking-wide w-20">
                     Actions
                 </th>
             </tr>

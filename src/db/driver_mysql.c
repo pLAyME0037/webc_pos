@@ -184,7 +184,7 @@ static bool fragment_has_stmt(const char *s, size_t len) {
 static long long mysql_drv_stmt_changes(sql_stmt *stmt) {
     Mysql_Stmt *s = stmt->stmt;
     if (!s || !s->stmt) return -1;
-    my_ulonglong n = mysql_stmt_affected_rows(s->stmt);
+    long long n = mysql_stmt_affected_rows(s->stmt);
     if (n == -1) return -1;
     return n;
 }

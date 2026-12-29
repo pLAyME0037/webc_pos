@@ -9,9 +9,15 @@
         const MD_Column *ccol = &config->children[ti].cols.items[cci];
     </c>
     <td data-label="<c> ESCAPED(tr(ccol->label, ccol->label)); </c>"
-        class="pl-3 py-1 text-sm cat:text-gray-700">
+		class="pl-3 py-1 align-top <c> STR(md_table_cell_cls(&config->children[ti].style, true)); </c>">
         <c>
-        if (ccol->subcols != NULL && ccol->subcol_count > 0) {
+		if (md_col_type(ccol) == COL_TYPE_PIVOT) {
+			const MD_Row_Pivot *cpv = md_row_pivot_find(
+				rows->items[rc].children[ti].items[ci].pivots,
+				rows->items[rc].children[ti].items[ci].pivot_count,
+				cci);
+			STR(md_pivot_cell_render(ccol, cpv));
+		} else if (ccol->subcols != NULL && ccol->subcol_count > 0) {
             STR(md_cell_render(ccol,
                 rows->items[rc].children[ti].items[ci].disp,
                 md_col_slot(config->children[ti].cols.items, cci)));
@@ -83,12 +89,15 @@
     const char *fw_imglabel = "relative inline-flex items-center gap-1 px-2 py-1 text-xs border cat:border-gray-300 cat:bg-gray-50 cat:hover:bg-gray-300 cat:text-gray-700 cursor-pointer";
     for (size_t cci = 0; cci < config->children[ti].cols.count; ++cci) {
         const MD_Column *ccol = &config->children[ti].cols.items[cci];
+		const MD_Pivot_Dim *fw_pivot_dims = NULL;
+		size_t fw_pivot_dim_count = 0;
+		const MD_Row_Pivot *fw_pivot_row = NULL;
     </c>
         <td data-label="<c> ESCAPED(tr(ccol->label, ccol->label)); </c>"
             class="p-1">
-        <c> if (md_col_computed(ccol)) { </c>
-            // NOTE: diagnostic
-        <c> } else if (md_col_composite(ccol)) { </c>
+        <c> 
+        if (md_col_computed(ccol)) {
+        } else if (md_col_composite(ccol)) { </c>
         <div class="flex flex-col gap-1">
             <c>
             for (size_t pi = 0; pi < ccol->subcol_count; ++pi) {
@@ -105,53 +114,24 @@
             <label class="block text-xs cat:text-gray-500">
                 <c> ESCAPED(tr(fw->label, fw->label)); </c>
             </label>
-                <c> 
-                switch (md_widget_kind(fw)) {
-                case MDW_IMG: {
-                #include "./md_w_img.h"
-                } break;
-                case MDW_FK: {
-                #include "./md_w_fk.h"
-                } break;
-                case MDW_CHOICES: {
-                #include "./md_w_choices.h"
-                } break;
-                case MDW_TEXTAREA:
-                case MDW_INPUT:
-                default: {
-                #include "./md_w_input.h"
-                } break;
-                } </c>
-            <c> } </c>
-        </div>
-        <c> } else { </c>
             <c>
+#               include "./md_w_switch.h"
+            } </c>
+        </div>
+        <c> 
+        } else {
             const MD_Column *fw = ccol;
-            const char *raw     = rows->items[rc].children[ti].items[ci].values[md_col_slot(config->children[ti].cols.items, cci)];
+            size_t s_slot       = md_col_slot(config->children[ti].cols.items, cci);
+            const char *raw     = rows->items[rc].children[ti].items[ci].values[s_slot];
             const char *fw_val  = raw ? raw : "";
-            const char *fw_disp = NULL;
+            const char *fw_disp = rows->items[rc].children[ti].items[ci].disp[s_slot];
             MD_Option *fw_opt   = fw->opt;
             size_t fw_opt_count = fw->opt_count;
-            int fw_fallback     = 0;
+            int fw_fallback     = 1;
             int fw_always_none  = 0;
-            switch (md_widget_kind(fw)) {
-            case MDW_IMG: {
-            #include "./md_w_img.h"
-            } break;
-            case MDW_FK: {
-            #include "./md_w_fk.h"
-            } break;
-            case MDW_CHOICES: {
-            #include "./md_w_choices.h"
-            } break;
-            case MDW_TEXTAREA:
-            case MDW_INPUT:
-            default: {
-            #include "./md_w_input.h"
-            } break;
-            }
-            </c>
-        <c> } </c>
+
+#           include "./md_w_switch.h"
+        } </c>
         </td>
     <c> } </c>
     <td data-label="Actions" class="p-1">

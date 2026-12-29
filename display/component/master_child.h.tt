@@ -1,4 +1,5 @@
-<c> if (!fragment) { </c>
+<c>
+if (!fragment) { </c>
 <div id="mc-root" class="max-w-full mx-auto">
     <!-- Suggestion datasets for every COL_TYPE_INPUT_SELECT leaf on this
          page: flat columns, stacked sub-columns and child columns share
@@ -138,11 +139,15 @@
                         int fw_fallback     = 0;
                         int fw_always_none  = 1;
 
+                        const MD_Pivot_Dim *fw_pivot_dims = form_cols.items[cfrom_col].pivot_dims;
+                        size_t fw_pivot_dim_count         = form_cols.items[cfrom_col].pivot_dim_count;
+                        const MD_Row_Pivot *fw_pivot_row  = NULL;
+
                         const char *fw_form = NULL;
                         const char *fw_cls  = "w-full px-2 py-2 text-base border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700";
                         const char *fw_imglabel = "relative inline-flex items-center gap-1 px-2 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:hover:bg-gray-300 cat:text-gray-700 cursor-pointer";
                     </c>
-                    <c> if (!md_col_computed(fw)) { </c>
+                    <c> if (!md_col_computed(fw) || md_col_type(fw) == COL_TYPE_PIVOT) { </c>
                         <c> if (md_col_composite(fw)) { </c>
                         <div class="flex flex-col gap-2">
                             <c>
@@ -172,24 +177,8 @@
                                     </span>
                                 </div>
                                     <c> 
-                                    switch (md_widget_kind(fw)) {
-                                    case MDW_IMG: {
-#                                       include "./md_w_img.h"
-                                    } break;
-                                    case MDW_FK: {
-#                                       include "./md_w_fk.h"
-                                    } break;
-                                    case MDW_CHOICES: {
-#                                       include "./md_w_choices.h"
-                                    } break;
-                                    case MDW_TEXTAREA: {
-#                                       include "./md_w_textarea.h"
-                                    } break;
-                                    case MDW_INPUT:
-                                    default: {
-#                                       include "./md_w_input.h"
-                                    } break;
-                                    } </c>
+#include "./md_w_switch.h"
+                                    </c> 
                             </div>
                             <c> } </c>
                         </div>
@@ -205,24 +194,8 @@
                                 </span>
                             </div>
                                 <c> 
-                                switch (md_widget_kind(fw)) {
-                                case MDW_IMG: {
-#                                   include "./md_w_img.h"
-                                } break;
-                                case MDW_FK: {
-#                                   include "./md_w_fk.h"
-                                } break;
-                                case MDW_TEXTAREA: {
-#                                   include "./md_w_textarea.h"
-                                } break;
-                                case MDW_CHOICES: {
-#                                       include "./md_w_choices.h"
-                                } break;
-                                case MDW_INPUT:
-                                default: {
-#                                   include "./md_w_input.h"
-                                } break;
-                                } </c>
+#include "./md_w_switch.h"
+                                </c>
                         </div>
                         <c> }
                         }
@@ -329,7 +302,7 @@
 <c> } else { </c>
 <div class="cat:bg-gray-100 cat:border-gray-300 overflow-scroll border">
     <table class="w-full text-left border-collapse master-table">
-        <thead class="cat:bg-gray-200 cat:text-gray-700">
+        <thead class="<c> STR(md_table_header_cls(&config->style, false)); </c>">
             <tr class="border-b cat:border-gray-300">
                 <th class="py-1 pl-3 font-semibold">
                     &numero;
@@ -355,7 +328,7 @@
             <tr>
                 <td colspan="<c> INT(md_display_count(config) + 2); </c>"
                     class="pl-3 py-1.5 text-sm cat:text-gray-500 text-center">
-                    <c> ESCAPED(tr("No", "No")); </c> <c> ESCAPED(tr(config->title, config->title)); </c> <c> ESCAPED(tr("yet.", "yet.")); </c>
+                    No <c> ESCAPED(tr(config->title, config->title)); </c> yet.
                 </td>
             </tr>
             <c> } else { </c>
@@ -369,11 +342,17 @@
                         <c> if (md_col_form_only(&config->cols.items[cfg_colc])) continue; </c>
                         <td data-label="<c> ESCAPED(tr(config->cols.items[cfg_colc].label,
                                                        config->cols.items[cfg_colc].label)); </c>"
-                            class="pl-3 py-1 cat:text-gray-700">
+                            class="pl-3 py-1 align-top <c> STR(md_table_cell_cls(&config->style, false)); </c>">
                             <c>
                             switch (md_cell_kind(&config->cols.items[cfg_colc])) {
                             case MDC_COMPOSITE: {
 #                               include "./md_cell_composite.h"
+                            } break;
+                            case MDC_PIVOT: {
+                                const MD_Row_Pivot *pv = md_row_pivot_find(rows->items[rc].pivots,
+                                                                           rows->items[rc].pivot_count,
+                                                                           cfg_colc);
+                                STR(md_pivot_cell_render(&config->cols.items[cfg_colc], pv));
                             } break;
                             case MDC_CASCADE: {
 #                               include "./md_cell_cascade.h"
@@ -398,13 +377,18 @@
                                      config->soft_delete &&
                                     show_deleted) { </c>
                             <form method="POST"
-                                  action="<c> STR(config->crud_path); </c>/<c> STR(rows->items[rc].id); </c>/restore?redirect=<c> STR(md_path); </c>?deleted=1"
+		                          action="<c> if (config->id_param) { </c><c> STR(config->crud_path); </c>/restore?redirect=<c> STR(md_path); </c>?deleted=1<c> } else { </c><c> STR(config->crud_path); </c>/<c> STR(rows->items[rc].id); </c>/restore?redirect=<c> STR(md_path); </c>?deleted=1<c> } </c>"
                                   data-md-kind="master"
                                   data-md-scope="<c> STR(config->table); </c>"
                                   data-md-op="restore"
                                   data-md-master="<c> STR(rows->items[rc].id); </c>"
                                   data-md-target="<c> STR(rows->items[rc].id); </c>"
                                   class="inline">
+								<c> if (config->id_param) { </c>
+								<input type="hidden"
+                                    name="<c> ESCAPED(config->id_param); </c>"
+                                    value="<c> ESCAPED(rows->items[rc].id); </c>">
+								<c> } </c>
                                 <button type="submit"
                                         title="<c> ESCAPED(tr("Restore", "Restore")); </c>"
                                         aria-label="<c> ESCAPED(tr("Restore", "Restore")); </c>"
@@ -458,13 +442,20 @@
                             <c> } </c>
                             <c> if (!config->read_only && !config->create_only && !config->no_delete) { </c>
                             <form method="POST"
-                                  action="<c> STR(config->crud_path); </c>/<c> STR(rows->items[rc].id); </c>/delete?redirect=<c> STR(md_path); </c>"
+								  action="<c> if (config->id_param) { </c><c> STR(config->crud_path); </c>/delete?redirect=<c> STR(md_path); </c><c> } else { </c><c> STR(config->crud_path); </c>/<c> STR(rows->items[rc].id); </c>/delete?redirect=<c> STR(md_path); </c><c> } </c>"
                                   data-md-kind="master"
                                   data-md-scope="<c> STR(config->table); </c>"
                                   data-md-op="delete"
                                   data-md-master="<c> STR(rows->items[rc].id); </c>"
                                   data-md-target="<c> STR(rows->items[rc].id); </c>"
                                   class="inline">
+								<c>
+                                if (config->id_param) { </c>
+								<input type="hidden"
+                                    name="<c> ESCAPED(config->id_param); </c>"
+                                    value="<c> ESCAPED(rows->items[rc].id); </c>">
+								<c>
+                                } </c>
                                 <button type="submit"
                                         title="<c> ESCAPED(tr("Delete", "Delete")); </c>"
                                         aria-label="<c> ESCAPED(tr("Delete", "Delete")); </c>"
@@ -479,17 +470,19 @@
                                             d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                                 </button>
                             </form>
-                            <c> } </c>
-                        <c> } </c>
+                            <c>
+                            }
+                        } </c>
                         </div>
                     </td>
                 </tr>
-            <c> if (!config->read_only && !config->create_only) { </c>
+            <c>
+            if (!config->read_only && !config->create_only) { </c>
             <tr class="md-master-edit-row hidden">
                 <td colspan="<c> INT(md_display_count(config) + 2); </c>" class="pl-3 py-1 bg-amber-50 darkcat:bg-gray-200">
                     <form id="md-m-<c> STR(config->table); </c>-<c> STR(rows->items[rc].id); </c>"
                           method="POST"
-                          action="<c> STR(config->crud_path); </c>/<c> STR(rows->items[rc].id); </c>/update?redirect=<c> STR(md_path); </c>"
+						  action="<c> if (config->id_param) { </c><c> STR(config->crud_path); </c>/update?redirect=<c> STR(md_path); </c><c> } else { </c><c> STR(config->crud_path); </c>/<c> STR(rows->items[rc].id); </c>/update?redirect=<c> STR(md_path); </c><c> } </c>"
                           enctype="multipart/form-data"
                           data-md-kind="master"
                           data-md-scope="<c> STR(config->table); </c>"
@@ -497,7 +490,14 @@
                           data-md-master="<c> STR(rows->items[rc].id); </c>"
                           data-md-target="<c> STR(rows->items[rc].id); </c>"
                           class="flex flex-wrap gap-3 items-end">
-                    <c> for (size_t cfg_colc = 0; cfg_colc < config->cols.count; ++cfg_colc) {
+					<c> 
+                    if (config->id_param) { </c>
+					<input type="hidden"
+                        name="<c> ESCAPED(config->id_param); </c>"
+                        value="<c> ESCAPED(rows->items[rc].id); </c>">
+                    <c>
+                    }
+                    for (size_t cfg_colc = 0; cfg_colc < config->cols.count; ++cfg_colc) {
                         const MD_Column *fw = &config->cols.items[cfg_colc];
                         size_t val_idx      = md_col_slot(config->cols.items, cfg_colc);
                         const char *raw     = NULL;
@@ -509,11 +509,20 @@
                         int fw_always_none  = 0;
                         const char *fw_form = temp_sprintf("md-m-%s-%s", config->table, rows->items[rc].id);
 
+                        const MD_Pivot_Dim *fw_pivot_dims = form_cols.items[cfg_colc].pivot_dims;
+                        size_t fw_pivot_dim_count         = form_cols.items[cfg_colc].pivot_dim_count;
+                        const MD_Row_Pivot *fw_pivot_row  = md_row_pivot_find(rows->items[rc].pivots,
+                                                                              rows->items[rc].pivot_count,
+                                                                              cfg_colc);
                         const char *fw_cls      = "px-0.5 py-1.5 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:text-gray-700";
                         const char *fw_imglabel = "inline-flex items-center gap-1 px-2 py-1 text-sm border cat:border-gray-300 cat:bg-gray-50 cat:hover:bg-gray-300 cat:text-gray-700 cursor-pointer";
-                    </c>
-                        <c> if (md_col_computed(fw)) { </c>
-                        <c> } else if (md_col_composite(fw)) { </c>
+
+						if ((md_col_computed(fw)               &&
+                            md_col_type(fw) != COL_TYPE_PIVOT) ||
+                            (config->id_param != NULL          &&
+                            fw->name != NULL                   &&
+                            strcmp(fw->name, config->id_param) == 0)) {
+                        } else if (md_col_composite(fw)) { </c>
                         <div class="flex flex-col gap-1 min-w-35">
                             <c>
                             for (size_t ccfg_subcol = 0;
@@ -530,26 +539,13 @@
                             <label class="text-sm cat:text-gray-500">
                                 <c> ESCAPED(tr(fw->label, fw->label)); </c>
                             </label>
-                                <c> 
-                                switch (md_widget_kind(fw)) {
-                                case MDW_IMG: {
-#                                   include "./md_w_img.h"
-                                } break;
-                                case MDW_FK: {
-#                                   include "./md_w_fk.h"
-                                } break;
-                                case MDW_CHOICES: {
-#                                   include "./md_w_choices.h"
-                                } break;
-                                case MDW_TEXTAREA:
-                                case MDW_INPUT:
-                                default: {
-#                                   include "./md_w_input.h"
-                                } break;
-                                } </c>
-                            <c> } </c>
+                            <c> 
+#                               include "./md_w_switch.h"
+                            }
+                            </c>
                         </div>
-                        <c> } else { </c>
+                        <c>
+                        } else { </c>
                         <div class="flex flex-col gap-1 min-w-35">
                             <c>
                             raw     = rows->items[rc].values[val_idx];
@@ -559,25 +555,8 @@
                             <label class="text-sm cat:text-gray-500">
                                 <c> ESCAPED(tr(fw->label, fw->label)); </c>
                             </label>
-                                <c> 
-                                switch (md_widget_kind(fw)) {
-                                case MDW_IMG: {
-#                                   include "./md_w_img.h"
-                                } break;
-                                case MDW_FK: {
-#                                   include "./md_w_fk.h"
-                                } break;
-                                case MDW_CHOICES: {
-#                                   include "./md_w_choices.h"
-                                } break;
-                                case MDW_TEXTAREA: {
-#                                   include "./md_w_textarea.h"
-                                } break;
-                                case MDW_INPUT:
-                                default: {
-#                                   include "./md_w_input.h"
-                                } break;
-                                } </c>
+                            <c> 
+#                           include "./md_w_switch.h" </c>
                         </div>
                         <c>
                         }
@@ -593,7 +572,8 @@
                     </form>
                 </td>
             </tr>
-        <c> } </c>
+        <c>
+        } </c>
             <tr class="detail-panel-row" 
                 data-master-id="<c> STR(rows->items[rc].id); </c>" 
                 style="display: none;">
@@ -636,11 +616,10 @@
                                 <c> } </c>
                             <c> } </c>
                         </div>
-                        <c> for (size_t ti = 0; ti < config->children_count; ++ti) { </c>
-                            <c>
+                        <c> 
+                        for (size_t ti = 0; ti < config->children_count; ++ti) {
 #                           include "./md_child_tab.h"
-                            </c>
-                        <c> } </c>
+                        } </c>
                     </div>
                 </td>
             </tr>

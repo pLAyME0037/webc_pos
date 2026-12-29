@@ -30,6 +30,7 @@ typedef enum {
     COL_TYPE_INPUT_SELECT,
     COL_TYPE_IMG,
     COL_TYPE_COMPOSITE,
+    COL_TYPE_PIVOT,
 } Col_Type;
 
 /* One bitmask per column: the kind lives in the low 4 bits (9 kinds),
@@ -44,6 +45,40 @@ typedef enum {
 #define MD_COL_RADIO      (1u << 9) /* fixed choices[] render as radio group */
 #define MD_COL_CHECKBOX   (1u << 10) /* binary choices[] render as checkbox */
 
+typedef struct {
+	const char *header_bg;   /* e.g. "cat:bg-gray-200" */
+	const char *header_text; /* e.g. "cat:text-gray-700" */
+	const char *header_size; /* e.g. "text-sm" (child default: "text-xs") */
+	const char *cell_bg;     /* e.g. "" */
+	const char *cell_text;   /* e.g. "cat:text-gray-700" */
+	const char *cell_size;   /* e.g. "text-sm" */
+} MD_Table_Style;
+
+typedef struct {
+	const char *table;         /* e.g. "translations" */
+	const char *group_col;     /* e.g. "trans_key" */
+	const char *dim_fk_col;    /* e.g. "language_id" */
+	const char *val_col;       /* e.g. "trans_value" */
+	const char *dim_table;     /* e.g. "languages" */
+	const char *dim_code_col;  /* e.g. "code" */
+	const char *dim_label_col; /* e.g. "name" */
+	const char *dim_where;     /* e.g. "is_active = 1" (optional) */
+	const char *field_prefix;  /* e.g. "val_" -> input name val_<code> */
+	int soft_delete;           /* 1 = filter deleted_at IS NULL/NOT NULL */
+} MD_Pivot_Def;
+
+typedef struct {
+	char id[40];
+	char code[32];
+	char label[96];
+} MD_Pivot_Dim;
+
+typedef struct {
+	size_t col_idx;            /* Column index in owning config/child cols. */
+	const MD_Pivot_Dim *dims;  /* Shared request-scoped array (not freed per row). */
+	size_t dim_count;
+	char **vals;               /* length = dim_count (temp_strdup or ""). */
+} MD_Row_Pivot;
 /* One hop up an FK parent chain (village > commune > district > province).
  * The engine joins generically from the metadata, so no entity names live
  * in the engine. `fk_column` sits on the previous level (the leaf column's
@@ -79,6 +114,7 @@ typedef struct MD_Column {
     const char       *read_sql;     /* Custom read/CASE SQL expression */
     const char      **choices;      /* NULL-terminated choice string list */
     size_t            subcol_count; /* Number of sub-columns */
+    const MD_Pivot_Def *pivot;
 } MD_Column;
 
 static inline Col_Type md_col_type(const MD_Column *c) {
@@ -122,11 +158,13 @@ typedef enum {
     MDW_CHOICES,  /* fixed choices[] string list */
     MDW_TEXTAREA,
     MDW_INPUT,    /* generic text/number/date/time <input> (the fallthrough) */
+    MDW_PIVOT,
 } MD_Widget;
 
 static inline MD_Widget md_widget_kind(const MD_Column *c) {
     Col_Type t = md_col_type(c);
     if (t == COL_TYPE_IMG) return MDW_IMG;
+    if (t == COL_TYPE_PIVOT) return MDW_PIVOT;
     if (t == COL_TYPE_FK_SELECT ||
         (t == COL_TYPE_INPUT_SELECT && c->fk_table != NULL)) return MDW_FK;
     if (c->choices != NULL) return MDW_CHOICES;
@@ -141,6 +179,7 @@ static inline MD_Widget md_widget_kind(const MD_Column *c) {
  * exactly as before. */
 typedef enum {
     MDC_COMPOSITE,
+    MDC_PIVOT,
     MDC_CASCADE,
     MDC_FK,
     MDC_TEXTAREA,
@@ -149,6 +188,7 @@ typedef enum {
 
 static inline MD_Cell md_cell_kind(const MD_Column *c) {
     if (md_col_composite(c)) return MDC_COMPOSITE;
+    if (md_col_type(c) == COL_TYPE_PIVOT) return MDC_PIVOT;
     if (md_col_fk_cascade(c)) return MDC_CASCADE;
     if (c->fk_table != NULL &&
         (md_col_type(c) == COL_TYPE_FK_SELECT ||
@@ -199,6 +239,16 @@ static inline int md_json_top_entries(const char *s) {
     return (content || commas) ? commas + 1 : 0;
 }
 
+static inline const MD_Row_Pivot *md_row_pivot_find(const MD_Row_Pivot *pivots,
+													size_t count,
+													size_t col_idx) {
+	for (size_t i = 0; i < count; ++i) {
+		if (pivots[i].col_idx == col_idx) {
+			return &pivots[i];
+		}
+	}
+	return NULL;
+}
 /* The child query-row box ladder: a real <select> for static FK lookups, a
  * search <input> + <datalist> for named INPUT_SELECT columns, and a bare
  * search <input> for everything else queryable. Cascade columns are routed
@@ -327,6 +377,22 @@ static inline MD_QueryBox md_query_box_kind(const MD_Column *c) {
     .subcols      = (MD_Column[]) { __VA_ARGS__ },\
     .subcol_count = sizeof((MD_Column[]){ __VA_ARGS__ })/sizeof(MD_Column) }
 
+#define MD_PIVOT_TABLE(name_, label_, pivot_def_, ...) \
+	((MD_Column) { \
+		.name = (name_), \
+		.label = (label_), \
+		.flags = COL_TYPE_PIVOT | MD_COL_COMPUTED, \
+		.style = "table", \
+		.pivot = (pivot_def_), __VA_ARGS__ })
+
+#define MD_PIVOT_STACK(name_, label_, pivot_def_, ...) \
+	((MD_Column) { \
+		.name = (name_), \
+		.label = (label_), \
+		.flags = COL_TYPE_PIVOT | MD_COL_COMPUTED, \
+		.style = "stack", \
+		.pivot = (pivot_def_), __VA_ARGS__ })
+
 /* values[0] is the row id; column ci starts at its first slot below. Flat
  * columns keep the historic values[ci + 1] identity; a composite column
  * spans subcol_count slots. */
@@ -355,10 +421,13 @@ static inline int md_opt_has_id(const MD_Column *col, const char *id) {
     return 0;
 }
 
+
 typedef struct {
     char  **values;
     char  **disp;
     size_t  value_count;
+    MD_Row_Pivot *pivots;
+    size_t pivot_count;
 } MD_ChildRow;
 
 typedef struct {
@@ -397,6 +466,7 @@ typedef struct {
     size_t       sum_column_count;
     int          soft_delete;
     int          no_delete;
+    MD_Table_Style style;
 } MD_ChildTab;
 
 /* Paging name for a child window: page_name when declared (notes_demo
@@ -441,6 +511,10 @@ typedef struct {
      * (?below_min=1). Both arrays must be terminated with NULL. */
     const char *const *flag_params;
     const char *const *flag_where;
+	const char *group_by;   /* e.g. "trans_key" -> SELECT DISTINCT */
+	const char *order_by;   /* default: "created_at DESC" */
+	const char *id_param;   /* non-NULL -> POST body hidden field instead of URL id */
+	MD_Table_Style style;
 } MD_MasterConfig;
 
 /* Columns rendered as table cells / query boxes: everything except the
@@ -458,6 +532,8 @@ typedef struct {
     MD_Option *items;
     size_t     count;
     size_t     capacity;
+    MD_Pivot_Dim *pivot_dims;
+    size_t pivot_dim_count;
 } MD_FormCol;
 
 typedef struct {
@@ -480,6 +556,8 @@ typedef struct {
     MD_ImplodeLine *implode;
     size_t          implode_count;
     size_t          implode_capacity;
+    MD_Row_Pivot   *pivots;
+    size_t          pivot_count;
     MD_ChildRows   *children;
     size_t          children_count;
 } MD_MasterRow;

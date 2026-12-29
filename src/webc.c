@@ -192,6 +192,7 @@ static Dev_Launch_Result dev_launch_server(pid_t      *server_pid,
     if (pid == 0) {
         char port_buf[16] = {0};
         snprintf(port_buf, sizeof(port_buf), "%d", port);
+        setenv("WEBC_DEV", "1", 0);
         execl("./build/bin/webc", "webc", "serve", port_buf, (char *)NULL);
         perror("dev: execl ./build/bin/webc");
         _exit(1);

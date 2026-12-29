@@ -69,7 +69,8 @@ static void generated_name_for(const char *input, char *buf, size_t cap) {
 }
 
 static void advance_position(const char *data, size_t len,
-                             uint64_t *line, uint64_t *col) {
+                             uint64_t *line, uint64_t *col)
+{
     for (size_t i = 0; i < len; ++i) {
         if (data[i] == '\n') {
             (*line) += 1;
@@ -82,7 +83,8 @@ static void advance_position(const char *data, size_t len,
 
 /* Find the next delimiter in data[start..len). Returns its absolute offset. */
 static bool find_tag(const char *data, size_t start, size_t len,
-                     const char *tag, size_t *found_at) {
+                     const char *tag, size_t *found_at)
+{
     size_t tlen = strlen(tag);
     if (len < tlen || start > len - tlen) return false;
     for (size_t i = start; i + tlen <= len; ++i) {

@@ -383,12 +383,20 @@ static void md_master_rows_free(MD_MasterRows *rows) {
         free(row->values);
         free(row->disp);
         free(row->implode);
+		for (size_t pi = 0; pi < row->pivot_count; ++pi) {
+			free(row->pivots[pi].vals);
+		}
+		free(row->pivots);
         if (row->children) {
             for (size_t ci = 0; ci < row->children_count; ++ci) {
                 MD_ChildRows *crows = &row->children[ci];
                 for (size_t j = 0; j < crows->count; ++j) {
                     free(crows->items[j].values);
                     free(crows->items[j].disp);
+					for (size_t pi = 0; pi < crows->items[j].pivot_count; ++pi) {
+						free(crows->items[j].pivots[pi].vals);
+					}
+					free(crows->items[j].pivots);
                 }
                 free(crows->items);
             }
@@ -405,6 +413,9 @@ static char *col_to_str(sql_stmt *stmt, int col) {
 }
 
 static const char *md_col_sql(const MD_Column *col) {
+	if (md_col_type(col) == COL_TYPE_PIVOT) {
+		return "''";
+	}
     if (col->read_sql != NULL && col->read_sql[0] != '\0') {
         return col->read_sql;
     }
@@ -798,12 +809,132 @@ static void md_implode_chain(db_t *db, db_t *geo_db, MD_MasterRow *row,
     sb_free(sql);
 }
 
+static bool md_pivot_load_dims(db_t *db, const MD_Pivot_Def *p,
+							   MD_Pivot_Dim **out, size_t *out_n) {
+	*out = NULL;
+	*out_n = 0;
+	if (db == NULL || p == NULL || p->dim_table == NULL) {
+		return true;
+	}
+	String_Builder sql = {0};
+	sb_appendf(&sql, "SELECT id, %s, %s FROM %s WHERE 1=1",
+			   p->dim_code_col, p->dim_label_col, p->dim_table);
+	if (p->dim_where != NULL && p->dim_where[0] != '\0') {
+		sb_appendf(&sql, " AND (%s)", p->dim_where);
+	}
+	if (p->soft_delete) {
+		sb_append_cstr(&sql, " AND deleted_at IS NULL");
+	}
+	sb_appendf(&sql, " ORDER BY %s ASC;", p->dim_code_col);
+	sb_append_null(&sql);
+
+	sql_stmt st = {0};
+	if (!sql_prepare(db, sql.items, &st)) {
+		sb_free(sql);
+		return false;
+	}
+	sb_free(sql);
+
+	MD_Pivot_Dim *items = NULL;
+	size_t n = 0;
+	size_t cap = 0;
+	Sql_Step rc = SQL_DONE;
+	while ((rc = sql_step(&st)) == SQL_ROW) {
+		const char *id = sql_col_text(&st, 0);
+		const char *code = sql_col_text(&st, 1);
+		const char *label = sql_col_text(&st, 2);
+		if (id == NULL || code == NULL || code[0] == '\0') {
+			continue;
+		}
+		if (n == cap) {
+			size_t next_cap = 8;
+			if (cap != 0) next_cap = cap * 2;
+			MD_Pivot_Dim *grown = realloc(items, next_cap * sizeof(*grown));
+			if (grown == NULL) {
+				free(items);
+				sql_finalize(&st);
+				return false;
+			}
+			items = grown;
+			cap = next_cap;
+		}
+		snprintf(items[n].id, sizeof(items[n].id), "%s", id);
+		snprintf(items[n].code, sizeof(items[n].code), "%s", code);
+		snprintf(items[n].label, sizeof(items[n].label), "%s",
+				 label != NULL ? label : code);
+		++n;
+	}
+	sql_finalize(&st);
+	if (rc != SQL_DONE) {
+		free(items);
+		return false;
+	}
+	*out = items;
+	*out_n = n;
+	return true;
+}
+
+static bool md_pivot_fill_row(db_t *db, const MD_Column *col, size_t col_idx,
+							  const MD_Pivot_Dim *dims, size_t dim_count,
+							  const char *group_val, bool show_deleted,
+							  MD_Row_Pivot **pivots, size_t *pivot_count) {
+	if (col->pivot == NULL || dim_count == 0 || group_val == NULL) {
+		return true;
+	}
+	const MD_Pivot_Def *p = col->pivot;
+	char **vals = calloc(dim_count, sizeof(char *));
+	if (vals == NULL) {
+		return false;
+	}
+
+	const char *del_sql = "";
+	if (p->soft_delete) {
+		if (show_deleted) del_sql = " AND deleted_at IS NOT NULL";
+		else del_sql = " AND deleted_at IS NULL";
+	}
+	char *q = temp_sprintf("SELECT %s, %s FROM %s WHERE %s = ?%s;",
+						   p->dim_fk_col, p->val_col, p->table,
+						   p->group_col, del_sql);
+	sql_stmt st = {0};
+	if (sql_prepare_bind(db, q, &st, SQL_SV(sv_from_cstr(group_val)))) {
+		while (sql_step(&st) == SQL_ROW) {
+			const char *did = sql_col_text(&st, 0);
+			const char *val = sql_col_text(&st, 1);
+			if (did == NULL || val == NULL) {
+				continue;
+			}
+			for (size_t i = 0; i < dim_count; ++i) {
+				if (strcmp(dims[i].id, did) == 0) {
+					vals[i] = temp_strdup(val);
+					break;
+				}
+			}
+		}
+		sql_finalize(&st);
+	}
+
+	MD_Row_Pivot *grown = realloc(*pivots, (*pivot_count + 1) * sizeof(*grown));
+	if (grown == NULL) {
+		free(vals);
+		return false;
+	}
+	*pivots = grown;
+	(*pivots)[*pivot_count] = (MD_Row_Pivot) {
+		.col_idx = col_idx,
+		.dims = dims,
+		.dim_count = dim_count,
+		.vals = vals,
+	};
+	(*pivot_count) += 1;
+	return true;
+}
 static void md_form_cols_free(MD_FormCols *form_col) {
     if (form_col->items != NULL) {
         for (size_t i = 0; i < form_col->count; ++i) {
             if (form_col->items[i].items != NULL) {
                 free(form_col->items[i].items);
             }
+            free(form_col->items[i].pivot_dims);
         }
         free(form_col->items);
         form_col->items    = NULL;
@@ -824,6 +955,11 @@ static bool md_form_cols_load(db_t *db, db_t *geo_db,
                 md_col_load_options(db, geo_db, &fc.col->subcols[p],
                                     config->table, config->soft_delete);
             }
+		} else if (md_col_type(fc.col) == COL_TYPE_PIVOT && fc.col->pivot != NULL) {
+			if (!md_pivot_load_dims(db, fc.col->pivot,
+									&fc.pivot_dims, &fc.pivot_dim_count)) {
+				return false;
+			}
         } else if (md_id_backed(fc.col) && fc.col->fk_label != NULL) {
             bool skip_cascade = false;
             if (md_col_fk_cascade(fc.col) && lazy_cascade) {
@@ -1054,6 +1190,23 @@ static void md_append_col_search(String_Builder *cond, db_t *db, db_t *geo_db,
         sb_append_cstr(cond, "? ESCAPE '!'");
         md_search_add_bind(search, pattern);
         sb_append_cstr(cond, "))");
+	} else if (md_col_type(col) == COL_TYPE_PIVOT && col->pivot != NULL) {
+		const MD_Pivot_Def *p = col->pivot;
+		sb_append_cstr(cond, "EXISTS (SELECT 1 FROM ");
+		sb_append_cstr(cond, p->table);
+		sb_append_cstr(cond, " mdp WHERE mdp.");
+		sb_append_cstr(cond, p->group_col);
+		sb_append_cstr(cond, " = ");
+		sb_append_cstr(cond, table_name);
+		sb_append_cstr(cond, ".");
+		sb_append_cstr(cond, p->group_col);
+		if (p->soft_delete) {
+			sb_append_cstr(cond, " AND mdp.deleted_at IS NULL");
+		}
+		sb_append_cstr(cond, " AND ");
+		md_append_like_cast(cond, db, temp_sprintf("mdp.%s", p->val_col));
+		sb_append_cstr(cond, "? ESCAPE '!')");
+		md_search_add_bind(search, pattern);
     } else {
         md_append_like_cast(cond, db, md_col_sql(col));
         sb_append_cstr(cond, "? ESCAPE '!'");
@@ -1195,10 +1348,18 @@ static bool md_load_master_with_children(db_t                  *db,
         limit_offset = temp_sprintf(" LIMIT %zu OFFSET %zu",
                                     slice->per_page, slice->offset);
     }
-    char *sql = temp_sprintf("SELECT %s FROM %s%s ORDER BY %s DESC%s;",
-                             cl.items, config->table,
-                             md_where(db, geo_db, config, show_deleted, search, &nbinds),
-                             "created_at", limit_offset);
+	const char *distinct_kw = "";
+	if (config->group_by != NULL && config->group_by[0] != '\0') {
+		distinct_kw = "DISTINCT ";
+	}
+	const char *order_clause = "created_at DESC";
+	if (config->order_by != NULL && config->order_by[0] != '\0') {
+		order_clause = config->order_by;
+	}
+	const char *where = md_where(db, geo_db, config, show_deleted, search, &nbinds);
+	char *sql = temp_sprintf("SELECT %s%s FROM %s%s ORDER BY %s%s;",
+							 distinct_kw, cl.items, config->table,
+							 where, order_clause, limit_offset);
     sb_free(cl);
     sql_stmt stmt = {0};
     if (!sql_prepare(db, sql, &stmt)) {
@@ -1276,12 +1437,19 @@ static bool md_load_master_with_children(db_t                  *db,
 static bool md_count_masters(db_t *db, db_t *geo_db,
                              const MD_MasterConfig *config,
                              bool show_deleted, MD_Search *search,
-                             size_t *out) {
+                             size_t *out)
+{
     int nbinds = 0;
     const char *where = md_where(db, geo_db, config, show_deleted, search,
                                  &nbinds);
-    char *sql = temp_sprintf("SELECT count(*) FROM %s%s;",
-            config->table, where);
+	char *sql;
+	if (config->group_by != NULL && config->group_by[0] != '\0') {
+		sql = temp_sprintf("SELECT count(DISTINCT %s) FROM %s%s;",
+						   config->group_by, config->table, where);
+	} else {
+		sql = temp_sprintf("SELECT count(*) FROM %s%s;",
+						   config->table, where);
+	}
     sql_stmt stmt = {0};
     if (!sql_prepare(db, sql, &stmt)) return false;
     bool ok = false;
@@ -1456,6 +1624,13 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                                            show_deleted, &search)
               && md_form_cols_load(data_db, geo_db, config, lazy_cascade,
                                    &form_cols);
+	typedef struct {
+		MD_Pivot_Dim *dims;
+		size_t        count;
+	} Child_Pivot_Cache;
+
+	Child_Pivot_Cache **child_pivots = NULL;
+
     if (ok) {
         for (size_t i = 0; i < config->cols.count; ++i) {
             md_col_load_options(data_db, geo_db, &config->cols.items[i],
@@ -1469,11 +1644,36 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                                     config->children[ti].soft_delete);
             }
         }
+		if (config->children_count > 0) {
+			child_pivots = calloc(config->children_count, sizeof(*child_pivots));
+			for (size_t ti = 0; child_pivots && ti < config->children_count; ++ti) {
+				const MD_ChildTab *ct = &config->children[ti];
+				if (ct->cols.count == 0) continue;
+				child_pivots[ti] = calloc(ct->cols.count, sizeof(**child_pivots));
+				if (!child_pivots[ti]) continue;
+				for (size_t cci = 0; cci < ct->cols.count; ++cci) {
+					const MD_Column *ccol = &ct->cols.items[cci];
+					if (md_col_type(ccol) == COL_TYPE_PIVOT && ccol->pivot != NULL) {
+						(void)md_pivot_load_dims(data_db, ccol->pivot,
+												 &child_pivots[ti][cci].dims,
+												 &child_pivots[ti][cci].count);
+					}
+				}
+			}
+		}
         for (size_t ri = 0; ri < rows->count; ++ri) {
             MD_MasterRow *r = &rows->items[ri];
             for (size_t ci = 0; ci < config->cols.count; ++ci) {
                 const MD_Column *col = &config->cols.items[ci];
-                if (col->subcols != NULL && col->subcol_count > 0) {
+				if (md_col_type(col) == COL_TYPE_PIVOT && col->pivot != NULL) {
+					(void)md_pivot_fill_row(data_db, col, ci,
+											form_cols.items[ci].pivot_dims,
+											form_cols.items[ci].pivot_dim_count,
+											r->id, show_deleted,
+											&r->pivots, &r->pivot_count);
+					continue;
+				}
+				if (col->subcols != NULL && col->subcol_count > 0) {
                     for (size_t p = 0; p < col->subcol_count; ++p) {
                         const MD_Column *scol = &col->subcols[p];
                         size_t slot = md_col_slot(config->cols.items, ci) + p;
@@ -1502,7 +1702,18 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                 for (size_t cj = 0; cj < cr->count; ++cj) {
                     for (size_t cci = 0; cci < ct->cols.count; ++cci) {
                         const MD_Column *col = &ct->cols.items[cci];
-                        if (col->subcols != NULL && col->subcol_count > 0) {
+						if (md_col_type(col) == COL_TYPE_PIVOT && col->pivot != NULL
+							&& child_pivots != NULL && child_pivots[ti] != NULL) {
+							(void)md_pivot_fill_row(data_db, col, cci,
+													child_pivots[ti][cci].dims,
+													child_pivots[ti][cci].count,
+													cr->items[cj].values[0],
+													show_deleted,
+													&cr->items[cj].pivots,
+													&cr->items[cj].pivot_count);
+							continue;
+						}
+						if (col->subcols != NULL && col->subcol_count > 0) {
                             for (size_t p = 0; p < col->subcol_count; ++p) {
                                 const MD_Column *scol = &col->subcols[p];
                                 size_t slot = md_col_slot(ct->cols.items, cci) + p;
@@ -1511,7 +1722,8 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
                                 } else if (md_col_type(scol) == COL_TYPE_TIME) {
                                     cr->items[cj].disp[slot] = (char *)md_time_input(cr->items[cj].values[slot]);
                                 } else if (md_id_backed(scol)) {
-                                    cr->items[cj].disp[slot] = (char *)md_fk_display(data_db, geo_db, scol, cr->items[cj].values[slot]);
+                                    cr->items[cj].disp[slot] = (char *)md_fk_display(data_db, geo_db, scol,
+                                                                                     cr->items[cj].values[slot]);
                                 }
                             }
                             continue;
@@ -1548,10 +1760,19 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
     if (!ok) {
         md_form_cols_free(&form_cols);
         md_master_rows_free(rows);
+        if (child_pivots != NULL) {
+            for (size_t ti = 0; ti < config->children_count; ++ti) {
+                if (child_pivots[ti] == NULL) continue;
+                for (size_t cci = 0; cci < config->children[ti].cols.count; ++cci) {
+                    free(child_pivots[ti][cci].dims);
+                }
+                free(child_pivots[ti]);
+            }
+            free(child_pivots);
+        }
         serve_error(sc, 500);
         return;
     }
-
     String_Builder *sb = &sc->body;
     sb->count = 0;
     const char *md_path = temp_sprintf("%.*s", (int)sc->uri.count, sc->uri.data);
@@ -1570,11 +1791,21 @@ void serve_master_child(Serve_Context *sc, const MD_MasterConfig *config) {
     if (!fragment) {
         render_page_header(sb, tr(config->title, config->title), md_path);
     }
-#include "build/h_to_html/component/master_child.h"
+#   include "build/h_to_html/component/master_child.h"
     if (!fragment) {
         render_page_footer(sb);
     }
     md_form_cols_free(&form_cols);
     md_master_rows_free(rows);
+	if (child_pivots != NULL) {
+		for (size_t ti = 0; ti < config->children_count; ++ti) {
+			if (child_pivots[ti] == NULL) continue;
+			for (size_t cci = 0; cci < config->children[ti].cols.count; ++cci) {
+				free(child_pivots[ti][cci].dims);
+			}
+			free(child_pivots[ti]);
+		}
+		free(child_pivots);
+	}
     http_render_response(sc, 200, "text/html", sb_to_sv(*sb));
 }

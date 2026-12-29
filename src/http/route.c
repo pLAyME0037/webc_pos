@@ -207,7 +207,7 @@ void route_initialize(void) {
     route_new(&routes, "/account/update",   NULL, "POST", ROUTE_EXACT, serve_auth_account_update);
     route_new(&routes, "/account/password", NULL, "POST", ROUTE_EXACT, serve_auth_account_password);
     route_new(&routes, "/account/delete",   NULL, "POST", ROUTE_EXACT, serve_auth_account_delete);
-    // Phase 12: language switch - validate the code, set webc_lang, 303 back.
+
     route_new(&routes, "/lang",        NULL, "GET", ROUTE_EXACT, serve_lang_set);
     route_new(&routes, "/version",     NULL, "GET", ROUTE_EXACT, serve_version_page);
     // users master + their notes, one master-detail page
@@ -228,8 +228,6 @@ void route_initialize(void) {
     route_new(&routes, "/users", "/update", "POST", ROUTE_ID_ACTION, serve_users_update);
     route_new(&routes, "/users", "/delete", "POST", ROUTE_ID_ACTION, serve_users_delete);
 
-    // POS showcase pages (composite multi-field columns), same route shape
-    // Phase 16: the geo redo - four admin-area masters replace the old
     // /pos/locations stack (villages is read_only: GET route only).
     route_new(&routes, "/pos/provinces", NULL,       "GET",  ROUTE_EXACT,     serve_pos_provinces);
     route_new(&routes, "/pos/provinces/create", NULL, "POST", ROUTE_EXACT,    serve_pos_provinces_create);
@@ -403,12 +401,17 @@ void route_initialize(void) {
     route_new(&routes, "/pos/role_members", "/delete",  "POST", ROUTE_ID_ACTION, serve_pos_role_members_soft_delete);
     route_new(&routes, "/pos/role_members", "/restore", "POST", ROUTE_ID_ACTION, serve_pos_role_members_restore);
 
-    // Phase 5f CONFIG
     route_new(&routes, "/pos/i18n", NULL,       "GET",  ROUTE_EXACT,     serve_pos_i18n);
     route_new(&routes, "/pos/i18n/create", NULL, "POST", ROUTE_EXACT,    serve_pos_i18n_create);
     route_new(&routes, "/pos/i18n", "/update",  "POST", ROUTE_ID_ACTION, serve_pos_i18n_update);
     route_new(&routes, "/pos/i18n", "/delete",  "POST", ROUTE_ID_ACTION, serve_pos_i18n_soft_delete);
     route_new(&routes, "/pos/i18n", "/restore", "POST", ROUTE_ID_ACTION, serve_pos_i18n_restore);
+
+    route_new(&routes, "/pos/i18n/keys",        NULL, "GET",  ROUTE_EXACT, serve_pos_i18n_keys);
+    route_new(&routes, "/pos/i18n/keys/create", NULL, "POST", ROUTE_EXACT, serve_pos_i18n_keys_create);
+    route_new(&routes, "/pos/i18n/keys/update", NULL, "POST", ROUTE_EXACT, serve_pos_i18n_keys_update);
+    route_new(&routes, "/pos/i18n/keys/delete", NULL, "POST", ROUTE_EXACT, serve_pos_i18n_keys_delete);
+    route_new(&routes, "/pos/i18n/keys/restore",NULL, "POST", ROUTE_EXACT, serve_pos_i18n_keys_restore);
 
     route_new(&routes, "/pos/config", NULL,       "GET",  ROUTE_EXACT,     serve_pos_config);
     route_new(&routes, "/pos/config/create", NULL, "POST", ROUTE_EXACT,    serve_pos_config_create);
@@ -462,34 +465,37 @@ void route_request(Serve_Context *sc) {
     // this gate and role-dispatches its own workspace).
     if (perm_gate(sc)) return;
 
-    for (size_t i = 0; i < routes.count; ++i) {
-        const route_t *r = &routes.items[i];
-
-        if (r->method && !CMP_URI(sc->method, r->method)) continue;
-        switch (r->kind) {
-        case ROUTE_EXACT:
-            if (CMP_URI(sc->uri, r->prefix)) {
-                r->handle(sc);
-                return;
-            }
-        break;
-        case ROUTE_PREFIX:
-            if (START_URI(sc->uri, r->prefix)) {
-                r->handle(sc);
-                return;
-            }
-        break;
-        case ROUTE_ID_ACTION: {
-            Route_Id id = {0};
-            if (parse_uri_id(sv_from_cstr(r->prefix), sc->uri, r->suffix, &id)) {
-                sc->route_id = id;
-                r->handle(sc);
-                return;
-            }
-        }
-        break;
-        }
-    }
+	for (int pass = 0; pass < 2; ++pass) {
+		for (size_t i = 0; i < routes.count; ++i) {
+			const route_t *r = &routes.items[i];
+			if (r->method && !CMP_URI(sc->method, r->method)) continue;
+			if (pass == 0) {
+				if (r->kind == ROUTE_EXACT && CMP_URI(sc->uri, r->prefix)) {
+					r->handle(sc);
+					return;
+				}
+				continue;
+			}
+			switch (r->kind) {
+			case ROUTE_EXACT:
+				break;
+			case ROUTE_PREFIX:
+				if (START_URI(sc->uri, r->prefix)) {
+					r->handle(sc);
+					return;
+				}
+				break;
+			case ROUTE_ID_ACTION: {
+				Route_Id id = {0};
+				if (parse_uri_id(sv_from_cstr(r->prefix), sc->uri, r->suffix, &id)) {
+					sc->route_id = id;
+					r->handle(sc);
+					return;
+				}
+			} break;
+			}
+		}
+	}
 
     serve_error(sc, 404);
 }

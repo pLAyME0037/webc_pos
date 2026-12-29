@@ -168,8 +168,6 @@ int build_bundle(bool *changed) {
     } resources[128] = {
         { .file_path = "./css/output.css" },
         { .file_path = "./resource/image/company_icon.png" },
-        { .file_path = "./resource/geo_admin.tsv" },
-        { .file_path = "./resource/i18n.tsv" },
         { .file_path = "./js/ListExpandSwitcher.js" },
         { .file_path = "./js/PaginationSwitcher.js" },
         { .file_path = "./js/GeoCascade.js" },
@@ -187,6 +185,8 @@ int build_bundle(bool *changed) {
         { .file_path = "./seeds/demo.sqlite3.sql" },
         { .file_path = "./seeds/demo.mysql.sql" },
         { .file_path = "./seeds/demo.postgres.sql" },
+        { .file_path = "./seeds/geo_admin.tsv" },
+        { .file_path = "./seeds/i18n.tsv" },
     };
     // Static entries above are the ones with a non-NULL file_path; the walk
     // of ./migrations appends after them (fixed capacity, no heap growth).
@@ -1027,7 +1027,8 @@ int main(int argc, char **argv) {
 
     // 11. Link the objects (skipped entirely by the fast path above).
     Cmd link = {0};
-    cmd_append(&link, WEBC_CC, "-Wall", "-Wextra", "-Wswitch-enum", "-ggdb",
+    cmd_append(&link, WEBC_CC, "-Wall", "-Wextra",
+               "-Wswitch-enum", "-ggdb", "-std=gnu89",
             "-I"BUILD_FOLDER,
             "-I"SQLITE3_AMALGAMATION_FOLDER,
             "-I.",

@@ -1,0 +1,23 @@
+<c>
+switch (md_widget_kind(fw)) {
+case MDW_IMG: {
+#include "./md_w_img.h"
+} break;
+case MDW_PIVOT: {
+#include "./md_w_pivot.h"
+} break;
+case MDW_FK: {
+#include "./md_w_fk.h"
+} break;
+case MDW_CHOICES: {
+#include "./md_w_choices.h"
+} break;
+case MDW_TEXTAREA: {
+#include "./md_w_textarea.h"
+} break;
+case MDW_INPUT:
+default: {
+#include "./md_w_input.h"
+} break;
+}
+</c>

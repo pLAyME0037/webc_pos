@@ -72,7 +72,7 @@ static void i18n_report_missing(const char *key, const char *diagnostic) {
     g_missing_key_count += 1;
     fprintf(stderr,
             "WARN i18n: missing translation key `%s`; using fallback "
-			"\"%s\". Add rows for this key to resource/i18n.tsv "
+			"\"%s\". Add rows for this key to seeds/i18n.tsv "
 			"(or edit via /pos/i18n in dev).\n",
             key, diagnostic ? diagnostic : "");
     fflush(stderr);
